@@ -1,6 +1,7 @@
 import { expect, type Locator } from '@playwright/test'
 import { Keys, MenuFlag, MouseMode, UiState, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
+import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
@@ -97,12 +98,32 @@ for (const { name, viewport, swapped } of [
       const secondary = controls.getByRole('button', { name: 'Drop', exact: true })
       await expect(primary).toHaveClass(/\blit\b/)
       await expect(primary).toBeInViewport({ ratio: 1 })
+      await expect(controls.getByRole('button', { name: 'Spell failure', exact: true })).toHaveCount(0)
       const main = (await primary.boundingBox())!
       const other = (await secondary.boundingBox())!
       expect(main.width).toBeGreaterThan(2 * other.width)
       expect(main.height).toBeGreaterThan(2 * other.height)
       await primary.tap()
       await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual({ msg: 'input', text: 'P' })
+    })
+
+    test('opens Crawl’s spell failure table from an examined item', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const spellFailure = controls.getByRole('button', { name: 'Spell failure', exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const recorded = (id: string) => describes.find(d => d.channel === 'stable' && d.id === id)!.fields
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await receive({ msg: 'ui-push', type: 'describe-item', title: 'a plate armour', actions: '(w)ear, (d)rop, or (i)nscribe.', ...recorded('spell-fail-change') })
+      await expect(spellFailure).toBeInViewport({ ratio: 1 })
+      await expect(spellFailure.locator('.keycap')).toHaveText('[!]')
+      await spellFailure.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'input', text: '!' }])
+
+      await receive({ msg: 'ui-push', type: 'describe-item', title: 'Spell failure', ...recorded('spell-fail-table') })
+      await expect(page.locator('.type-describe-item .body').filter({ hasText: 'Magic Dart' })).toBeVisible()
+      await expect(spellFailure).toHaveCount(0)
+      await receive({ msg: 'ui-pop' })
+      await expect(spellFailure).toBeInViewport({ ratio: 1 })
     })
 
     test('makes Continue the large touch target while Crawl waits at more', smoke, async ({ page }) => {

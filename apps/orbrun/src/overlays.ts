@@ -1438,7 +1438,14 @@ export class Overlays {
    */
   popupSwitches(): Switch[] {
     const item = this.popupItem()
-    return this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
+    const switches = this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
+    // describe.cc advertises the spell table in the item's body instead of its actions line.
+    const body = this.popupTop?.data.body
+    if (this.popupTop?.type === 'describe-item' && typeof body === 'string' && !switches.some(sw => sw.key === '!') &&
+      /Your spell failure would [^\n]*\(press '!' for details\)/.test(formattedStringToText(body))) {
+      switches.push(printedSwitch('!', 'Spell failure'))
+    }
+    return switches
   }
 
   /** the item a describe popup is of, as its header draws it, in the inventory's form (tileweb.cc `_send_item`) */
