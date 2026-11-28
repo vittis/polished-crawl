@@ -28,7 +28,7 @@ import { SHORTCUTS } from './touch-shortcuts'
 import { touchHints } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { getSettings, hideKeyboardHints, saveSettings, type Settings } from './settings'
+import { getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
 import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -680,6 +680,7 @@ export class GameScreen {
     const safeWidth = this.grid.width - this.grid.insets.left - this.grid.insets.right
     const layout = resolveLayout(settings.layoutPreset, this.hasTouchInput, this.grid.phone, safeWidth, this.grid.height)
     const mobile = layout !== 'Desktop'
+    this.overlays?.setMenuFootersHidden(hideMenuFooters(settings, mobile))
     const fitSpan = mobile ? (this.extendedSight ? SHOW_DIAMETER : STANDARD_SIGHT_SPAN) : null
     const portrait = layout !== 'Desktop' && portraitLayout(layout)
     const manualDesktop = settings.layoutPreset === 'Desktop'

@@ -1,7 +1,7 @@
 import { BUMP_SPEED, bumpTiming } from '@orbrun/scene'
 import { BUMP_STRENGTH, BURST_VARIATION, DEATH_SIZE_SCALING, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
-import { defaultSettings, getSettings, KEYBOARD_HINT_MODES, saveSettings, type Settings } from './settings'
+import { defaultSettings, getSettings, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
 import { isPhone } from './grid/host'
 import { LAYOUT_PRESETS } from './grid/layout'
 import { MINIMAP_ALIGNMENTS, MINIMAP_SIZES } from './minimap'
@@ -204,8 +204,10 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
     Desktop: 'A keyboard and controller layout with the classic corner panels and no touch compass.',
   })[s.layoutPreset], String),
   interfaceRow('Layout & scale', 'UI scale', 'uiScale', [1, 1.15, 1.3, 1.5, 0.85], 'The size of the HUD, menus and messages.', percent),
-  interfaceRow('Layout & scale', 'Keyboard hints', 'keyboardHints', KEYBOARD_HINT_MODES,
+  interfaceRow('Layout & scale', 'Keyboard hints', 'keyboardHints', VISIBILITY_MODES,
     'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.', String),
+  interfaceRow('Layout & scale', 'Menu footers', 'menuFooters', VISIBILITY_MODES,
+    'Show the controls at the bottom of menus. Auto hides them in touch layouts, where the action tiles provide the controls.', String),
   ...TOUCH_SIZE_ROWS,
   interfaceRow('Touch controls', 'Hide in-game editor button', 'hideEditTouchLayout', [false, true], 'Hide the editor shortcut during play. You can still open Edit touch layout here.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Action panel', 'showActionPanel', [true, false], 'Show the shortcut panel with the game menu, wands and other usable items.', v => v ? 'On' : 'Off'),

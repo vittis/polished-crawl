@@ -5,7 +5,7 @@ import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPositio
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
-export const KEYBOARD_HINT_MODES = ['Auto', 'Show', 'Hide'] as const
+export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 
 export interface Settings {
   audioEnabled: boolean
@@ -52,7 +52,8 @@ export interface Settings {
   combatVfxVariation: number
   uiScale: number
   layoutPreset: LayoutPreset
-  keyboardHints: typeof KEYBOARD_HINT_MODES[number]
+  keyboardHints: typeof VISIBILITY_MODES[number]
+  menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   showActionPanel: boolean
@@ -132,6 +133,7 @@ export const defaultSettings: Settings = {
   uiScale: 1,
   layoutPreset: 'Auto',
   keyboardHints: 'Auto',
+  menuFooters: 'Auto',
   swapTouchControls: false,
   hideEditTouchLayout: false,
   showActionPanel: true,
@@ -207,7 +209,8 @@ function normalizeSettings(value: unknown): Settings {
   }
   if (!MINIMAP_SIZES.includes(s.minimapSize)) s.minimapSize = defaultSettings.minimapSize
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
-  if (!KEYBOARD_HINT_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
+  if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
+  if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
   if (!MINIMAP_ALIGNMENTS.includes(s.minimapAlignment)) s.minimapAlignment = defaultSettings.minimapAlignment
   // Preserve an explicit opt-in from the earlier three-way lighting control.
   if (saved.depthLighting === 'On') s.depthLighting = true
@@ -234,6 +237,10 @@ function normalizeSettings(value: unknown): Settings {
 
 export function hideKeyboardHints(settings: Settings, touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): boolean {
   return settings.keyboardHints === 'Hide' || (settings.keyboardHints === 'Auto' && touch)
+}
+
+export function hideMenuFooters(settings: Settings, touchLayout: boolean): boolean {
+  return settings.menuFooters === 'Hide' || (settings.menuFooters === 'Auto' && touchLayout)
 }
 
 /** Load supported preferences only; reading never changes stored data. */

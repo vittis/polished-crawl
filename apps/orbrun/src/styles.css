@@ -3616,6 +3616,25 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline-color: rgba(255, 212, 92, 0.35);
 }
 
+.crt .crt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.35em;
+}
+.crt .crt-footer .crt-hot {
+  position: static;
+  height: auto;
+  max-width: 100%;
+  padding: var(--footer-block-padding, 0.2em) 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
 /* the focus layer's one highlight, whatever the overlay */
 .popup .focused,
 .crt .crt-hot.focused {
@@ -3737,8 +3756,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: none;
 }
 
-/* CRT markers and desktop menu columns are positioned against the server's text. */
-.hide-keyboard-hints .crt .keyboard-hint {
+/* Skills rows and their markers both lose the width of the key and its space. */
+.hide-keyboard-hints .menu_skills {
+  --hidden-skill-key-width: 2ch;
+}
+
+/* Inline CRT markers and desktop menu columns are positioned against the server's text. */
+.hide-keyboard-hints .crt-line:not(.crt-footer) .keyboard-hint:not(.skill-key) {
   display: inline;
   visibility: hidden;
 }
@@ -3747,6 +3771,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     display: inline;
     visibility: hidden;
   }
+}
+
+.hide-menu-footers .menu-footer {
+  display: none;
 }
 
 .popup .more kbd {
@@ -4125,7 +4153,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
   /* Give inline controls room in their original lines for the taller tap targets. */
   .popup :is(.actions:has([data-hotkey]), .more:has(.more-hot), .footer:has(> span.pane-switch)),
-  .crt .crt-line:has(> .crt-hot.footer) {
+  .crt .crt-line:not(.crt-footer):has(> .crt-hot.footer) {
     line-height: calc(1.2em + 2 * var(--footer-block-padding));
   }
 
@@ -4142,7 +4170,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
-  .crt .crt-hot.footer {
+  .crt-line:not(.crt-footer) > .crt-hot.footer {
     height: 100%;
   }
 
@@ -4164,7 +4192,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
-  .crt .crt-hot.footer:not(.focused) {
+  .crt-line:not(.crt-footer) > .crt-hot.footer:not(.focused) {
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
@@ -5196,9 +5224,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .sectioned-settings .setting-slider {
     height: 44px;
-  }
-  [data-pad-focus] .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: block;
   }
 }
 @media (max-width: 520px) {

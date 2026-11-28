@@ -260,9 +260,9 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
     ol.append(back)
   }
   panel.append(body)
-  if (sectioned) panel.append(h('div', { class: 'settings-shortcuts' },
+  if (sectioned) panel.append(h('div', { class: 'settings-shortcuts menu-footer' },
     h('span', { class: 'kbd-only' }, 'Backspace resets the selected setting.'),
     h('span', { class: 'pad-only' }, 'Y resets the selected setting.')))
-  else panel.append(h('div', { class: 'more keyboard-hint' }, '[<] [>] change a setting  [Esc] back'))
+  else panel.append(h('div', { class: 'more keyboard-hint menu-footer' }, '[<] [>] change a setting  [Esc] back'))
   return { el: panel, rows, refresh: redraw }
 }
