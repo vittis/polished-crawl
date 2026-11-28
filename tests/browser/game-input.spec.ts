@@ -68,6 +68,45 @@ for (const touch of [false, true]) {
   })
 }
 
+test.describe('touch menu selections', () => {
+  test.use({ viewport: { width: 320, height: 560 }, isMobile: true, hasTouch: true, userAgent: androidUserAgent })
+
+  test('highlights the selected Skills mode and popup pane after Crawl confirms them', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+    const receive = (message: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), message)
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const controls = page.locator('.touchbar.context-controls')
+    const button = (name: string) => controls.getByRole('button', { name, exact: true })
+    await receive(skills[0])
+    await receive(skills[1])
+    const training = button('Auto|Manual')
+    const selected = training.locator('.selected-choice')
+    await expect(selected).toHaveText('Manual')
+    await expect(selected).toHaveCSS('color', 'rgb(243, 217, 138)')
+    await expect(button('Useful|All')).toHaveAccessibleDescription('Selected: Useful')
+    await expect(button('Training|Cost|Targets')).toHaveAccessibleDescription('Selected: Cost')
+    await training.tap()
+    await expect.poll(sent).toContainEqual(cm.input('/'))
+    await expect(selected).toHaveText('Manual')
+    const line = skills[1].lines!['23']!
+      .replace('fg8 bg0">auto', 'fg15 bg0">auto')
+      .replace('fg15 bg0">manual', 'fg8 bg0">manual')
+    await receive({ msg: 'txt', id: 'menu_txt', lines: { 23: line } })
+    await expect(selected).toHaveText('Auto')
+    await expect(training).toHaveAccessibleDescription('Selected: Auto')
+
+    await receive({ msg: 'close_menu' })
+    await receive({ msg: 'ui-push', type: 'describe-monster', title: 'a rat', body: 'A rat.', quote: 'Squeak.' })
+    const panes = button('Description|Quote')
+    await expect(panes).toHaveAccessibleDescription('Selected: Description')
+    await panes.tap()
+    await expect.poll(sent).toContainEqual(cm.input('!'))
+    await receive({ msg: 'ui-state', pane: 1 })
+    await expect(panes).toHaveAccessibleDescription('Selected: Quote')
+  })
+})
+
 test('the item search field stays transparent over the log when it opens', smoke, async ({ page }) => {
   await page.goto('/testbed/map-lifecycle.html')
   await expect(page.locator('.hud .stats')).toContainText('Map lifecycle')

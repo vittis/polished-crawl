@@ -20,7 +20,7 @@ for (const { name, viewport, swapped } of [
       await page.goto('/testbed/map-lifecycle.html?preview-touch')
     })
 
-    test('keeps compass targets fixed in Gear and puts menu actions on the configured side', smoke, async ({ page }) => {
+    test('lays out menu arrows as an inverted T and puts actions on the configured side', smoke, async ({ page }) => {
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       const button = (name: string) => controls.getByRole('button', { name, exact: true })
       const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
@@ -38,14 +38,19 @@ for (const { name, viewport, swapped } of [
       await expect(button('Gear')).toBeVisible()
       const playCompass = await compass()
       expect(Object.keys(playCompass)).toHaveLength(4)
-      const expectFixedCompass = async () => {
+      const expectMenuArrows = async () => {
         const menuCompass = await compass()
         expect(Object.keys(menuCompass)).toEqual(Object.keys(playCompass))
         for (const cell of Object.keys(playCompass)) {
-          for (const dimension of ['x', 'y', 'width', 'height']) {
+          for (const dimension of ['x', 'width', 'height']) {
             expect(Math.abs(menuCompass[cell][dimension] - playCompass[cell][dimension])).toBeLessThan(0.05)
           }
         }
+        const { up, left, down, right } = menuCompass
+        expect(up.x).toBeCloseTo(down.x)
+        expect(up.bottom).toBeLessThan(down.top)
+        expect(left.y).toBeCloseTo(down.y)
+        expect(right.y).toBeCloseTo(down.y)
       }
       await button('Gear').tap()
       await expect.poll(sent).toContainEqual({ msg: 'input', text: 'i' })
@@ -54,7 +59,7 @@ for (const { name, viewport, swapped } of [
         last_hovered: 0, items: [{ text: 'a - long sword', hotkeys: [97] }, { text: 'b - dagger', hotkeys: [98] }],
       })
       await expect(button('Close')).toBeInViewport({ ratio: 1 })
-      await expectFixedCompass()
+      await expectMenuArrows()
       const bounds = (await button('Close').boundingBox())!
       const select = (await button('Select').boundingBox())!
       expect(select.width).toBeGreaterThan(2 * bounds.width)
@@ -69,15 +74,22 @@ for (const { name, viewport, swapped } of [
       await expect(button('Gear')).toBeVisible()
 
       const item = { text: 'a - 30 gold   long sword', hotkeys: [97] }
+      const more = '[<w>Esc</w>] exit   [<w>!</w>] <w>buy</w>|examine items   [<w>/</w>] sort (type)'
       await receive({
         msg: 'menu', tag: 'shop', flags: MenuFlag.MULTISELECT, title: { text: 'Weapon shop' }, items: [item],
-        more: '[<w>Esc</w>] exit   [<w>!</w>] <w>buy</w>|examine items   [<w>/</w>] sort (type)',
+        more,
       })
       const sort = button('Sort (type)')
       await expect(sort).toBeVisible()
       const sortBounds = await sort.boundingBox()
-      await button('Examine mode').tap()
+      const shopMode = button('Buy|Examine')
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
+      await shopMode.tap()
       await expect.poll(sent).toContainEqual({ msg: 'input', text: '!' })
+      await receive({ msg: 'update_menu', more: more.replace('<w>buy</w>|examine', 'buy|<w>examine</w>') })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Examine')
+      await receive({ msg: 'update_menu', more })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
       await expect(button('Buy marked')).toHaveCount(0)
       await receive({ msg: 'update_menu_items', chunk_start: 0, items: [{ ...item, text: item.text.replace(' - ', ' + ') }] })
       await expect(button('Buy marked')).toBeInViewport({ ratio: 1 })
@@ -88,8 +100,54 @@ for (const { name, viewport, swapped } of [
         expect(list.width * list.height).toBeGreaterThan(sortBounds!.width * sortBounds!.height)
       }
       expect(await sort.boundingBox()).toEqual(sortBounds)
-      await expectFixedCompass()
+      await expectMenuArrows()
       await tapKey('Buy marked', Keys.ENTER)
+    })
+
+    test('groups level map controls and holds Find to search the current level', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar.split')
+      const button = (name: string) => controls.getByRole('button', { name, exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      await expect(button('Gear')).toBeVisible()
+      await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+      const exclude = button('Exclude')
+      const find = button('Find…')
+      await expect(exclude).toBeInViewport({ ratio: 1 })
+      await expect(button('Northwest')).toBeVisible()
+      await expect(button('Southeast')).toBeVisible()
+      await expect(find).toHaveAccessibleDescription('Hold for Items on this level')
+      const [center, nw, se] = await Promise.all([exclude.boundingBox(), button('Northwest').boundingBox(), button('Southeast').boundingBox()])
+      expect(center!.x).toBeCloseTo((nw!.x + se!.x) / 2)
+      expect(center!.y).toBeCloseTo((nw!.y + se!.y) / 2)
+      for (const [first, second] of [['Find up', 'Find down'], ['Zoom in', 'Zoom out']]) {
+        const a = (await button(first).boundingBox())!
+        const b = (await button(second).boundingBox())!
+        expect(a.y).toBeCloseTo(b.y)
+        expect(b.x - a.x).toBeLessThan(2 * a.width)
+        expect(b.x).toBeGreaterThan(a.x)
+      }
+      await exclude.tap()
+      const excluded = [{ msg: 'input', text: 'e' }]
+      await expect.poll(sent).toEqual(excluded)
+      await find.tap()
+      const levelItems = page.getByRole('button', { name: 'Items on this level', exact: true })
+      await expect(levelItems).toBeVisible()
+      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await expect(find).toBeVisible()
+      await page.clock.install()
+      const { x, y, width, height } = (await find.boundingBox())!
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      expect(await sent()).toEqual(excluded)
+      await page.clock.runFor(450)
+      const search = [...excluded, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
+      await expect.poll(sent).toEqual(search)
+      await expect(levelItems).toBeHidden()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await receive({ msg: 'ui_state', state: UiState.NORMAL })
+      await receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', prefill: 'old search' })
+      await expect.poll(sent).toEqual([...search, { msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '.\r' }])
     })
 
     test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
@@ -1444,8 +1502,8 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         return (await arrow.boundingBox())!
       }))
       expect(up.x).toBe(down.x)
-      expect(up.y + up.height).toBeLessThan(left.y)
-      expect(left.y + left.height).toBeLessThan(down.y)
+      expect(up.y + up.height).toBeLessThan(down.y)
+      expect(left.y).toBe(down.y)
       expect(left.y).toBe(right.y)
       expect(left.x + left.width).toBeLessThan(down.x)
       expect(down.x + down.width).toBeLessThan(right.x)

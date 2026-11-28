@@ -117,21 +117,29 @@ describe('the screens drawn cell by cell', () => {
     ])
     expect(cellOf(look, 'A')).toBe(cellOf(ctx({}), 'L3'))
   })
-  it('the level map, as the user drew it: zoom down the left, the stairs found down the right, the search and travel at the edge, an exclusion and the level below at the left edge', () => {
+  it('pairs the level map actions and puts Exclude in the compass center slot', () => {
     const map = ctx({ mode: 'levelmap' })
     expect(drawn(map)).toEqual([
-      ['do:exclude', 'RT', 'X', 'LB', 'L3'],
-      ['do:descend', 'LT', 'DU', 'RB', 'Y'],
+      ['LB', 'do:exclude', 'RB', 'X', 'L3'],
+      ['do:descend', 'RT', 'DU', 'LT', 'Y'],
       ['B', 'DL', 'DD', 'DR', 'A'],
     ])
-    expect(words(map)[0].slice(0, 4)).toEqual(['Exclude', 'Zoom in', 'Describe', 'Find up'])
+    expect(words(map)[0]).toEqual(['Find up', 'Exclude', 'Find down', 'Describe', 'Find…'])
     expect(words(map)[2][4]).toBe('Travel here')
-    expect(words(map)[1]).toEqual(['Descend', 'Zoom out', '↑', 'Find down', 'Find you'])
+    expect(words(map)[1]).toEqual(['Descend', 'Zoom in', '↑', 'Zoom out', 'Find you'])
     // on you there is nowhere to travel to here, and the overview, which travels further, stands where Y would
     const home = ctx({ mode: 'levelmap', mapCursorHome: true })
     expect(drawn(home)[2][4]).toBe('·')
     expect(drawn(home)[1][4]).toBe('R3')
     expect(words(home)[1][4]).toBe('Overview')
+  })
+  it.each([
+    [{ type: 'stairs', dir: 'down' }, 'Descend'],
+    [{ type: 'hatch', dir: 'up' }, 'Ascend'],
+    [{ type: 'portal' }, 'Enter'],
+  ] as const)('uses the terrain sprite for %j', (feature, label) => {
+    const c = ctx({ under: { kind: 'feature', feature, tile: 123, label: feature.type } })
+    expect(touchLabels(barLabels(c), c).find(l => l.cell === 'select')).toMatchObject({ label, featureTile: 123 })
   })
 })
 
@@ -231,14 +239,13 @@ describe('a screen with no layout of its own keeps its few buttons together', ()
     // between choices the button says them all, the one the screen draws white (the one that is on) bright
     const lit = { ...use, switches: [{ ...sw('!', 'read|quaff|evoke'), wordHtml: '<span class="fg7">read|<wbr>quaff|<wbr></span><span class="fg15">evoke</span>' }, sw('?', 'describe selected')] }
     const choices = (c: typeof use) => touchLabels(barLabels(c), c).find((l) => l.button === 'key:' + c.switches[0].key)
-    expect(words(lit)[0][0]).toBe('Read|quaff|evoke')
-    expect(choices(lit)).toMatchObject({ choices: true, labelHtml: 'Read|<wbr>quaff|<wbr><span class="fg15">evoke</span>' })
+    expect(choices(lit)).toMatchObject({ label: 'Read|Quaff|Evoke', selectedChoice: 'Evoke' })
     // the skills screen's white runs on into the gap after it ("manual "); the words after the choices are left out
     const skill = { ...use, switches: [{ ...sw('/', 'auto|manual mode'), wordHtml: '<span class="fg8">auto</span><span class="fg7">|<wbr></span><span class="fg15">manual </span><span class="fg7">mode</span>' }] }
-    expect(words(skill)[0][0]).toBe('Auto|manual')
-    expect(choices(skill)?.labelHtml).toBe('Auto|<wbr><span class="fg15">manual</span>')
+    expect(choices(skill)).toMatchObject({ label: 'Auto|Manual', selectedChoice: 'Manual' })
     // none drawn white: the words as printed
     expect(choices({ ...use, switches: [sw('!', 'read|quaff|evoke')] })).not.toHaveProperty('choices')
+    expect(choices({ ...use, switches: [{ ...sw('!', 'read | quaff'), wordHtml: '<span class="fg15">read | quaff</span>' }] })).not.toHaveProperty('selectedChoice')
     // the shop's flip and sort were X and R3: the footer's own switches stand for them, where its footer has them (SHOP_HOME),
     // Esc and Enter stay the anchors'
     const shop = { ...menu({ shop: { canBuy: true, anyMarked: true, anyListed: false, mode: 'buy', sortOrder: 'type' } } as unknown as Partial<MenuContext>, 'shop'), switches: [sw('Esc', 'exit'), sw('!', 'buy|examine items'), sw('/', 'sort (type)'), sw('Enter', 'buy marked items')] }
