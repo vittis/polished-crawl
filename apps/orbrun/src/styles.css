@@ -2371,6 +2371,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar .tb.switch.lit {
   border-color: rgba(255, 212, 92, 0.55);
 }
+.touchbar .tb.switch[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #241e13;
+}
 /* a cell this screen has nothing for: held open, so nothing slides into it (hud.ts renderTouchBar) */
 .touchbar .tb.empty {
   visibility: hidden;
@@ -2517,23 +2521,18 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: none;
 }
 .touchbar.context-controls {
-  display: flex;
-  flex-wrap: wrap;
-  --menu-button-width: clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w));
+  --menu-button-width: min(
+    clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w)),
+    (100% - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
+  );
+  grid-template-columns: repeat(var(--menu-columns), var(--menu-button-width));
+  grid-template-rows: repeat(var(--menu-rows), var(--tb-h));
 }
 .touchbar.context-controls > .tb {
-  flex: 0 0 calc(var(--menu-button-width) * var(--control-span, 1) + var(--mobile-gap) * (var(--control-span, 1) - 1));
-  height: var(--tb-h);
+  min-width: 0;
 }
 .touchbar.context-controls.swapped {
   justify-content: start;
-}
-.touchbar.more-controls {
-  align-items: end;
-}
-.touchbar.more-controls > .at-select {
-  flex: 0 1 max(96px, var(--mobile-actions) - var(--menu-button-width) - var(--mobile-gap));
-  height: max(64px, var(--mobile-row-height));
 }
 .touchbar:is(.split, .menu-compass) {
   --compass-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
@@ -2550,10 +2549,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: grid;
   --action-columns: var(--menu-columns);
   grid-template-rows: var(--menu-overflow-rows,) var(--compass-rows);
-}
-.touchbar.menu-compass > .tb {
-  height: auto;
-  min-width: 0;
 }
 .touchbar.command-deck { --action-columns: 4; }
 .touchbar > .layout-launcher {
@@ -2620,8 +2615,15 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   max-width: 14px;
   max-height: 14px;
 }
+.touchbar.context-controls .tb.primary-slot .label {
+  font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 14px);
+}
+.touchbar.context-controls .tb.primary-slot :is(canvas.tile, svg.glyph) {
+  max-width: 26px;
+  max-height: 26px;
+}
 .touchbar.more-controls .tb.at-select .label {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
 }
 :is(.touchbar.split, .layout-preview) .tb .hold-label {
@@ -2670,6 +2672,42 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   width: 120px;
   min-height: 44px;
 }
+.touchbar.split .tb[data-hold-examine] .hold-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 8px;
+  opacity: 0.78;
+}
+.touchbar.split .tb[data-hold-examine] .hold-icon {
+  width: 10px !important;
+  height: 10px !important;
+  image-rendering: pixelated;
+}
+.touchbar.split .tb.touch-interact.item-interaction {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 2px 4px;
+  padding-inline: 4px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > canvas.tile {
+  grid-row: span 2;
+  width: 24px !important;
+  height: 24px !important;
+  max-width: 24px;
+  max-height: 24px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > :is(.label, .hold-label) {
+  grid-column: 2;
+}
+.touchbar.split .tb.touch-interact.item-interaction > .label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .touchbar.split.landscape:not(.dock-interact) .tb.touch-interact {
   bottom: var(--mobile-interact-bottom);
   right: calc(var(--mobile-right-bank) + var(--mobile-gap));
@@ -2691,6 +2729,16 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.command-deck .tb.primary-slot .label, .layout-preview .tb.primary-slot .label {
   font-size: clamp(11px, 14cqi, 15px);
   color: var(--ink);
+}
+.touchbar.split .tb.target-confirm {
+  border-color: rgba(255, 212, 92, 0.55);
+}
+.touchbar.split .tb.target-confirm .label {
+  color: var(--ink);
+  font-size: clamp(10px, 13cqi, 14px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 .touchbar.spellbar.mobile-spells {
   display: flex;

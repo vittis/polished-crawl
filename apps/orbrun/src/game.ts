@@ -1,5 +1,5 @@
 import { cm, mapKey, MouseMode, MSGCH, UiState, formattedStringToText, keyMessage, topMenu, type ClientMessage, type GameMessage, type GameState, type Monster, type Popup, type ServerMessage } from '@orbrun/webtiles'
-import { cellKey, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
+import { cellKey, cellUnder, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
 import { ExploreDone } from './warnings'
 import { Render25d } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM } from '@orbrun/render-2.5d/projection'
@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -408,6 +408,7 @@ export class GameScreen {
         if (down) this.hooks.gamepad.virtualDown(button, performance.now(), true)
         else this.hooks.gamepad.virtualUp(button, performance.now(), true, cancelled)
       },
+      onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
       onSpellMore: (describe) => this.spellMore(describe),
       onTouchSwitch: (key) => {
@@ -1906,6 +1907,36 @@ export class GameScreen {
     const now = performance.now()
     this.hooks.gamepad.virtualDown(button, now, true)
     this.hooks.gamepad.virtualUp(button, now, true)
+  }
+
+  private touchInteractionTarget() {
+    if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.monsterPreview ||
+        this.session.watching || this.overlays.hasClientOverlay) return
+    this.prepareInput()
+    const { scene, state } = this.session
+    if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
+    const cell = cellUnder(scene)
+    if (cell?.visibility !== 'visible') return
+    const { x, y } = cell
+    const key = JSON.stringify([scene.levelKey, state.player.turn, x, y, contextualLabel(this.ctx)])
+    return { x, y, key }
+  }
+
+  private touchInteraction() {
+    const target = this.touchInteractionTarget()
+    if (!target) return
+    this.inputFrom('touch')
+    this.wake()
+    return (examine: boolean) => {
+      if (this.touchInteractionTarget()?.key !== target.key) return
+      if (!examine) return this.touchPress('A')
+      if (this.session.state.inputMode !== MouseMode.COMMAND) return
+      this.inputFrom('touch')
+      this.inputActed()
+      // WebTiles describes the square on a right-click, including piles and features.
+      this.runner.clickCell(target.x, target.y, 3)
+      this.wake()
+    }
   }
 
   /**

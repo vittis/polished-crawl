@@ -1438,7 +1438,17 @@ export class Overlays {
    */
   popupSwitches(): Switch[] {
     const item = this.popupItem()
-    return this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
+    const switches = this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
+    const popup = this.popupTop
+    if (popup?.type === 'describe-item' && typeof popup.data.body === 'string' && !switches.some(sw => sw.key === '!')) {
+      // Crawl replaces the body on each toggle. Its comparison has no hint, but still accepts `!`.
+      const body = formattedStringToText(popup.data.body)
+      const summary = /Your spell failure would [^\n]*\(press '!' for details\)/.test(body)
+      const details = popup.state.type === 'describe-spell-success' &&
+        /^If you (?:equipped|removed) this item, your spell failure would\b/.test(body.trimStart())
+      if (summary || details) switches.push({ ...printedSwitch('!', 'Spell failure'), pressed: details })
+    }
+    return switches
   }
 
   /** the item a describe popup is of, as its header draws it, in the inventory's form (tileweb.cc `_send_item`) */

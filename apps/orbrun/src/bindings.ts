@@ -700,10 +700,13 @@ export type TouchLabel = Omit<BindingLabel, 'button'> &
     count?: number
     /** a popup's verb that is the one its line has lit, as Select's is (styles.css .tb.switch.lit) */
     lit?: boolean
+    pressed?: boolean
     /** dimmed but still pressed: the map's Fight while autofight would refuse (context.ts autofightRefused), its Explore once crawl has said it is done (warnings.ts ExploreDone) */
     refused?: boolean
     /** Unavailable. Hidden slots keep neighbouring actions in place as choices are made. */
     idle?: boolean | 'hidden'
+    /** Reserve the larger tile for an action that will be highlighted when it appears. */
+    reserveProminence?: boolean
     keycap?: string
     /** a switch's bracketed key and its words in the screen's colours (Switch `keyHtml`, `wordHtml`) */
     keycapHtml?: string
@@ -944,7 +947,7 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
     const alternatives = !keyed && bracketed ? SWITCH_CHOICES.exec(words)?.[0] : undefined
     const caption = keyed ? words : (name ?? choices?.text ?? touchCaption(alternatives ?? words))
     const captionHtml = choices?.html ?? (!keyed && caption.includes('|') ? caption.split('|').map(escapeHtml).join('|<wbr>') : undefined)
-    out.push({ button: `key:${sw.key}`, label: caption, action: { kind: 'keys', label: words, seq: [code ? { key: code } : { text: sw.key }] }, contextual: true, ...picture, ...(captionHtml !== undefined ? { labelHtml: captionHtml } : {}), ...(choices ? { choices: true } : {}), ...(lit ? { lit } : {}), ...(idle ? { idle } : {}), cell })
+    out.push({ button: `key:${sw.key}`, label: caption, action: { kind: 'keys', label: words, seq: [code ? { key: code } : { text: sw.key }] }, contextual: true, ...picture, ...(captionHtml !== undefined ? { labelHtml: captionHtml } : {}), ...(choices ? { choices: true } : {}), ...(lit ? { lit } : {}), ...(sw.pressed !== undefined ? { pressed: sw.pressed } : {}), ...(idle ? { idle } : {}), cell })
   }
   // a screen laid out as its footer is (SHOP_HOME) has its switches and buttons where the footer puts them
   const screenHome = ctx.menu?.shop ? SHOP_HOME : {}
@@ -969,12 +972,14 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
   const fits = (l: BindingLabel) => !redundant(l) && !placed.includes(JSON.stringify(l.action)) && bumper(l) && !switched.has(String(switchKey(l.action, ctx)))
   // a button the screen shows only now and then (the shop's buy, a menu's accept) keeps its cell while away, so
   // the rest never shift along to fill it and back as it comes and goes
+  const withChoices = panel ? ctx : everyChoice(ctx)
   const away = new Map<Button, BindingLabel>()
-  if (!panel) for (const l of barLabels(everyChoice(ctx))) if (!l.teaching && l.label !== NO_ACTION && !has.has(l.button as Button) && fits(l)) away.set(l.button as Button, l)
+  if (!panel) for (const l of barLabels(withChoices)) if (!l.teaching && l.label !== NO_ACTION && !has.has(l.button as Button) && fits(l)) away.set(l.button as Button, l)
+  const broughtWhenAvailable = away.size ? choiceBrought(withChoices) : undefined
   const place = (b: Button, l: BindingLabel, cell: TouchCell) => {
     taken.add(cell)
     if (away.has(b)) {
-      out.push({ ...touchFace(l, ctx, panel), cell, idle: 'hidden' })
+      out.push({ ...touchFace(l, ctx, panel), cell, idle: 'hidden', reserveProminence: broughtWhenAvailable?.(l) })
       return
     }
     placed.push(JSON.stringify(l.action))
@@ -1149,6 +1154,7 @@ function touchFace(l: BindingLabel, ctx: Context, panel: boolean): Omit<TouchLab
     word = shopModeCaption(shop)
   }
   const out = { ...face, label: word, ...touchIcon(l.action, ctx, panel) }
+  if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual' && picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
   if (!panel && l.action.kind === 'fire' && ctx.readiedAction && (ctx.mode === 'command' || (ctx.mode === 'targeting' && ctx.aimQuiver))) {
     const shot = touchShot(ctx.readiedAction, ctx.readiedTile)
     return { ...out, ...shot, readied: shot.item !== undefined || shot.icon !== undefined, label: ctx.mode === 'command' ? shot.label : l.label }
@@ -1697,10 +1703,18 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   return ''
 }
 
+const INTERACTION_FEATURES = ['stairs', 'hatch', 'portal', 'shop', 'transporter', 'altar']
+
+/** Whether tapping the interaction button picks up items directly. */
+export function picksUpUnderfoot(ctx: Context): boolean {
+  const u = ctx.under
+  return u.kind === 'item' || u.kind === 'feature' && !!u.items && !INTERACTION_FEATURES.includes(u.feature.type)
+}
+
 /** Whether A must ask which of two underfoot interactions the player intends. */
 export function hasInteractionChoice(ctx: Context): boolean {
   const u = ctx.under
-  return u.kind === 'feature' && !!u.items && ['stairs', 'hatch', 'portal', 'shop', 'transporter', 'altar'].includes(u.feature.type)
+  return u.kind === 'feature' && !!u.items && INTERACTION_FEATURES.includes(u.feature.type)
 }
 
 /** A contextual A with nothing to act on: the tap does nothing. */

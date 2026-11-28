@@ -9,14 +9,21 @@ import type { Row } from './rows'
  */
 export function paintRow(row: Row, cls = 'line'): HTMLElement {
   const line = h('div', { class: cls })
+  let status: HTMLElement | undefined
   for (const s of row) {
+    if (!s.statusDescription) status = undefined
+    else if (status?.dataset.statusDescription !== s.statusDescription) {
+      status = h('span', { 'data-status-description': s.statusDescription })
+      line.append(status)
+    }
     const classes = [s.fg !== undefined ? 'fg' + s.fg : '', typeof s.bg === 'number' ? 'bg' + s.bg : '', s.cls || ''].filter(Boolean).join(' ')
-    line.append(h('span', {
+    const run = h('span', {
       class: classes || undefined,
       title: s.title,
-      'data-status-description': s.statusDescription,
       style: typeof s.bg === 'string' ? { background: s.bg } : undefined,
-    }, s.text))
+    }, s.text)
+    const parent = status ?? line
+    parent.append(run)
   }
   return line
 }

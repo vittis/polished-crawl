@@ -85,6 +85,8 @@ export interface Switch {
   /** the bracketed key and the words as the screen draws them, in its colours (html, `fgN` spans), where it is drawn as text */
   keyHtml?: string
   wordHtml?: string
+  /** Whether a toggle's server-controlled pane is showing. */
+  pressed?: boolean
 }
 
 export interface MenuContext {

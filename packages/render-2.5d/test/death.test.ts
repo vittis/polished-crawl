@@ -139,11 +139,27 @@ describe('enemy death presentation', () => {
     }
     const baseline = distance('medium', 1)
     for (const size of ['tiny', 'little', 'small', 'medium'] as const) expect(distance(size, 1)).toBe(baseline)
-    for (const [size, multiplier] of [['large', 1.4], ['giant', 2.2]] as const) {
+    for (const [size, multiplier] of [['large', 1.85], ['giant', 2.8]] as const) {
       expect(distance(size, 0)).toBe(baseline)
       expect(distance(size, 0.5)).toBe(distance('medium', 1, (1 + multiplier) / 2))
       expect(distance(size, 1)).toBe(distance('medium', 1, multiplier))
       expect(distance(size, 1, 0.5)).toBe(distance('medium', 1, multiplier * 0.5))
+    }
+  })
+
+  it('enlarges the burst, fragments and floor splats for large and giant creatures', () => {
+    const scene = room(5)
+    const sizes = (bodySize: CreatureSize, scaling: number) => {
+      const fx = new DeathEffects()
+      fx.spawn(scene, { ...death(), bodySize }, 0)
+      const particles = fx.sample(scene, 0.06, 0.5, 0.75, 0.6, 1, 4 / 3, undefined, scaling)
+      return [particles[0].size, particles.find(p => p.sprite === 'gib')!.size, particles.find(p => p.ground)!.size]
+    }
+    const medium = sizes('medium', 1)
+    for (const [bodySize, minimum] of [['large', 1.45], ['giant', 2]] as const) {
+      expect(sizes(bodySize, 0)).toEqual(medium)
+      const boosted = sizes(bodySize, 1)
+      for (const [i, base] of medium.entries()) expect(boosted[i]).toBeGreaterThan(base * minimum)
     }
   })
 

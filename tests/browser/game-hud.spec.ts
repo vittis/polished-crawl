@@ -60,6 +60,26 @@ for (const touch of [false, true]) {
   })
 }
 
+test('shows a formatted status light as one tooltip target', async ({ page }) => {
+  await page.goto('/testbed/map-lifecycle.html')
+  await expect(page.locator('.hud .stats')).toBeVisible()
+  await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+    msg: 'player',
+    status: [{ light: '<red>S<lightred>p<yellow>ellstride', use_html: true, col: 15, desc: '<green>Blessing of spellstride' }],
+  }))
+  const light = page.locator('.stats [data-status-description]')
+  await expect(light).toHaveText('Spellstride')
+  await expect(light.locator('.fg4')).toHaveText('S')
+  await light.locator('.fg4').hover()
+  const tip = page.locator('.status-tooltip')
+  await expect(tip.locator('.fg2')).toHaveText('Blessing of spellstride')
+  const bounds = await tip.boundingBox()
+  await light.locator('.fg14').hover()
+  expect(await tip.boundingBox()).toEqual(bounds)
+  await page.locator('#settings').hover()
+  await expect(tip).toBeHidden()
+})
+
 test('aligns the dungeon canvas with device pixels as browser density changes', smoke, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ depthPerspective: false, depthIdleIntensity: 0 })))
   await page.goto('/testbed/map-lifecycle.html')
