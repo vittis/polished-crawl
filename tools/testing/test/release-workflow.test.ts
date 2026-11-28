@@ -5,8 +5,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, vi } from 'vitest'
 import { publish } from '../../build/publish-release.mjs'
-import { checkCandidate } from '../../build/release-candidate.mjs'
+import { checkCandidate, checkedPreviewSha } from '../../build/release-candidate.mjs'
 import { checkHosted } from '../../build/check-hosted.mjs'
+
+test('a successful but superseded preview cannot be selected for release', () => {
+  const repository = 'vittis/polished-crawl'
+  const path = `repos/${repository}/actions/runs/123`
+  const sha = 'c'.repeat(40)
+  const run = { path: '.github/workflows/preview.yml', event: 'push', head_branch: 'preview',
+    head_repository: { full_name: repository }, conclusion: 'success', run_attempt: 2, head_sha: sha }
+  const hostedStep = { name: 'Confirm hosted preview and app entry module', conclusion: 'skipped' }
+  const get = (request: string) => {
+    if (request === path) return run
+    assert.equal(request, path + '/attempts/2/jobs')
+    return { jobs: [{ name: 'deploy', steps: [hostedStep] }] }
+  }
+  assert.throws(() => checkedPreviewSha(repository, '123', get), /verified the hosted deployment/)
+  hostedStep.conclusion = 'success'
+  assert.equal(checkedPreviewSha(repository, '123', get), sha)
+})
 
 test('only the tested merge parent and identical tree qualify', ({ onTestFinished }) => {
   const dir = mkdtempSync(join(tmpdir(), 'crawl-candidate-'))

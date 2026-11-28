@@ -27,12 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIEW_RUN: ${{ inputs.preview_run }}
         run: |
-          [[ "$PREVIEW_RUN" =~ ^[1-9][0-9]*$ ]]
-          tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN" --jq '
-            select(.path == ".github/workflows/preview.yml" and (.event == "push" or .event == "workflow_dispatch") and
-                   .head_branch == "preview" and .head_repository.full_name == "vittis/polished-crawl" and
-                   .conclusion == "success") | .head_sha')
-          node tools/build/release-candidate.mjs "$tested"
+          tested=$(node tools/build/release-candidate.mjs --preview-run "$PREVIEW_RUN")
           echo "Tested preview [run $PREVIEW_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN) at \`$tested\`. Main merge: \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
