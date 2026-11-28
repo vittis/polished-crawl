@@ -12,6 +12,7 @@ import { defaultShortcutHold, loadShortcuts, saveShortcuts, shortcutLabel, shows
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
+import { touchMenuLayout } from './touch-menu-layout'
 
 /** A tap-or-hold button down: which, and the press's length as a fraction of the hold (bindings.ts HOLD_MS). */
 export interface HoldProgress {
@@ -422,11 +423,14 @@ export class Hud {
     window.addEventListener('blur', this.endMapInspection)
     this.stats.addEventListener('pointerover', (ev) => {
       if (ev.pointerType === 'touch' || !(ev.target instanceof HTMLElement)) return
-      const desc = ev.target.dataset.statusDescription
-      if (desc) this.showStatusTooltip(ev.target, desc)
+      const anchor = ev.target.closest<HTMLElement>('[data-status-description]')
+      const desc = anchor?.dataset.statusDescription
+      if (anchor && desc && anchor !== this.statusTooltipAnchor) this.showStatusTooltip(anchor, desc)
     })
     this.stats.addEventListener('pointerout', (ev) => {
-      if (ev.target === this.statusTooltipAnchor) this.dismissStatusTooltip()
+      const anchor = this.statusTooltipAnchor
+      if (anchor && ev.target instanceof Node && anchor.contains(ev.target) &&
+        !(ev.relatedTarget instanceof Node && anchor.contains(ev.relatedTarget))) this.dismissStatusTooltip()
     })
     // The log handles a pending --more-- where it takes clicks. Taps through to
     // the canvas use dismissesMoreAt instead.
@@ -867,8 +871,7 @@ export class Hud {
     const o = state.options
     const glyphs = o.tile_display_mode === 'glyphs'
     const tip = state.player.status
-      .filter((s) => s.light)
-      .map((s) => s.desc || s.text || s.light)
+      .flatMap(({ light, desc, text, use_html }) => light ? [desc || text || (use_html ? formattedStringToText(light) : light)] : [])
       .join('\n')
     const key = JSON.stringify([badges.map((b) => b.tile), glyphs, o.tile_filter_scaling, gd?.version, this.statusPx, this.statusCols, at, tip])
     if (key === this.statusKey) return
@@ -1658,7 +1661,7 @@ export class Hud {
     const hasShortcut = (id: string) => positions.some(p => slots[p.index] === id)
     const swapped = this.mobile?.swapped
     const menuColumns = (this.mobile?.actionWidth ?? 0) >= 4 * TOUCH_BUTTON_H + 3 * MOBILE_GAP ? 4 : 3
-    const key = labels ? [mode ?? menuColumns, swapped, split && this.shortcuts.arrangement, split && slots.join(','), deck && JSON.stringify(this.shortcuts.holds)].join(':') + ':' + labels.map((l) => l.cell + '*' + (l.span ?? 1) + '=' + l.button + ':' + l.label + '/' + (l.hold || '') + (l.lit ? '*' : '') + (l.fresh ? '!' : '') + (l.refused ? '~' : '') + ':' + (l.idle ?? '') + art(l)).join(',') + '@' + (window.devicePixelRatio || 1) + (gd ? '#' + gd.version : '') : ''
+    const key = labels ? [mode, menuColumns, swapped, split && this.shortcuts.arrangement, split && slots.join(','), deck && JSON.stringify(this.shortcuts.holds)].join(':') + ':' + labels.map((l) => l.cell + '*' + (l.span ?? 1) + '=' + l.button + ':' + l.label + '/' + (l.hold || '') + (l.lit ? '*' : '') + (l.fresh || l.reserveProminence ? '!' : '') + (l.refused ? '~' : '') + ':' + (l.idle ?? '') + art(l)).join(',') + '@' + (window.devicePixelRatio || 1) + (gd ? '#' + gd.version : '') : ''
     if (this.touchbar.dataset.v === key) return
     this.touchbar.dataset.v = key
     this.touchbarH = null
@@ -1667,7 +1670,7 @@ export class Hud {
       labels?.some(l => l.cell === 'quiver' && l.action.kind === 'fire')
     const menuCompass = !split && !!labels?.some(l => l.cell in TOUCH_MENU_NAVIGATION)
     const actionColumns = menuCompass ? menuColumns : deck || aimDeck ? 4 : 3
-    const grid = !!split || menuCompass
+    const hasCompass = !!split || menuCompass
     const wasSplit = this.touchbar.classList.contains('split')
     this.touchbar.classList.toggle('command-deck', deck || !!aimDeck)
     this.touchbar.classList.toggle('split', !!split)
@@ -1707,13 +1710,11 @@ export class Hud {
         else this.touchbar.prepend(el)
       }
       let column = col
-      if (grid && swapped) {
+      if (hasCompass && swapped) {
         column = col <= 3 ? col + actionColumns + 1 : col - 4
       }
-      el.style.gridArea = grid ? `${row} / ${column} / span ${rows} / span ${cols}` : ''
-      el.style.order = grid ? '' : String(col)
-      el.style.setProperty('--control-span', String(covers.length))
-      el.classList.toggle('movement', grid && col <= 3)
+      el.style.gridArea = `${row} / ${column} / span ${rows} / span ${cols}`
+      el.classList.toggle('movement', hasCompass && col <= 3)
       el.classList.toggle('primary-slot', rows > 1)
       last = el
     }
@@ -1766,35 +1767,29 @@ export class Hud {
         interact.classList.add('touch-interact')
         interact.style.gridArea = 'auto'
       }
-    } else if (menuCompass && labels) {
-      place(['up'], -4, 2)
-      place(['left'], -3, 1)
-      place(['right'], -3, 3)
-      place(['down'], -2, 2)
-      if (byCell.has('esc')) place(['esc'], -2, 5)
-      if (byCell.has('select')) place(['select'], -2, 6, 1, menuColumns - 1)
-      const actions = TOUCH_CELLS.flat().flatMap(cell => {
-        const action = byCell.get(cell)
-        return action && !(cell in TOUCH_MENU_NAVIGATION) && cell !== 'esc' && cell !== 'select' ? [action] : []
-      })
-      // Fill from the row above Select, with confirmation closest to that primary action.
-      const confirm = actions.findIndex(l => l.button === 'START')
-      if (confirm >= 0) actions.push(...actions.splice(confirm, 1))
-      const actionRows = Math.ceil(actions.length / menuColumns)
-      this.touchbar.style.setProperty('--menu-columns', String(menuColumns))
-      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--tb-h) '.repeat(Math.max(0, actionRows - 2)))
-      actions.forEach((l, i) => {
-        const fromEnd = actions.length - 1 - i
-        place([l.cell], -3 - Math.floor(fromEnd / menuColumns), 4 + menuColumns - fromEnd % menuColumns)
-      })
     } else if (labels?.length) {
-      const rows: readonly (readonly TouchCell[])[] = TOUCH_CELLS
-      for (const [i, l] of labels.entries()) {
-        const row = rows.find(cells => cells.includes(l.cell))
-        const start = row?.indexOf(l.cell) ?? 0
-        const covers = row?.slice(start, start + (l.span ?? 1)) ?? [l.cell]
-        const order = l.cell === 'esc' ? 0 : l.cell === 'select' ? labels.length + 1 : i + 1
-        place(covers, 1, order)
+      if (menuCompass) {
+        place(['up'], -4, 2)
+        place(['left'], -3, 1)
+        place(['right'], -3, 3)
+        place(['down'], -2, 2)
+      }
+      const actions = menuCompass ? TOUCH_CELLS.flat().flatMap(cell => {
+        const action = byCell.get(cell)
+        return action && !(cell in TOUCH_MENU_NAVIGATION) ? [action] : []
+      }) : labels
+      const more = mode === 'more'
+      const columns = menuCompass ? menuColumns : Math.max(more ? 4 : 2, Math.min(6, actions.length + 1))
+      const layout = touchMenuLayout(actions, columns, menuCompass, more)
+      this.touchbar.style.setProperty('--menu-columns', String(columns))
+      this.touchbar.style.setProperty('--menu-rows', String(layout.rows))
+      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--tb-h) '.repeat(Math.max(0, layout.rows - 3)))
+      const cellRows: readonly (readonly TouchCell[])[] = TOUCH_CELLS
+      for (const { label, row, col, width, height } of layout.places) {
+        const cells = label.span ? cellRows.find(cells => cells.includes(label.cell)) : undefined
+        const start = cells?.indexOf(label.cell) ?? 0
+        const covers = cells?.slice(start, start + Math.min(label.span ?? 1, width)) ?? [label.cell]
+        place(covers, -1 - row - height, (menuCompass ? 5 : 1) + col, height, width)
       }
     }
     if (!deck) this.editLayout.remove()

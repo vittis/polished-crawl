@@ -43,11 +43,14 @@ for (const { name, viewport, swapped } of [
       await expect.poll(sent).toContainEqual({ msg: 'input', text: 'i' })
       await receive({
         msg: 'menu', tag: 'inventory', flags: MenuFlag.SINGLESELECT | MenuFlag.ARROWS_SELECT, title: { text: 'Inventory' },
-        items: [{ text: 'a - long sword', hotkeys: [97] }, { text: 'b - dagger', hotkeys: [98] }],
+        last_hovered: 0, items: [{ text: 'a - long sword', hotkeys: [97] }, { text: 'b - dagger', hotkeys: [98] }],
       })
       await expect(button('Close')).toBeInViewport({ ratio: 1 })
       await expectFixedCompass()
       const bounds = (await button('Close').boundingBox())!
+      const select = (await button('Select').boundingBox())!
+      expect(select.width).toBeGreaterThan(2 * bounds.width)
+      expect(select.height).toBeGreaterThan(2 * bounds.height)
       if (swapped) expect(bounds.x + bounds.width).toBeLessThan(playCompass.left.left)
       else expect(bounds.x).toBeGreaterThan(playCompass.right.right)
       await expect(button('Northwest')).toHaveCount(0)
@@ -71,10 +74,35 @@ for (const { name, viewport, swapped } of [
       await expect(button('Buy marked')).toHaveCount(0)
       await receive({ msg: 'update_menu_items', chunk_start: 0, items: [{ ...item, text: item.text.replace(' - ', ' + ') }] })
       await expect(button('Buy marked')).toBeInViewport({ ratio: 1 })
+      const buy = (await button('Buy marked').boundingBox())!
+      expect(buy.width * buy.height).toBeGreaterThan(sortBounds!.width * sortBounds!.height)
+      if (swapped) {
+        const list = (await button('List marked').boundingBox())!
+        expect(list.width * list.height).toBeGreaterThan(sortBounds!.width * sortBounds!.height)
+      }
       expect(await sort.boundingBox()).toEqual(sortBounds)
       await expectFixedCompass()
       await button('Buy marked').tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'key', keycode: Keys.ENTER })
+    })
+
+    test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-item', title: 'a ring of protection', body: 'A ring.',
+        actions: '(P)ut on, (d)rop, or (i)nscribe.',
+      }))
+      const primary = controls.getByRole('button', { name: 'Put on', exact: true })
+      const secondary = controls.getByRole('button', { name: 'Drop', exact: true })
+      await expect(primary).toHaveClass(/\blit\b/)
+      await expect(primary).toBeInViewport({ ratio: 1 })
+      const main = (await primary.boundingBox())!
+      const other = (await secondary.boundingBox())!
+      expect(main.width).toBeGreaterThan(2 * other.width)
+      expect(main.height).toBeGreaterThan(2 * other.height)
+      await primary.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual({ msg: 'input', text: 'P' })
     })
 
     test('makes Continue the large touch target while Crawl waits at more', smoke, async ({ page }) => {
@@ -90,8 +118,8 @@ for (const { name, viewport, swapped } of [
       await expect(skip).toBeInViewport({ ratio: 1 })
       const primary = (await next.boundingBox())!
       const secondary = (await skip.boundingBox())!
-      expect(primary.width).toBeGreaterThanOrEqual(2 * secondary.width)
-      expect(primary.height).toBeGreaterThanOrEqual(1.4 * secondary.height)
+      expect(primary.width).toBeGreaterThan(3 * secondary.width)
+      expect(primary.height).toBeGreaterThan(3 * secondary.height)
       expect(primary.y + primary.height).toBeCloseTo(secondary.y + secondary.height)
       if (swapped) expect(secondary.x).toBeLessThan(20)
       else expect(primary.x + primary.width).toBeGreaterThan(viewport.width - 20)

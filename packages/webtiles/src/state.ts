@@ -106,6 +106,8 @@ export interface StatusEntry {
   text?: string
   col?: number
   desc?: string
+  /** The light uses Crawl colour tags. */
+  use_html?: boolean
 }
 
 export interface PlayerState {

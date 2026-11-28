@@ -704,6 +704,8 @@ export type TouchLabel = Omit<BindingLabel, 'button'> &
     refused?: boolean
     /** Unavailable. Hidden slots keep neighbouring actions in place as choices are made. */
     idle?: boolean | 'hidden'
+    /** Reserve the larger tile for an action that will be highlighted when it appears. */
+    reserveProminence?: boolean
     keycap?: string
     /** a switch's bracketed key and its words in the screen's colours (Switch `keyHtml`, `wordHtml`) */
     keycapHtml?: string
@@ -969,12 +971,14 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
   const fits = (l: BindingLabel) => !redundant(l) && !placed.includes(JSON.stringify(l.action)) && bumper(l) && !switched.has(String(switchKey(l.action, ctx)))
   // a button the screen shows only now and then (the shop's buy, a menu's accept) keeps its cell while away, so
   // the rest never shift along to fill it and back as it comes and goes
+  const withChoices = panel ? ctx : everyChoice(ctx)
   const away = new Map<Button, BindingLabel>()
-  if (!panel) for (const l of barLabels(everyChoice(ctx))) if (!l.teaching && l.label !== NO_ACTION && !has.has(l.button as Button) && fits(l)) away.set(l.button as Button, l)
+  if (!panel) for (const l of barLabels(withChoices)) if (!l.teaching && l.label !== NO_ACTION && !has.has(l.button as Button) && fits(l)) away.set(l.button as Button, l)
+  const broughtWhenAvailable = away.size ? choiceBrought(withChoices) : undefined
   const place = (b: Button, l: BindingLabel, cell: TouchCell) => {
     taken.add(cell)
     if (away.has(b)) {
-      out.push({ ...touchFace(l, ctx, panel), cell, idle: 'hidden' })
+      out.push({ ...touchFace(l, ctx, panel), cell, idle: 'hidden', reserveProminence: broughtWhenAvailable?.(l) })
       return
     }
     placed.push(JSON.stringify(l.action))

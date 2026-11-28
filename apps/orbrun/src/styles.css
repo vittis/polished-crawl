@@ -2517,23 +2517,18 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: none;
 }
 .touchbar.context-controls {
-  display: flex;
-  flex-wrap: wrap;
-  --menu-button-width: clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w));
+  --menu-button-width: min(
+    clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w)),
+    (100% - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
+  );
+  grid-template-columns: repeat(var(--menu-columns), var(--menu-button-width));
+  grid-template-rows: repeat(var(--menu-rows), var(--tb-h));
 }
 .touchbar.context-controls > .tb {
-  flex: 0 0 calc(var(--menu-button-width) * var(--control-span, 1) + var(--mobile-gap) * (var(--control-span, 1) - 1));
-  height: var(--tb-h);
+  min-width: 0;
 }
 .touchbar.context-controls.swapped {
   justify-content: start;
-}
-.touchbar.more-controls {
-  align-items: end;
-}
-.touchbar.more-controls > .at-select {
-  flex: 0 1 max(96px, var(--mobile-actions) - var(--menu-button-width) - var(--mobile-gap));
-  height: max(64px, var(--mobile-row-height));
 }
 .touchbar:is(.split, .menu-compass) {
   --compass-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
@@ -2550,10 +2545,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: grid;
   --action-columns: var(--menu-columns);
   grid-template-rows: var(--menu-overflow-rows,) var(--compass-rows);
-}
-.touchbar.menu-compass > .tb {
-  height: auto;
-  min-width: 0;
 }
 .touchbar.command-deck { --action-columns: 4; }
 .touchbar > .layout-launcher {
@@ -2620,8 +2611,15 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   max-width: 14px;
   max-height: 14px;
 }
+.touchbar.context-controls .tb.primary-slot .label {
+  font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 14px);
+}
+.touchbar.context-controls .tb.primary-slot :is(canvas.tile, svg.glyph) {
+  max-width: 26px;
+  max-height: 26px;
+}
 .touchbar.more-controls .tb.at-select .label {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
 }
 :is(.touchbar.split, .layout-preview) .tb .hold-label {
