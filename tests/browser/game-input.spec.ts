@@ -13,6 +13,33 @@ for (const touch of [false, true]) {
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
     })
 
+    test('item actions gain touch padding and a faint border when unfocused', smoke, async ({ page }) => {
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-item', title: 'a ring of protection', body: 'A ring.',
+        actions: '(P)ut on, (d)rop, or (i)nscribe.',
+      }))
+      const footer = page.locator('.type-describe-item .actions')
+      const putOn = footer.locator('[data-hotkey="P"]')
+      const drop = footer.locator('[data-hotkey="d"]')
+      await expect(footer).toHaveText('(P)ut on, (d)rop, or (i)nscribe.')
+      await expect(putOn).toHaveClass(/focused/)
+      await expect(putOn).toHaveCSS('padding-top', touch ? '5px' : '0px')
+      await expect(putOn).toHaveCSS('box-shadow', 'none')
+      await expect(drop).toHaveCSS('display', 'inline')
+      await expect(drop).toHaveCSS('padding-inline-start', touch ? '1px' : '0px')
+      await expect(drop).toHaveCSS('padding-inline-end', touch ? '1px' : '0px')
+      await expect(drop).toHaveCSS('padding-top', touch ? '5px' : '0px')
+      await expect(drop).toHaveCSS('box-shadow', touch ? 'rgba(255, 255, 255, 0.08) 0px 0px 0px 1px inset' : 'none')
+      if (touch) await drop.tap({ position: { x: 4, y: 2 } })
+      else await drop.click()
+      expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([cm.input('d')])
+      if (touch) {
+        await page.setViewportSize({ width: 740, height: 320 })
+        await expect(putOn).toHaveCSS('padding-top', '2px')
+        await expect(drop).toHaveCSS('padding-top', '2px')
+      }
+    })
+
     test('skills reflect confirmed training settings even when Crawl sends dark gray', smoke, async ({ page }) => {
       const receive = (message: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), message)
       const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)

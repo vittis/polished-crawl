@@ -3614,7 +3614,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .popup .actions span[data-hotkey].focused,
 .popup .footer.pane-switch.focused {
-  padding: 0 0.2em;
+  padding-block: var(--footer-block-padding, 0px);
+  padding-inline: 0.2em;
 }
 .popup .footer.pane-switch {
   cursor: pointer;
@@ -4088,6 +4089,74 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 .popup .seed-input .btn {
   padding: 0.15em 0.6em;
+}
+
+@media (pointer: coarse) {
+  .overlay-stack {
+    --footer-block-padding: 5px;
+    --footer-border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Give inline controls room in their original lines for the taller tap targets. */
+  .popup :is(.actions:has([data-hotkey]), .more:has(.more-hot), .footer:has(> span.pane-switch)),
+  .crt .crt-line:has(> .crt-hot.footer) {
+    line-height: calc(1.2em + 2 * var(--footer-block-padding));
+  }
+
+  .popup .actions span[data-hotkey],
+  .popup .more .more-hot,
+  .popup .footer .pane-switch > :is(span, b),
+  .popup .footer .god-join {
+    padding-block: var(--footer-block-padding);
+  }
+
+  .popup .footer.pane-switch:not(.focused) {
+    padding-block: calc(0.4rem + var(--footer-block-padding));
+    padding-inline: calc(0.8rem + 1px);
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .crt .crt-hot.footer {
+    height: 100%;
+  }
+
+  .popup .seed-input .btn {
+    padding-block: calc(0.15em + var(--footer-block-padding));
+  }
+
+  .prompt-card .chips .chip {
+    padding-block: calc(0.35em + var(--footer-block-padding));
+  }
+
+  .popup :is(
+    .actions span[data-hotkey],
+    .more .more-hot,
+    .footer .pane-switch:not(.focused) > :is(span, b),
+    .footer .god-join
+  ):not(.focused, .hovered) {
+    padding-inline: 1px;
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .crt .crt-hot.footer:not(.focused) {
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .popup .seed-input .btn:not(.focused) {
+    padding-inline: calc(0.6em + 1px);
+    border-color: var(--footer-border-color);
+  }
+
+  .prompt-card .chips .chip:not(.focused) {
+    padding-inline: calc(0.6em + 1px) calc(0.9em + 1px);
+    border-color: var(--footer-border-color);
+  }
+}
+
+@media (pointer: coarse) and (max-height: 360px) {
+  .overlay-stack {
+    --footer-block-padding: 2px;
+  }
 }
 
 /* the lobby keyboard sits over the screen like the game one over the overlays */
