@@ -30,7 +30,7 @@ export const debrisPalettes: Record<DeathKind, readonly (readonly [number, numbe
   water: [[89, 164, 227], [175, 233, 255], [66, 119, 171]],
 }
 const durations: Record<DeathKind, number> = { flesh: 2.7, bone: 2.2, slime: 2.8, 'blue-slime': 2.8, stone: 2.2, spirit: 1.2, fire: 1.2, ice: 1.8, plant: 2.2, insect: 2.6, water: 1.65 }
-const bodyDensity: Record<CreatureSize, number> = { tiny: 0.42, little: 0.58, small: 0.75, medium: 1, large: 1.4, giant: 2.2 }
+const bodyDensity: Record<CreatureSize, number> = { tiny: 0.42, little: 0.58, small: 0.75, medium: 1, large: 1.85, giant: 2.8 }
 const DEATH_SPLAT_FADE = 0.45
 interface Burst extends DeathEffect { born: number; seed: number; fixed: boolean }
 
@@ -81,7 +81,10 @@ export class DungeonDeaths {
       const durationScale = b.fixed ? DEFAULT_DEATH_PARTICLES.duration : lifetimeScale
       const sizeMultiplier = b.fixed ? 1 : 1 + (bodyDensity[b.bodySize ?? 'medium'] - 1) * sizeScaling
       const densityAmount = gore * sizeMultiplier
-      const reach = b.fixed ? DEFAULT_DEATH_PARTICLES.reach : sprayReach * Math.max(1, sizeMultiplier)
+      const sprayScale = Math.max(1, sizeMultiplier)
+      const reach = b.fixed ? DEFAULT_DEATH_PARTICLES.reach : sprayReach * sprayScale
+      // Larger stamps keep the burst readable even when surrounding terrain clips the spray.
+      const stampScale = 1 + (sprayScale - 1) * 0.65
       const debrisBudget = particleBudget(150, gore), totalBudget = particleBudget(192, gore)
       // Use the scaled age for fading while the debris keeps its original motion clock.
       const fadeAge = t / durationScale
@@ -98,7 +101,7 @@ export class DungeonDeaths {
       const start = particles.length
       const random = debrisRandom(b.seed), profile = profileRandom(random, variation)
       const density = (0.75 + profile() * 0.55) * 1.12 * densityAmount, energy = (0.75 + profile() * 0.6) * 0.95
-      const liftScale = (0.85 + profile() * 0.25) * 0.85, sizeScale = (0.85 + profile() * 0.3) * (0.95 + gore * 0.1)
+      const liftScale = (0.85 + profile() * 0.25) * 0.85, sizeScale = (0.85 + profile() * 0.3) * (0.95 + gore * 0.1) * stampScale
       const distribution = Math.floor(profile() * 3) // Broad, narrow, or split forward fans.
       const heading = (b.direction.x || b.direction.y ? Math.atan2(b.direction.y, b.direction.x) : profile() * Math.PI * 2)
         + (profile() - 0.5) * 0.6
@@ -171,7 +174,7 @@ export class DungeonDeaths {
       // Pools are irregular stamps, with separate flecks; no circular decals.
       if ((gory || liquid) && t > 0.04) for (let i = 0; i < poolCount; i++) {
         const a = random() * Math.PI * 2, reach = (i === 0 ? 0 : 0.15 + random() * 0.48) * poolScale
-        const size = (i === 0 ? 0.3 + Math.min(3, Math.floor(t * 12)) * 0.035 : 0.09 + random() * 0.13) * poolScale
+        const size = (i === 0 ? 0.3 + Math.min(3, Math.floor(t * 12)) * 0.035 : 0.09 + random() * 0.13) * poolScale * stampScale
         const angle = Math.floor(random() * 4) * Math.PI / 2
         const x = b.x + Math.cos(a) * reach + b.direction.x * reach * 0.6
         const y = b.y + Math.sin(a) * reach + b.direction.y * reach * 0.6
