@@ -57,6 +57,7 @@ Run focused tests while editing. For TypeScript changes also run `npm run typech
 | A specific regression | `npm test -- <unit-test-filter>` or `npm run test:watch -- <filter>` | Matching unit tests |
 | Uncommitted edits | `npm run test:changed` | Unit and deployment tests selected by imports since HEAD |
 | Types and all ordinary unit tests | `npm run verify` | Incremental workspace and verification-tool types, then the unit suite |
+| App checks selected for a preview PR | `npm run verify:pr` | Runs the same scoped unit, deployment-tooling and app browser commands as Verify against the fetched `origin/preview` base |
 | UI, input, layout or lifecycle | `npm run verify:browser` | Representative Chromium interactions tagged `@smoke` and checks from every raster lane |
 | A specific browser feature | `BROWSER_SUITE=full npm run verify:browser -- tests/browser/game-input.spec.ts` | Every browser case in the selected spec |
 | Renderer, scene or artwork | `npm run verify:render` | Full raster matrix and interaction tests |
@@ -69,7 +70,7 @@ For committed feature work fetch the base and run `npm run test:since -- origin/
 
 Install Chromium once with `npx playwright install chromium` when browser checks are needed. The browser suites use strict loopback ports 5286 (dev) and 5287 (built app), isolated contexts and zero retries. Failure traces, screenshots and reports are under `test-results/`. Public WebSockets are intercepted in production tests.
 
-PR CI selects gates by changed path. Code PRs into `preview` also restore the last verified engine pair and run the same engine and session tests as Deploy preview. If the pair expires, dispatch Deploy preview to refresh it. Repository prose can pass without installing dependencies. The embedded About, Install, Steam and changelog pages get a production build. Manual **Verify** runs the broad audit. **Release Polished Crawl** handles publication. [CI scope selector](../tools/testing/change-scope.mjs) · [Verify workflow](../.github/workflows/verify.yml)
+PR CI selects gates from GitHub’s merged checkout. For local parity, fetch `origin/preview` and integrate it before running `npm run verify:pr`. Code PRs into `preview` also restore the verified engine pair and run `sh engine/ci.sh --test` with Node 25. To reproduce that lane locally, restore the pair with `GH_REPO=vittis/polished-crawl sh engine/restore-preview.sh --required` using an authenticated GitHub CLI, then run the engine command. If the scope output has `"offline": true`, also install Chromium, Firefox and WebKit and run `npm run test:offline-browser` with the same pair. If the pair expires, dispatch Deploy preview to refresh it. Repository prose can pass without installing dependencies. The embedded About, Install, Steam and changelog pages get a production build. Manual **Verify** runs the broad audit. **Release Polished Crawl** handles publication. [CI scope selector](../tools/testing/change-scope.mjs) · [Verify workflow](../.github/workflows/verify.yml)
 
 ## Browser acceptance
 

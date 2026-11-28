@@ -15,7 +15,12 @@ describe('verification scope', () => {
     expect(changeScope(['ABOUT.md'])).toMatchObject({ code: true, production: true })
   })
   it('keeps unit-only changes free of browser setup', () => {
-    expect(changeScope(['packages/webtiles/test/reducer.test.ts'])).toEqual({ code: true, browser: 'none', production: false, deploy: false })
+    expect(changeScope(['packages/webtiles/test/reducer.test.ts'])).toEqual({ code: true, browser: 'none', production: false, deploy: false, offline: false })
+  })
+  it('runs packaged offline play when its tests, worker, runtime or configuration change', () => {
+    for (const path of ['tests/offline-browser/play.spec.ts', 'playwright.offline.config.ts', 'packages/offline/src/saves.ts', 'apps/orbrun/public/sw.js', 'apps/orbrun/src/session.ts', 'engine/ci.sh'])
+      expect(changeScope([path]), path).toMatchObject({ code: true, offline: true })
+    expect(changeScope(['tests/offline-browser/play.spec.ts']).browser).toBe('none')
   })
   it('runs full raster checks for the pinned gamedata they load from the unit fixtures', () => {
     const prefix = 'packages/scene-webtiles/test/'
@@ -28,7 +33,7 @@ describe('verification scope', () => {
     expect(changeScope(['apps/orbrun/src/release.ts']).production).toBe(true)
     for (const path of ['packages/render-2.5d/src/index.ts', 'packages/render-2d/src/index.ts', 'apps/orbrun/public/room/places/lair.json', 'apps/orbrun/testbed/fixture.ts'])
       expect(changeScope([path]).browser, path).toBe('full')
-    expect(changeScope(['tsconfig.base.json'])).toEqual({ code: true, browser: 'full', production: true, deploy: true })
+    expect(changeScope(['tsconfig.base.json'])).toEqual({ code: true, browser: 'full', production: true, deploy: true, offline: false })
   })
   it('includes the real Git tests when deployment tooling changes', () => {
     expect(changeScope(['tools/build/deploy-guard.mjs'])).toMatchObject({ code: true, deploy: true, production: true })
@@ -40,6 +45,6 @@ describe('verification scope', () => {
   it('never downgrades a wider gate and checks unknown paths conservatively', () => {
     expect(changeScope(['packages/scene/src/index.ts', 'apps/orbrun/src/hud.ts']).browser).toBe('full')
     expect(changeScope(['project-notes/new-script.mjs']).browser).toBe('full')
-    expect(changeScope(['new-tool/script.mjs'])).toEqual({ code: true, browser: 'full', production: true, deploy: true })
+    expect(changeScope(['new-tool/script.mjs'])).toEqual({ code: true, browser: 'full', production: true, deploy: true, offline: false })
   })
 })

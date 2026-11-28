@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test'
-import { Keys, MenuFlag, MouseMode, UiState, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
 import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
@@ -24,7 +24,14 @@ for (const { name, viewport, swapped } of [
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       const button = (name: string) => controls.getByRole('button', { name, exact: true })
       const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
-      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
+      const tapKey = async (name: string, keycode: number) => {
+        const before = (await sent()).length
+        await button(name).tap()
+        // A render can send the visible menu range after the button sends its key.
+        await expect.poll(async () => (await sent()).slice(before).filter(m => m.msg !== 'menu_scroll'))
+          .toEqual([{ msg: 'key', keycode }])
+      }
       const compass = () => controls.locator('button[data-cell="up"], button[data-cell="left"], button[data-cell="right"], button[data-cell="down"]').evaluateAll(arrows =>
         Object.fromEntries(arrows.map(arrow => [arrow.getAttribute('data-cell'), arrow.getBoundingClientRect().toJSON()])),
       )
@@ -57,8 +64,7 @@ for (const { name, viewport, swapped } of [
       await expect(button('Northwest')).toHaveCount(0)
       await button('Next').tap()
       await expect.poll(sent).toContainEqual({ msg: 'menu_hover', hover: 1, mouse: false })
-      await button('Close').tap()
-      await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'key', keycode: Keys.ESC })
+      await tapKey('Close', Keys.ESC)
       await receive({ msg: 'close_menu' })
       await expect(button('Gear')).toBeVisible()
 
@@ -83,8 +89,7 @@ for (const { name, viewport, swapped } of [
       }
       expect(await sort.boundingBox()).toEqual(sortBounds)
       await expectFixedCompass()
-      await button('Buy marked').tap()
-      await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'key', keycode: Keys.ENTER })
+      await tapKey('Buy marked', Keys.ENTER)
     })
 
     test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
