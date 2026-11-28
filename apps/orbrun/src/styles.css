@@ -3614,7 +3614,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .popup .actions span[data-hotkey].focused,
 .popup .footer.pane-switch.focused {
-  padding: 0 0.2em;
+  padding-block: var(--footer-block-padding, 0px);
+  padding-inline: 0.2em;
 }
 .popup .footer.pane-switch {
   cursor: pointer;
@@ -4104,8 +4105,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   .popup .actions span[data-hotkey],
   .popup .more .more-hot,
   .popup .footer .pane-switch > :is(span, b),
-  .popup .footer .god-join,
-  .popup .footer.pane-switch.focused {
+  .popup .footer .god-join {
     padding-block: var(--footer-block-padding);
   }
 

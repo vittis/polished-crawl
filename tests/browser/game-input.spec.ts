@@ -19,8 +19,11 @@ for (const touch of [false, true]) {
         actions: '(P)ut on, (d)rop, or (i)nscribe.',
       }))
       const footer = page.locator('.type-describe-item .actions')
+      const putOn = footer.locator('[data-hotkey="P"]')
       const drop = footer.locator('[data-hotkey="d"]')
       await expect(footer).toHaveText('(P)ut on, (d)rop, or (i)nscribe.')
+      await expect(putOn).toHaveClass(/focused/)
+      await expect(putOn).toHaveCSS('padding-top', touch ? '7px' : '0px')
       await expect(drop).toHaveCSS('display', 'inline')
       await expect(drop).toHaveCSS('padding-inline-start', '0px')
       await expect(drop).toHaveCSS('padding-top', touch ? '7px' : '0px')
@@ -29,6 +32,7 @@ for (const touch of [false, true]) {
       expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([cm.input('d')])
       if (touch) {
         await page.setViewportSize({ width: 740, height: 320 })
+        await expect(putOn).toHaveCSS('padding-top', '2px')
         await expect(drop).toHaveCSS('padding-top', '2px')
       }
     })
