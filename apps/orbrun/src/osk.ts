@@ -108,7 +108,7 @@ export class Osk {
       // a submit moved off Y is the skill target's, which a skill row's Set target brought: green, as the touch bar's Done (bindings.ts choiceBrought)
       line.append(h('span', { class: 'osk-prompt' + (moved ? ' fresh' : ''), 'aria-label': `${glyphName(button, kind)} ${p.label}` }, glyph(button, kind), ' ' + p.label), ' · ')
     }
-    line.append('Enter / Esc')
+    line.append(h('span', { class: 'keyboard-hint' }, 'Enter / Esc'))
     return line
   }
 

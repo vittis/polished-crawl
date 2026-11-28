@@ -4,6 +4,7 @@ import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtur
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 import type {} from '../../apps/orbrun/testbed/live-animation'
 import skills from '../../apps/orbrun/test/fixtures/skills-crt.json' with { type: 'json' }
+import gear from '../../apps/orbrun/test/fixtures/menus/menu-inventory-1.json' with { type: 'json' }
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'portrait gameplay popups' : 'desktop gameplay popups', () => {
@@ -11,6 +12,49 @@ for (const touch of [false, true]) {
     test.beforeEach(async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+    })
+
+    test('Gear defaults match the device and an explicit override persists', smoke, async ({ page }) => {
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const recorded = gear.msgs[0] as ServerMessage & { more: string }
+      const openGear = () => receive({ ...recorded, alt_more: recorded.more })
+      const menu = page.locator('.menu_inventory')
+      const trident = menu.locator('li').filter({ hasText: 'Ruined Unpleasantness' })
+      const shown = () => expect(trident).toHaveText(/g - the cursed \+4 trident/, { useInnerText: true })
+      const hidden = () => expect(trident).toHaveText(/^the cursed \+4 trident/, { useInnerText: true })
+      const more = menu.locator('.more')
+      const tabHint = menu.getByText('Left/Right/Tab to switch category', { exact: false })
+
+      await openGear()
+      if (touch) {
+        await hidden()
+        await expect(more).toHaveText(/^exit/, { useInnerText: true })
+        await expect(menu.locator('li.level1').first()).toHaveText('Hand Weapons', { useInnerText: true })
+      } else {
+        await shown()
+        await expect(more).toContainText('[Up|Down] select', { useInnerText: true })
+        await expect(tabHint).toBeVisible()
+      }
+      await trident.click()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.key(Keys.ENTER))
+      await menu.screenshot({ path: 'test-results/keyboard-hints-gear-' + (touch ? 'touch' : 'desktop') + '.png' })
+
+      await receive({ msg: 'close_menu' })
+      await openHudSettings(page)
+      const setting = page.locator('[data-focus="setting:Keyboard hints"] .val')
+      await expect(setting).toHaveText('Auto')
+      await page.getByRole('button', { name: 'Keyboard hints ' + (touch ? 'next' : 'previous'), exact: true }).click()
+      await expect(setting).toHaveText(touch ? 'Show' : 'Hide')
+      await page.reload()
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await openGear()
+      if (touch) await shown()
+      else {
+        await hidden()
+        await expect(tabHint).toBeHidden()
+      }
+      await page.keyboard.press('g')
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.input('g'))
     })
 
     test('item actions gain touch padding and a faint border when unfocused', smoke, async ({ page }) => {
@@ -22,6 +66,7 @@ for (const touch of [false, true]) {
       const putOn = footer.locator('[data-hotkey="P"]')
       const drop = footer.locator('[data-hotkey="d"]')
       await expect(footer).toHaveText('(P)ut on, (d)rop, or (i)nscribe.')
+      await expect(footer).toHaveText(touch ? 'Put on, drop, or inscribe.' : '(P)ut on, (d)rop, or (i)nscribe.', { useInnerText: true })
       await expect(putOn).toHaveClass(/focused/)
       await expect(putOn).toHaveCSS('padding-top', touch ? '5px' : '0px')
       await expect(putOn).toHaveCSS('box-shadow', 'none')
@@ -48,6 +93,10 @@ for (const touch of [false, true]) {
       const row = page.locator('.crt-hot[title="Conjurations"]')
       const name = page.locator('.crt-line span').filter({ hasText: /^j [-+*] Conjurations\s*$/ }).last()
       await expect(name).toHaveCSS('color', 'rgb(85, 87, 83)')
+      await expect(name).toHaveText(touch ? '- Conjurations' : 'j - Conjurations', { useInnerText: true })
+      const help = page.locator('.crt-line').filter({ has: page.locator('.crt-hot[title="Help"]') })
+      await expect(help).toContainText(touch ? 'Help' : '[?] Help', { useInnerText: true })
+      if (touch) await expect(help).not.toContainText('[?]', { useInnerText: true })
 
       for (const [i, sign, color] of [
         [1, '+', 'rgb(238, 238, 236)'],

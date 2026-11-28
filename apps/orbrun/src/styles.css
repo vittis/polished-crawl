@@ -3726,10 +3726,29 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .overlay-stack.device-pad .pad-only {
   display: inline;
 }
-.overlay-stack.device-pad .kbd-only,
-.overlay-stack.device-touch .command-menu > .more.kbd-only {
+.overlay-stack.device-pad .kbd-only {
   display: none;
 }
+
+.hide-keyboard-hints :is(.keyboard-hint, .kbd-only),
+.hide-keyboard-hints .menu.game li.row :is(.hotkey, .dash),
+.hide-keyboard-hints .prompt-card .chip kbd,
+.hide-keyboard-hints .touchbar .tb.switch .keycap {
+  display: none;
+}
+
+/* CRT markers and desktop menu columns are positioned against the server's text. */
+.hide-keyboard-hints .crt .keyboard-hint {
+  display: inline;
+  visibility: hidden;
+}
+@media (min-width: 601px) {
+  .hide-keyboard-hints .popup .cols .keyboard-hint {
+    display: inline;
+    visibility: hidden;
+  }
+}
+
 .popup .more kbd {
   font: inherit;
   font-size: 0.9em;
@@ -3906,12 +3925,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--accent);
 }
 
-/* a phone held upright: no keys to type, so the buttons drop their letters (overlays.ts markHotkeyPrefix) and the
-   three columns fit without scrolling sideways, with smaller icons (overlays.ts newgameIconSize) and less air */
+/* Give the three columns more room on narrow screens. */
 @media (max-width: 600px) {
-  .newgame .key-prefix {
-    display: none;
-  }
   .newgame .grid {
     gap: 0.2em 0.25em;
     padding: 0.4rem 0.2rem;
@@ -5168,7 +5183,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .frame.menu-frame .settings-shortcuts .pad-only,
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .kbd-only,
-.overlay-stack.device-touch .settings-shortcuts {
+.hide-keyboard-hints .overlay-stack:not(.device-pad) .settings-shortcuts,
+.hide-keyboard-hints:not([data-pad-focus]) .frame.menu-frame .settings-shortcuts {
   display: none;
 }
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .pad-only {
@@ -5180,9 +5196,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .sectioned-settings .setting-slider {
     height: 44px;
-  }
-  .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: none;
   }
   [data-pad-focus] .frame.menu-frame .sectioned-settings .settings-shortcuts {
     display: block;

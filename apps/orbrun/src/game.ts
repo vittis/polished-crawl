@@ -28,7 +28,7 @@ import { SHORTCUTS } from './touch-shortcuts'
 import { touchHints } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { getSettings, saveSettings, type Settings } from './settings'
+import { getSettings, hideKeyboardHints, saveSettings, type Settings } from './settings'
 import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -665,6 +665,7 @@ export class GameScreen {
     const o = st.options
     const settings = this.settings()
     const g = this.grid.grid
+    this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, this.hasTouchInput))
     const mapView = this.mapShown
     const hideSidebar = mapView && o.tile_level_map_hide_sidebar === true
     // a line crawl reads in the log (Find…, off the map) asks its question there: the log stands while it waits
