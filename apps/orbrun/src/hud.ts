@@ -1655,10 +1655,10 @@ export class Hud {
     })
   }
 
-  /** Menus use the same compass positions and put their actions in the other bank. */
+  /** Menus use an inverted T and put their actions in the other bank. */
   private renderTouchBar(labels: TouchLabel[] | null, gd: Gamedata | null, mode: 'command' | 'targeting' | 'levelmap' | 'more' | null = null) {
     const split = mode === 'more' ? null : mode
-    const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
+    const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + '#' + (l.featureTile ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
     const deck = split === 'command' && !!labels?.length
     if (this.editingLayout && !this.editorFromSettings && !deck) this.closeLayoutEditor()
     const positions = TILE_POSITIONS[this.shortcuts.arrangement]
@@ -1769,10 +1769,10 @@ export class Hud {
       }
     } else if (labels?.length) {
       if (menuCompass) {
-        place(['up'], -4, 2)
-        place(['left'], -3, 1)
-        place(['right'], -3, 3)
+        place(['up'], -3, 2)
+        place(['left'], -2, 1)
         place(['down'], -2, 2)
+        place(['right'], -2, 3)
       }
       const actions = menuCompass ? TOUCH_CELLS.flat().flatMap(cell => {
         const action = byCell.get(cell)
@@ -1933,7 +1933,10 @@ export class Hud {
         this.pressTouch(b, true)
         return
       }
-      const tap = interact ? () => interact(false) : () => this.pressTouch(b, true)
+      const tap = interact ? () => interact(false) : () => {
+        this.pressTouch(b, true)
+        this.pressTouch(b, false)
+      }
       btn.style.setProperty('--hold-duration', HOLD_MS + 'ms')
       btn.classList.add('hold-pending')
       const deadline = performance.now() + HOLD_MS
@@ -2229,9 +2232,9 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const caption = split ? l.label : TOUCH_MENU_NAVIGATION[covers[0]] ?? l.label
   const words = l.hold && !split ? caption + ' [' + l.hold + ']' : caption
   const text = formattedStringToText(words)
-  // Contextual labels may use the icon's space for a second line. Assigned
-  // shortcuts keep their icon when their caption is truncated.
-  const long = !pickupArt && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
+  // Contextual labels may use the icon's space for a second line. Shortcuts
+  // and travel actions keep their sprite.
+  const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
   const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
@@ -2245,7 +2248,7 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]
   if (split && l.hold) {
     btn.setAttribute('aria-description', 'Hold for ' + l.hold)
-    const holdText = examine ? 'Hold' : 'Hold ' + l.hold
+    const holdText = examine ? 'Hold' : l.holdShortcut === 'level-items' ? 'Hold for level items' : 'Hold ' + l.hold
     const holdIcon = examine ? (touchArt(gd, 'CMD_LOOKUP_HELP', undefined) ?? touchShortcutIcon('CMD_LOOK_AROUND')) : null
     if (holdIcon) {
       holdIcon.classList.remove('tile')
@@ -2295,6 +2298,10 @@ function fillIdleTouchButton(el: HTMLElement, cell: TouchCell, idle: TouchIcon &
  */
 function touchPicture(gd: Gamedata | null, face: TouchIcon, item?: TouchLabel['item']): Element | null {
   const shortcut = face.shortcutIcon
+  if (face.featureTile !== undefined) {
+    const rect = gd?.tile(face.featureTile)
+    if (rect && gd?.atlas(rect.atlas)) return tileCanvas(gd, [{ t: face.featureTile }], 1, TOUCH_ART * touchArtScale() / (window.devicePixelRatio || 1))
+  }
   if (shortcut && !face.readied) return touchShortcutIcon(shortcut)
   if (item !== undefined || face.icon || face.art) {
     // a spell's or an ability's own art, where this version has it, over crawl's icon for casting or using one

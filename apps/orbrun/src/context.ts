@@ -30,7 +30,7 @@ type Target =
   | { kind: 'none'; label: string }
   | { kind: 'monster'; monster: Monster; hostile: boolean; label: string }
   /** `items`: things also lie on this cell, named as the server did, colour tags and all (A's hold picks them up when the feature takes the tap) */
-  | { kind: 'feature'; feature: Feature; label: string; items?: string }
+  | { kind: 'feature'; feature: Feature; label: string; items?: string; tile?: SceneCell['featureTile'] }
   | { kind: 'item'; label: string }
   | { kind: 'wall'; label: string }
   | { kind: 'door-closed'; label: string }
@@ -336,6 +336,7 @@ function targetFor(scene: Scene, cell: SceneCell | undefined, isUnder: boolean, 
   const item = (isUnder && itemsHere) || (pile ? pile.name || 'items' : null)
   if (cell.feature && cell.feature.type !== 'other') {
     const t: Target = { kind: 'feature', feature: cell.feature, label: cell.label || cell.feature.type }
+    if (isUnder && cell.featureTile !== undefined) t.tile = cell.featureTile
     if (item) t.items = item
     return t
   }

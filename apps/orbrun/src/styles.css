@@ -2599,8 +2599,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .touchbar.split .tb:is(.has-icon, .long) .label, .layout-preview .tb:is(.has-icon, .long) .label {
   color: var(--ink);
-  font-size: max(9px, min(10px, calc(100cqi / var(--chars, 1) / 0.61)));
+  font-size: max(var(--caption-min, 9px), min(10px, calc(100cqi / var(--chars, 1) / 0.61)));
 }
+.touchbar.split .tb[data-b="do:exclude"] { --caption-min: 7px; }
 .touchbar.context-controls .tb .label {
   color: var(--ink);
   font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);

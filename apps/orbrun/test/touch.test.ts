@@ -117,21 +117,29 @@ describe('the screens drawn cell by cell', () => {
     ])
     expect(cellOf(look, 'A')).toBe(cellOf(ctx({}), 'L3'))
   })
-  it('the level map, as the user drew it: zoom down the left, the stairs found down the right, the search and travel at the edge, an exclusion and the level below at the left edge', () => {
+  it('pairs the level map actions and puts Exclude in the compass center slot', () => {
     const map = ctx({ mode: 'levelmap' })
     expect(drawn(map)).toEqual([
-      ['do:exclude', 'RT', 'X', 'LB', 'L3'],
-      ['do:descend', 'LT', 'DU', 'RB', 'Y'],
+      ['LB', 'do:exclude', 'RB', 'X', 'L3'],
+      ['do:descend', 'RT', 'DU', 'LT', 'Y'],
       ['B', 'DL', 'DD', 'DR', 'A'],
     ])
-    expect(words(map)[0].slice(0, 4)).toEqual(['Exclude', 'Zoom in', 'Describe', 'Find up'])
+    expect(words(map)[0]).toEqual(['Find up', 'Exclude', 'Find down', 'Describe', 'Find…'])
     expect(words(map)[2][4]).toBe('Travel here')
-    expect(words(map)[1]).toEqual(['Descend', 'Zoom out', '↑', 'Find down', 'Find you'])
+    expect(words(map)[1]).toEqual(['Descend', 'Zoom in', '↑', 'Zoom out', 'Find you'])
     // on you there is nowhere to travel to here, and the overview, which travels further, stands where Y would
     const home = ctx({ mode: 'levelmap', mapCursorHome: true })
     expect(drawn(home)[2][4]).toBe('·')
     expect(drawn(home)[1][4]).toBe('R3')
     expect(words(home)[1][4]).toBe('Overview')
+  })
+  it.each([
+    [{ type: 'stairs', dir: 'down' }, 'Descend'],
+    [{ type: 'hatch', dir: 'up' }, 'Ascend'],
+    [{ type: 'portal' }, 'Enter'],
+  ] as const)('uses the terrain sprite for %j', (feature, label) => {
+    const c = ctx({ under: { kind: 'feature', feature, tile: 123, label: feature.type } })
+    expect(touchLabels(barLabels(c), c).find(l => l.cell === 'select')).toMatchObject({ label, featureTile: 123 })
   })
 })
 

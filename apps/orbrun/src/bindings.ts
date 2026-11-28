@@ -667,7 +667,7 @@ export function isTouchCell(s: string): s is TouchCell {
  * gone by, the first this version's gamedata has drawn over `icon`.
  * A `readied` item or spell takes precedence over the bundled `shortcutIcon`.
  */
-export type TouchIcon = { icon?: string; glyph?: TouchGlyph; art?: string[]; shortcutIcon?: string; readied?: boolean }
+export type TouchIcon = { icon?: string; glyph?: TouchGlyph; art?: string[]; shortcutIcon?: string; readied?: boolean; featureTile?: number }
 
 /**
  * The cells that are for the same thing on every screen: Esc in the
@@ -769,7 +769,12 @@ const TOUCH_EXTRAS: Record<TouchExtra, TouchIcon & { label: string; seq: KeyOrTe
 /** An extra's word, picture and keys here (`TouchExtra`). */
 function touchExtraFace(id: TouchExtra, ctx: Context): TouchIcon & { label: string; seq: KeyOrText[]; inMap?: boolean } {
   const extra = TOUCH_EXTRAS[id]
-  return id === 'exclude' && ctx.mapCursorExcluded ? { ...extra, label: 'Unexclude', seq: UNEXCLUDE } : extra
+  if (id === 'exclude' && ctx.mapCursorExcluded) return { ...extra, label: 'Unexclude', seq: UNEXCLUDE }
+  const u = ctx.under
+  if (id === 'descend' && u.kind === 'feature' && (u.feature.type === 'stairs' || u.feature.type === 'hatch') && u.feature.dir === 'down') {
+    return { ...extra, featureTile: u.tile }
+  }
+  return extra
 }
 
 /** What an extra does here (`TouchExtra`). */
@@ -816,13 +821,12 @@ const LOOK_LAYOUT: TouchLayout = [
 ]
 
 /**
- * The level map, as the user drew it: zoom down the left, the stairs found
- * down the right, the search and travel at the edge, and at the left edge
- * a travel exclusion marked or unmarked at the cursor, and the level below, gone to.
+ * The level map pairs the stair finders and zoom controls in the action
+ * bank, with Exclude in the compass center.
  */
 const LEVELMAP_LAYOUT: TouchLayout = [
-  ['exclude', 'RT', 'X', 'LB', 'L3'],
-  ['descend', 'LT', 'DU', 'RB', 'Y'],
+  ['LB', 'exclude', 'RB', 'X', 'L3'],
+  ['descend', 'RT', 'DU', 'LT', 'Y'],
   ['B', 'DL', 'DD', 'DR', 'A'],
 ]
 
@@ -904,8 +908,8 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
     layout.forEach((row, r) =>
       row.forEach((b, c) => {
         if (b && b in TOUCH_EXTRAS) {
-          const { label, icon } = touchExtraFace(b as TouchExtra, ctx)
-          out.push({ button: `do:${b as TouchExtra}`, label, action: touchExtraAction(b as TouchExtra, ctx), contextual: false, icon, cell: TOUCH_CELLS[r][c] })
+          const { label, icon, featureTile } = touchExtraFace(b as TouchExtra, ctx)
+          out.push({ button: `do:${b as TouchExtra}`, label, action: touchExtraAction(b as TouchExtra, ctx), contextual: false, icon, featureTile, cell: TOUCH_CELLS[r][c] })
           return
         }
         const l = b && has.get(touchStandIn(b as Button, ctx))
@@ -1154,7 +1158,12 @@ function touchFace(l: BindingLabel, ctx: Context, panel: boolean): Omit<TouchLab
     word = shopModeCaption(shop)
   }
   const out = { ...face, label: word, ...touchIcon(l.action, ctx, panel) }
-  if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual' && picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
+  if (!panel && ctx.mode === 'levelmap' && l.button === 'L3') return { ...out, hold: 'Items on this level', holdShortcut: 'level-items' }
+  if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual') {
+    if (picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
+    const u = ctx.under
+    if (u.kind === 'feature' && TRAVEL_FEATURES.includes(u.feature.type)) return { ...out, featureTile: u.tile }
+  }
   if (!panel && l.action.kind === 'fire' && ctx.readiedAction && (ctx.mode === 'command' || (ctx.mode === 'targeting' && ctx.aimQuiver))) {
     const shot = touchShot(ctx.readiedAction, ctx.readiedTile)
     return { ...out, ...shot, readied: shot.item !== undefined || shot.icon !== undefined, label: ctx.mode === 'command' ? shot.label : l.label }
@@ -1703,7 +1712,8 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   return ''
 }
 
-const INTERACTION_FEATURES = ['stairs', 'hatch', 'portal', 'shop', 'transporter', 'altar']
+const TRAVEL_FEATURES = ['stairs', 'hatch', 'portal', 'transporter']
+const INTERACTION_FEATURES = [...TRAVEL_FEATURES, 'shop', 'altar']
 
 /** Whether tapping the interaction button picks up items directly. */
 export function picksUpUnderfoot(ctx: Context): boolean {

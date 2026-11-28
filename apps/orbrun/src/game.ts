@@ -429,7 +429,8 @@ export class GameScreen {
         if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing) return
         this.inputFrom('touch')
         this.prepareInput()
-        if (this.ctx.mode !== 'command' || this.overlays.hasClientOverlay || this.session.watching) return
+        if (this.overlays.hasClientOverlay || this.session.watching) return
+        if (this.ctx.mode !== 'command' && !(id === 'level-items' && this.ctx.mode === 'levelmap')) return
         const shortcut = SHORTCUTS.get(id)
         if (!shortcut) return
         this.inputActed()
