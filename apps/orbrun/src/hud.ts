@@ -13,6 +13,7 @@ import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
 import { touchMenuLayout } from './touch-menu-layout'
+import { floorItemArt } from './floor-item-art'
 
 /** A tap-or-hold button down: which, and the press's length as a fraction of the hold (bindings.ts HOLD_MS). */
 export interface HoldProgress {
@@ -731,7 +732,9 @@ export class Hud {
     this.renderBar(ctx, padKind, spectating, device, hints, padLabels, under)
     this.placeBar(under)
     const touchLayout = !panel && (touchMode === 'command' || touchMode === 'targeting' || touchMode === 'levelmap' || touchMode === 'more') ? touchMode : null
-    this.renderTouchBar(touch, gd, touchLayout)
+    const pickup = touchLayout === 'command' && touch?.find(l => l.cell === 'select' && l.action.kind === 'contextual' && l.hold)
+    const item = pickup && gd ? floorItemArt(gd, state) : undefined
+    this.renderTouchBar(item === undefined ? touch : touch!.map(l => l === pickup ? { ...l, item } : l), gd, touchLayout)
     this.showHold(holding)
     if (this.snapDue || drawn !== this.panelKey + this.statusKey + this.portraitPx + this.minimapSize.w) {
       this.snapDue = false
@@ -1655,7 +1658,7 @@ export class Hud {
   /** Menus use the same compass positions and put their actions in the other bank. */
   private renderTouchBar(labels: TouchLabel[] | null, gd: Gamedata | null, mode: 'command' | 'targeting' | 'levelmap' | 'more' | null = null) {
     const split = mode === 'more' ? null : mode
-    const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '')
+    const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
     const deck = split === 'command' && !!labels?.length
     if (this.editingLayout && !this.editorFromSettings && !deck) this.closeLayoutEditor()
     const positions = TILE_POSITIONS[this.shortcuts.arrangement]
@@ -1668,13 +1671,13 @@ export class Hud {
     this.touchbar.dataset.v = key
     this.touchbarH = null
     this.touchbar.hidden = !labels?.length
-    const aimDeck = split === 'targeting' && hasShortcut('CMD_FIRE') &&
-      labels?.some(l => l.cell === 'quiver' && l.action.kind === 'fire')
+    const fire = split === 'targeting' ? labels?.find(l => l.cell === 'quiver' && l.action.kind === 'fire') : undefined
+    const fireHome = fire && positions.find(p => slots[p.index] === 'CMD_FIRE')
     const menuCompass = !split && !!labels?.some(l => l.cell in TOUCH_MENU_NAVIGATION)
-    const actionColumns = menuCompass ? menuColumns : deck || aimDeck ? 4 : 3
+    const actionColumns = menuCompass ? menuColumns : deck || fireHome ? 4 : 3
     const hasCompass = !!split || menuCompass
     const wasSplit = this.touchbar.classList.contains('split')
-    this.touchbar.classList.toggle('command-deck', deck || !!aimDeck)
+    this.touchbar.classList.toggle('command-deck', deck || !!fireHome)
     this.touchbar.classList.toggle('split', !!split)
     this.touchbar.classList.toggle('context-controls', !split)
     this.touchbar.classList.toggle('menu-compass', menuCompass)
@@ -1719,6 +1722,7 @@ export class Hud {
       el.classList.toggle('movement', hasCompass && col <= 3)
       el.classList.toggle('primary-slot', rows > 1)
       last = el
+      return el
     }
     this.floatingInteract = false
     if (labels?.length && split) {
@@ -1730,36 +1734,30 @@ export class Hud {
       for (const [cell, button, label] of DIAGONAL_TOUCH) {
         if (byCell.has('up')) byCell.set(cell, { cell, button, label, contextual: false, action: { kind: 'keys', label, seq: [] } })
       }
-      const shot = byCell.get('quiver')
       dpad.forEach((row, r) => row.forEach((cell, c) => place([cell], r + 1, c + 1)))
-      if (deck || aimDeck) {
-        // Keep Fire under the same finger when the server changes to aiming.
-        const aiming: (TouchCell | undefined)[] = positions.map(({ index }) => {
-          const id = slots[index]
-          return id === 'CMD_FIRE' ? 'quiver' : id === 'escape' ? 'esc' : id === 'CMD_LOOK_AROUND' ? 'examine' : undefined
-        })
-        if (aimDeck) {
-          for (const cell of ['esc', 'examine', 'explore', 'fight'] as const) {
-            if (byCell.has(cell) && !aiming.includes(cell)) aiming[aiming.indexOf(undefined)] = cell
-          }
-        }
-        positions.forEach(({ index, row, col, size }, i) => {
+      if (deck) {
+        positions.forEach(({ index, row, col, size }) => {
           const cell = SLOT_CELLS[index]
-          if (deck) byCell.set(cell, shortcutLabel(slots[index], cell, byCell, this.shortcuts.holds?.[index]))
-          else {
-            const live = aiming[i] && byCell.get(aiming[i]!)
-            if (!live) return
-            byCell.set(cell, { ...live, cell })
-          }
+          byCell.set(cell, shortcutLabel(slots[index], cell, byCell, this.shortcuts.holds?.[index]))
           place([cell], row, 4 + col, size, size)
         })
-        if (deck && !this.editLayout.parentElement) this.touchbar.append(this.editLayout)
+        if (!this.editLayout.parentElement) this.touchbar.append(this.editLayout)
+      } else if (fire) {
+        // Grow around the configured Fire shortcut so its original tile stays under the finger.
+        const confirm = fireHome ? { ...fire, cell: SLOT_CELLS[fireHome.index] } : fire
+        byCell.set(confirm.cell, confirm)
+        const actions = labels.filter(l => l.action.kind !== 'fire' && !(l.cell in TOUCH_ARROW_ROT))
+        const anchor = { label: confirm, row: fireHome ? 4 - fireHome.row - fireHome.size : 0, col: fireHome ? fireHome.col - 1 : actionColumns - 1 }
+        const layout = touchMenuLayout([...actions, confirm], actionColumns, true, false, anchor)
+        for (const { label, row, col, width, height } of layout.places) {
+          const button = place([label.cell], 4 - row - height, 5 + col, height, width)
+          if (label === confirm) button.classList.add('target-confirm')
+        }
       } else {
-        const targetSelect = shot?.action.kind === 'fire' && byCell.get('select')?.action.kind === 'fire' ? null : 'select'
-        const commands: readonly (readonly (TouchCell | null)[])[] = split === 'levelmap'
+        const commands: readonly (readonly TouchCell[])[] = split === 'levelmap'
           ? [['corner', 'examine', 'quiver'], ['explore', 'fight', 'actions'], ['esc', 'select', 'gear']]
-          : [['examine', 'spare', 'gear'], ['explore', 'fight', 'actions'], ['esc', targetSelect, 'quiver']]
-        commands.forEach((row, r) => row.forEach((cell, c) => { if (cell) place([cell], r + 1, c + 5) }))
+          : [['examine', 'spare', 'gear'], ['explore', 'fight', 'actions'], ['esc', 'select', 'quiver']]
+        commands.forEach((row, r) => row.forEach((cell, c) => place([cell], r + 1, c + 5)))
       }
       const special = split === 'command' ? 'select' : split === 'levelmap' ? 'spare' : null
       if (special && byCell.has(special) && !(deck && hasShortcut('interact'))) {
@@ -2220,6 +2218,8 @@ const TOUCH_MENU_NAVIGATION: Partial<Record<TouchCell, string>> = {
  */
 function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: TouchLabel, gd: Gamedata | null, split: boolean) {
   const arrow = TOUCH_ARROW_ROT[covers[0]]
+  const examine = split && l.action.kind === 'contextual' && !!l.hold && !l.holdShortcut
+  const pickupArt = examine && l.item !== undefined && !l.shortcutIcon
   // the key as the screen prints it, in its colours
   const keycap = () =>
     l.keycapHtml
@@ -2231,18 +2231,21 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const text = formattedStringToText(words)
   // Contextual labels may use the icon's space for a second line. Assigned
   // shortcuts keep their icon when their caption is truncated.
-  const long = !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
+  const long = !pickupArt && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
   const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
   btn.setAttribute('aria-label', formattedStringToText(caption))
-  btn.toggleAttribute('data-hold-examine', split && l.action.kind === 'contextual' && !!l.hold && !l.holdShortcut)
+  if (l.pressed === undefined) btn.removeAttribute('aria-pressed')
+  else btn.setAttribute('aria-pressed', String(l.pressed))
+  btn.toggleAttribute('data-hold-examine', examine)
+  btn.classList.toggle('item-interaction', pickupArt && !!icon)
   if (l.holdShortcut) btn.dataset.holdShortcut = l.holdShortcut
   else delete btn.dataset.holdShortcut
   const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]
   if (split && l.hold) {
     btn.setAttribute('aria-description', 'Hold for ' + l.hold)
-    const holdText = 'Hold ' + l.hold
+    const holdText = examine ? 'Hold to examine' : 'Hold ' + l.hold
     parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText))
   } else btn.removeAttribute('aria-description')
   btn.replaceChildren(...parts.filter((n): n is Element => n !== null))

@@ -2371,6 +2371,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar .tb.switch.lit {
   border-color: rgba(255, 212, 92, 0.55);
 }
+.touchbar .tb.switch[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #241e13;
+}
 /* a cell this screen has nothing for: held open, so nothing slides into it (hud.ts renderTouchBar) */
 .touchbar .tb.empty {
   visibility: hidden;
@@ -2668,6 +2672,33 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   width: 120px;
   min-height: 44px;
 }
+.touchbar.split .tb[data-hold-examine] .hold-label {
+  font-size: 8px;
+  opacity: 0.78;
+}
+.touchbar.split .tb.touch-interact.item-interaction {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 2px 4px;
+  padding-inline: 4px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > canvas.tile {
+  grid-row: span 2;
+  width: 24px !important;
+  height: 24px !important;
+  max-width: 24px;
+  max-height: 24px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > :is(.label, .hold-label) {
+  grid-column: 2;
+}
+.touchbar.split .tb.touch-interact.item-interaction > .label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .touchbar.split.landscape:not(.dock-interact) .tb.touch-interact {
   bottom: var(--mobile-interact-bottom);
   right: calc(var(--mobile-right-bank) + var(--mobile-gap));
@@ -2689,6 +2720,16 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.command-deck .tb.primary-slot .label, .layout-preview .tb.primary-slot .label {
   font-size: clamp(11px, 14cqi, 15px);
   color: var(--ink);
+}
+.touchbar.split .tb.target-confirm {
+  border-color: rgba(255, 212, 92, 0.55);
+}
+.touchbar.split .tb.target-confirm .label {
+  color: var(--ink);
+  font-size: clamp(10px, 13cqi, 14px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 .touchbar.spellbar.mobile-spells {
   display: flex;

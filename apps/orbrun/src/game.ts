@@ -1,5 +1,5 @@
 import { cm, mapKey, MouseMode, MSGCH, UiState, formattedStringToText, keyMessage, topMenu, type ClientMessage, type GameMessage, type GameState, type Monster, type Popup, type ServerMessage } from '@orbrun/webtiles'
-import { cellAhead, cellKey, cellUnder, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
+import { cellKey, cellUnder, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
 import { ExploreDone } from './warnings'
 import { Render25d } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM } from '@orbrun/render-2.5d/projection'
@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, NO_ACTION, barLabels, buttonAction, contextualLabel, interactsUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -1914,13 +1914,11 @@ export class GameScreen {
         this.session.watching || this.overlays.hasClientOverlay) return
     this.prepareInput()
     const { scene, state } = this.session
-    if (this.ctx.mode !== 'command' || !scene.playerOnLevel) return
-    const label = contextualLabel(this.ctx)
-    if (label === NO_ACTION) return
-    const cell = interactsUnderfoot(this.ctx) ? cellUnder(scene) : cellAhead(scene, this.heading)
+    if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
+    const cell = cellUnder(scene)
     if (cell?.visibility !== 'visible') return
     const { x, y } = cell
-    const key = JSON.stringify([scene.levelKey, state.player.turn, scene.player.x, scene.player.y, x, y, label])
+    const key = JSON.stringify([scene.levelKey, state.player.turn, x, y, contextualLabel(this.ctx)])
     return { x, y, key }
   }
 

@@ -1439,11 +1439,14 @@ export class Overlays {
   popupSwitches(): Switch[] {
     const item = this.popupItem()
     const switches = this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
-    // describe.cc advertises the spell table in the item's body instead of its actions line.
-    const body = this.popupTop?.data.body
-    if (this.popupTop?.type === 'describe-item' && typeof body === 'string' && !switches.some(sw => sw.key === '!') &&
-      /Your spell failure would [^\n]*\(press '!' for details\)/.test(formattedStringToText(body))) {
-      switches.push(printedSwitch('!', 'Spell failure'))
+    const popup = this.popupTop
+    if (popup?.type === 'describe-item' && typeof popup.data.body === 'string' && !switches.some(sw => sw.key === '!')) {
+      // Crawl replaces the body on each toggle. Its comparison has no hint, but still accepts `!`.
+      const body = formattedStringToText(popup.data.body)
+      const summary = /Your spell failure would [^\n]*\(press '!' for details\)/.test(body)
+      const details = popup.state.type === 'describe-spell-success' &&
+        /^If you (?:equipped|removed) this item, your spell failure would\b/.test(body.trimStart())
+      if (summary || details) switches.push({ ...printedSwitch('!', 'Spell failure'), pressed: details })
     }
     return switches
   }

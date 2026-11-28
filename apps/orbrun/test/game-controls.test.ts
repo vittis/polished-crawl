@@ -20,17 +20,9 @@ const command = { msg: 'input_mode', mode: MouseMode.COMMAND }
 describe('touch interactions', () => {
   const floorItem = { msg: 'msgs', messages: [{ text: 'You see here a dagger.', channel: MSGCH.FLOOR_ITEMS }] }
 
-  it.each([
-    { name: 'an item', x: 0, y: 0, feature: null },
-    { name: 'stairs underfoot', x: 0, y: 0, feature: { tile: 'DNGN_STONE_STAIRS_DOWN', g: '>', mf: MapFeature.STAIR_DOWN } },
-    { name: 'a door ahead', x: 0, y: -1, feature: { tile: 'DNGN_CLOSED_DOOR', g: '+', mf: MapFeature.DOOR } },
-  ])('holds to examine $name through Crawl’s cell description', ({ x, y, feature }) => {
+  it('holds to examine the item underfoot through Crawl’s cell description', () => {
     const game = mountGame({ initialInput: 'touch' })
-    if (feature) {
-      const { tile, g, mf } = feature
-      const bg = game.session.gamedata!.dngn.id(tile)
-      game.receive({ msg: 'map', cells: [{ x, y, g, mf, t: { bg } }] })
-    } else game.receive(floorItem)
+    game.receive(floorItem)
     game.frame()
     const button = game.element('button[data-cell="select"]')
     expect(button.getAttribute('aria-description')).toBe('Hold for Examine')
@@ -38,9 +30,27 @@ describe('touch interactions', () => {
     game.frame(HOLD_MS - 1)
     expect(game.sent).toEqual([])
     game.frame(1)
-    expect(game.sent).toEqual([cm.clickCell(x, y, 3)])
+    expect(game.sent).toEqual([cm.clickCell(0, 0, 3)])
     game.pointer('pointerup', button, { pointerType: 'touch' })
-    expect(game.sent).toEqual([cm.clickCell(x, y, 3)])
+    expect(game.sent).toEqual([cm.clickCell(0, 0, 3)])
+  })
+
+  it.each([
+    { name: 'stairs', y: 0, tile: 'DNGN_STONE_STAIRS_DOWN', g: '>', mf: MapFeature.STAIR_DOWN, key: '>' },
+    { name: 'an altar', y: 0, tile: 'DNGN_ALTAR_OKAWARU', g: '_', mf: MapFeature.FEATURE, key: '>' },
+    { name: 'an adjacent door', y: -1, tile: 'DNGN_CLOSED_DOOR', g: '+', mf: MapFeature.DOOR, key: 'k' },
+  ])('keeps $name as a direct action', ({ y, tile, g, mf, key }) => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id(tile)
+    game.receive({ msg: 'map', cells: [{ x: 0, y, g, mf, t: { bg } }] })
+    game.frame()
+    const button = game.element('button[data-cell="select"]')
+    expect(button.hasAttribute('aria-description')).toBe(false)
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(key)])
+    game.frame(HOLD_MS)
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(key)])
   })
 
   it('picks up on a short tap and cancels if the player leaves the item during a press', () => {

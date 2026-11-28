@@ -107,7 +107,7 @@ for (const { name, viewport, swapped } of [
       await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual({ msg: 'input', text: 'P' })
     })
 
-    test('opens Crawl’s spell failure table from an examined item', smoke, async ({ page }) => {
+    test('toggles Crawl’s spell failure table without moving the touch controls', smoke, async ({ page }) => {
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       const spellFailure = controls.getByRole('button', { name: 'Spell failure', exact: true })
       const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
@@ -116,14 +116,26 @@ for (const { name, viewport, swapped } of [
       await receive({ msg: 'ui-push', type: 'describe-item', title: 'a plate armour', actions: '(w)ear, (d)rop, or (i)nscribe.', ...recorded('spell-fail-change') })
       await expect(spellFailure).toBeInViewport({ ratio: 1 })
       await expect(spellFailure.locator('.keycap')).toHaveText('[!]')
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'false')
+      const positions = () => controls.getByRole('button').evaluateAll(buttons => buttons.map(button => ({
+        label: button.getAttribute('aria-label'), box: button.getBoundingClientRect().toJSON(),
+      })))
+      const original = await positions()
       await spellFailure.tap()
-      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'input', text: '!' }])
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      const toggle = { msg: 'input', text: '!' }
+      await expect.poll(sent).toEqual([toggle])
 
-      await receive({ msg: 'ui-push', type: 'describe-item', title: 'Spell failure', ...recorded('spell-fail-table') })
+      await receive({ msg: 'ui-state', type: 'describe-spell-success', ...recorded('spell-fail-table') })
       await expect(page.locator('.type-describe-item .body').filter({ hasText: 'Magic Dart' })).toBeVisible()
-      await expect(spellFailure).toHaveCount(0)
-      await receive({ msg: 'ui-pop' })
-      await expect(spellFailure).toBeInViewport({ ratio: 1 })
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'true')
+      expect(await positions()).toEqual(original)
+      await spellFailure.tap()
+      await expect.poll(sent).toEqual([toggle, toggle])
+      await receive({ msg: 'ui-state', type: 'describe-spell-success', ...recorded('spell-fail-change') })
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'false')
+      await expect(page.locator('.type-describe-item .body').filter({ hasText: 'Magic Dart' })).toHaveCount(0)
+      expect(await positions()).toEqual(original)
     })
 
     test('holds to examine the item underfoot and taps to pick it up', smoke, async ({ page }) => {
@@ -135,7 +147,8 @@ for (const { name, viewport, swapped } of [
       await page.clock.install()
       await receive({ msg: 'msgs', messages: [{ text: 'You see here a quill talisman.', channel: MSGCH.FLOOR_ITEMS, turn: 381 }] })
       await expect(item).toBeInViewport({ ratio: 1 })
-      await expect(item.getByText('Hold Examine')).toBeVisible()
+      await expect(item.getByText('Hold to examine')).toBeVisible()
+      await expect(item.locator('canvas.tile')).toBeVisible()
       const { x, y, width, height } = (await item.boundingBox())!
       const device = await page.context().newCDPSession(page)
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
@@ -151,6 +164,13 @@ for (const { name, viewport, swapped } of [
       await receive({ msg: 'ui-pop' })
       await item.tap()
       await expect.poll(sent).toEqual([examine, { msg: 'input', text: ',' }])
+      await receive({ msg: 'msgs', messages: [
+        { text: 'Things that are here:', channel: MSGCH.FLOOR_ITEMS, turn: 381 },
+        { text: 'a quill talisman; a dagger', channel: MSGCH.PLAIN, turn: 381 },
+      ] })
+      const pile = controls.getByRole('button', { name: /quill talisman; a dagger/i })
+      await expect(pile).toBeVisible()
+      await expect(pile.locator('canvas.tile')).toHaveCount(0)
     })
 
     test('makes Continue the large touch target while Crawl waits at more', smoke, async ({ page }) => {
@@ -1162,7 +1182,13 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await receive({ msg: 'cursor', id: 0, loc: { x: 12, y: 3 } })
         const confirm = button('Fire at goblin')
         await expect(confirm).toBeVisible()
-        expect(await confirm.boundingBox()).toEqual(fire)
+        const box = (await confirm.boundingBox())!
+        expect(box.width).toBeGreaterThan(2 * fire.width)
+        expect(box.height).toBeGreaterThan(2 * fire.height)
+        expect(box.x).toBeLessThanOrEqual(fire.x)
+        expect(box.y).toBeLessThanOrEqual(fire.y)
+        expect(box.x + box.width).toBeGreaterThanOrEqual(fire.x + fire.width)
+        expect(box.y + box.height).toBeGreaterThanOrEqual(fire.y + fire.height)
         await expect(button('Northwest')).toBeVisible()
         await expect(button('Esc')).toBeVisible()
         await expect(button('Next target')).toBeVisible()
@@ -1391,7 +1417,12 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
       await expect(dart).toHaveAttribute('aria-current', 'true')
       await expect(book).toBeDisabled()
-      await dart.tap()
+      await receive({ msg: 'cursor', id: 0, loc: { x: 12, y: 3 } })
+      const aimControls = page.locator('.touchbar.split')
+      const aim = aimControls.getByRole('button', { name: 'Fire at goblin', exact: true })
+      await expect(aim).toBeInViewport({ ratio: 1 })
+      expect((await aim.boundingBox())!.height).toBeGreaterThan(2 * (await aimControls.getByRole('button', { name: 'Esc', exact: true }).boundingBox())!.height)
+      await aim.tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'f' })
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
 
