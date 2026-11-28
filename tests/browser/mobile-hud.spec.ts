@@ -126,6 +126,33 @@ for (const { name, viewport, swapped } of [
       await expect(spellFailure).toBeInViewport({ ratio: 1 })
     })
 
+    test('holds to examine the item underfoot and taps to pick it up', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const item = controls.getByRole('button', { name: 'Quill talisman', exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await page.clock.install()
+      await receive({ msg: 'msgs', messages: [{ text: 'You see here a quill talisman.', channel: MSGCH.FLOOR_ITEMS, turn: 381 }] })
+      await expect(item).toBeInViewport({ ratio: 1 })
+      await expect(item.getByText('Hold Examine')).toBeVisible()
+      const { x, y, width, height } = (await item.boundingBox())!
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      expect(await sent()).toEqual([])
+      await page.clock.runFor(450)
+      const examine = { msg: 'click_cell', x: 11, y: 5, button: 3 }
+      await expect.poll(sent).toEqual([examine])
+      await receive({ msg: 'ui-push', type: 'describe-item', title: 'a quill talisman', body: 'An item description.' })
+      await expect(page.getByText('An item description.')).toBeVisible()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      expect(await sent()).toEqual([examine])
+
+      await receive({ msg: 'ui-pop' })
+      await item.tap()
+      await expect.poll(sent).toEqual([examine, { msg: 'input', text: ',' }])
+    })
+
     test('makes Continue the large touch target while Crawl waits at more', smoke, async ({ page }) => {
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       const gear = controls.getByRole('button', { name: 'Gear', exact: true })

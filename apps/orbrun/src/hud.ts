@@ -54,6 +54,8 @@ export interface HudHooks {
   onPanelSettings(): void
   /** a finger went down (`down`) or came up on one of the touch bar's buttons: the pad's own button, pressed */
   onTouchButton(button: VirtualButton, down: boolean, cancelled: boolean): void
+  /** Capture the current interaction for a tap or an examine hold. */
+  onTouchInteract(): ((examine: boolean) => void) | undefined
   /** a touch button for a menu's more-line switch or a popup's verb was tapped: send its key (Overlays.sendSwitch) */
   onTouchSwitch(key: string): void
   onLayoutSaved(sizingChanged: boolean): void
@@ -75,7 +77,7 @@ export interface MonsterHoverPreview {
 type SpellBarView = { spells: Spell[]; lit: string | null; short: string[]; commands: boolean }
 type TouchPress = {
   pointer: number
-  hold?: { id: string; deadline: number; timer: ReturnType<typeof setTimeout>; fired: boolean }
+  hold?: { tap: () => void; run: () => void; deadline: number; timer: ReturnType<typeof setTimeout>; fired: boolean }
 }
 
 /** monster_list.js: at most this many rows, then an ellipsis on the last. */
@@ -1906,8 +1908,8 @@ export class Hud {
     }
     clearTimeout(press.hold.timer)
     if (cancelled || press.hold.fired) return
-    if (performance.now() >= press.hold.deadline) this.hooks.onShortcut(press.hold.id)
-    else this.pressTouch(btn.dataset.b!, true)
+    if (performance.now() >= press.hold.deadline) press.hold.run()
+    else press.hold.tap()
   }
 
   /** A touch bar button pressing `l.button` for as long as the finger stays on it, over the cells `covers`. */
@@ -1917,6 +1919,9 @@ export class Hud {
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || this.touchPointers.has(btn)) return
       ev.preventDefault()
+      const contextual = btn.hasAttribute('data-hold-examine')
+      const interact = contextual ? this.hooks.onTouchInteract() : undefined
+      if (contextual && !interact) return
       const press: TouchPress = { pointer: ev.pointerId }
       this.touchPointers.set(btn, press)
       // the finger may slide off before it lifts: its pointerup still comes here (a pointer the page never saw cannot be captured)
@@ -1925,19 +1930,21 @@ export class Hud {
       } catch {}
       btn.classList.add('down')
       const id = btn.dataset.holdShortcut
-      if (!id) {
+      const run = interact ? () => interact(true) : id ? () => this.hooks.onShortcut(id) : undefined
+      if (!run) {
         this.pressTouch(b, true)
         return
       }
+      const tap = interact ? () => interact(false) : () => this.pressTouch(b, true)
       btn.style.setProperty('--hold-duration', HOLD_MS + 'ms')
       btn.classList.add('hold-pending')
       const deadline = performance.now() + HOLD_MS
       const timer = setTimeout(() => {
         if (!press.hold) return
         press.hold.fired = true
-        this.hooks.onShortcut(id)
+        run()
       }, HOLD_MS)
-      press.hold = { id, deadline, timer, fired: false }
+      press.hold = { tap, run, deadline, timer, fired: false }
     })
     const up = (ev: PointerEvent) => {
       if (this.touchPointers.get(btn)?.pointer !== ev.pointerId) return
@@ -2229,6 +2236,7 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
   btn.setAttribute('aria-label', formattedStringToText(caption))
+  btn.toggleAttribute('data-hold-examine', split && l.action.kind === 'contextual' && !!l.hold && !l.holdShortcut)
   if (l.holdShortcut) btn.dataset.holdShortcut = l.holdShortcut
   else delete btn.dataset.holdShortcut
   const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]

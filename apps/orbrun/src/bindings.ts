@@ -1153,6 +1153,7 @@ function touchFace(l: BindingLabel, ctx: Context, panel: boolean): Omit<TouchLab
     word = shopModeCaption(shop)
   }
   const out = { ...face, label: word, ...touchIcon(l.action, ctx, panel) }
+  if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual') return { ...out, hold: 'Examine' }
   if (!panel && l.action.kind === 'fire' && ctx.readiedAction && (ctx.mode === 'command' || (ctx.mode === 'targeting' && ctx.aimQuiver))) {
     const shot = touchShot(ctx.readiedAction, ctx.readiedTile)
     return { ...out, ...shot, readied: shot.item !== undefined || shot.icon !== undefined, label: ctx.mode === 'command' ? shot.label : l.label }
@@ -1701,10 +1702,18 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   return ''
 }
 
+const INTERACTION_FEATURES = ['stairs', 'hatch', 'portal', 'shop', 'transporter', 'altar']
+
+/** Whether the interaction button names the player's square or an adjacent door. */
+export function interactsUnderfoot(ctx: Context): boolean {
+  const u = ctx.under
+  return u.kind === 'item' || u.kind === 'feature' && (!!u.items || INTERACTION_FEATURES.includes(u.feature.type))
+}
+
 /** Whether A must ask which of two underfoot interactions the player intends. */
 export function hasInteractionChoice(ctx: Context): boolean {
   const u = ctx.under
-  return u.kind === 'feature' && !!u.items && ['stairs', 'hatch', 'portal', 'shop', 'transporter', 'altar'].includes(u.feature.type)
+  return u.kind === 'feature' && !!u.items && INTERACTION_FEATURES.includes(u.feature.type)
 }
 
 /** A contextual A with nothing to act on: the tap does nothing. */
