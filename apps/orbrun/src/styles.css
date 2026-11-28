@@ -4092,7 +4092,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 @media (pointer: coarse) {
   .overlay-stack {
-    --footer-block-padding: 5px;
+    --footer-block-padding: 7px;
   }
 
   /* Give inline controls room in their original lines for the taller tap targets. */

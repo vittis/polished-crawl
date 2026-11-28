@@ -23,7 +23,7 @@ for (const touch of [false, true]) {
       await expect(footer).toHaveText('(P)ut on, (d)rop, or (i)nscribe.')
       await expect(drop).toHaveCSS('display', 'inline')
       await expect(drop).toHaveCSS('padding-inline-start', '0px')
-      await expect(drop).toHaveCSS('padding-top', touch ? '5px' : '0px')
+      await expect(drop).toHaveCSS('padding-top', touch ? '7px' : '0px')
       if (touch) await drop.tap({ position: { x: 4, y: 2 } })
       else await drop.click()
       expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([cm.input('d')])
