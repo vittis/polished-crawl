@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore from the last run that verified the hosted preview.
+# Restore from the last successful preview run that verified both offline engines.
 set -eu
 cd "$(dirname "$0")/.."
 
