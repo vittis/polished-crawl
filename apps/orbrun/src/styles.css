@@ -4093,7 +4093,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 @media (pointer: coarse) {
   .overlay-stack {
-    --footer-block-padding: 7px;
+    --footer-block-padding: 5px;
+    --footer-border-color: rgba(255, 255, 255, 0.08);
   }
 
   /* Give inline controls room in their original lines for the taller tap targets. */
@@ -4111,6 +4112,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
   .popup .footer.pane-switch:not(.focused) {
     padding-block: calc(0.4rem + var(--footer-block-padding));
+    padding-inline: calc(0.8rem + 1px);
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
   .crt .crt-hot.footer {
@@ -4123,6 +4126,30 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
   .prompt-card .chips .chip {
     padding-block: calc(0.35em + var(--footer-block-padding));
+  }
+
+  .popup :is(
+    .actions span[data-hotkey],
+    .more .more-hot,
+    .footer .pane-switch:not(.focused) > :is(span, b),
+    .footer .god-join
+  ):not(.focused, .hovered) {
+    padding-inline: 1px;
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .crt .crt-hot.footer:not(.focused) {
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .popup .seed-input .btn:not(.focused) {
+    padding-inline: calc(0.6em + 1px);
+    border-color: var(--footer-border-color);
+  }
+
+  .prompt-card .chips .chip:not(.focused) {
+    padding-inline: calc(0.6em + 1px) calc(0.9em + 1px);
+    border-color: var(--footer-border-color);
   }
 }
 
