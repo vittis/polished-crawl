@@ -574,6 +574,26 @@ export class GameScreen {
     window.addEventListener('keydown', this.onKeyDown, true)
     this.onResize = this.onResize.bind(this)
     window.addEventListener('resize', this.onResize)
+    const restoreDrawing = () => {
+      if (document.hidden) return
+      if (this.renderer instanceof Render25d) this.renderer.invalidateRasterCache()
+      this.needsRender = true
+    }
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) restoreDrawing()
+    }
+    const onContextRestored = (event: Event) => {
+      if (event.target === this.canvas) restoreDrawing()
+    }
+    document.addEventListener('visibilitychange', restoreDrawing)
+    window.addEventListener('pageshow', onPageShow)
+    // Capture restoration from the active view even after a level-map canvas swap.
+    this.root.addEventListener('contextrestored', onContextRestored, true)
+    this.unsub.push(() => {
+      document.removeEventListener('visibilitychange', restoreDrawing)
+      window.removeEventListener('pageshow', onPageShow)
+      this.root.removeEventListener('contextrestored', onContextRestored, true)
+    })
     // a phone's keyboard moves the visual viewport alone: the log is lifted onto it while a line is typed there (hud.liftLog)
     const vv = window.visualViewport
     if (vv) {

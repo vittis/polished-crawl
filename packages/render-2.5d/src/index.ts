@@ -178,6 +178,14 @@ export class Render25d implements MapRenderer {
     this.visibility.clear()
   }
 
+  /** Canvas backing pixels can be lost while the cached canvas objects still exist. */
+  invalidateRasterCache() {
+    this.tiles.clear()
+    this.lighting.clear()
+    this.deathArt.clear()
+    this.impactArt.clear()
+  }
+
   setScene(scene: Scene, now = performance.now() / 1000) {
     if (scene === this.scene && scene.revision === this.revision) return
     if (scene.levelKey !== this.scene.levelKey || !scene.playerOnLevel) this.deathFades = []
@@ -960,11 +968,9 @@ export class Render25d implements MapRenderer {
     this.effects.clear()
     this.deaths.clear()
     this.deathFades = []
-    this.deathArt.clear()
-    this.impactArt.clear()
+    this.invalidateRasterCache()
     this.claimedImpacts = new WeakSet()
     this.visibility.clear()
-    this.tiles.clear()
     this.tiles.source = null
     this.canvas = null
     this.ctx = null
@@ -974,7 +980,6 @@ export class Render25d implements MapRenderer {
     this.standing = []
     this.playerAnchor = null
     this.hits = []
-    this.lighting.clear()
     this.active = false
   }
 }
