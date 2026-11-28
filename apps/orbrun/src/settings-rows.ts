@@ -204,7 +204,7 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
     Desktop: 'A keyboard and controller layout with the classic corner panels and no touch compass.',
   })[s.layoutPreset], String),
   interfaceRow('Layout & scale', 'UI scale', 'uiScale', [1, 1.15, 1.3, 1.5, 0.85], 'The size of the HUD, menus and messages.', percent),
-  interfaceRow('Layout & scale', 'Keyboard hints', 'keyboardHints', VISIBILITY_MODES,
+  interfaceRow('Layout & scale', 'Keyboard letter shortcuts', 'keyboardHints', VISIBILITY_MODES,
     'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.', String),
   interfaceRow('Layout & scale', 'Menu footers', 'menuFooters', VISIBILITY_MODES,
     'Show the controls at the bottom of menus. Auto hides them in touch layouts, where the action tiles provide the controls.', String),

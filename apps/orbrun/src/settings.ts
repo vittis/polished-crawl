@@ -133,7 +133,7 @@ export const defaultSettings: Settings = {
   uiScale: 1,
   layoutPreset: 'Auto',
   keyboardHints: 'Auto',
-  menuFooters: 'Auto',
+  menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
   showActionPanel: true,

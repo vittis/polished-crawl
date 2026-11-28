@@ -28,7 +28,8 @@ for (const touch of [false, true]) {
       await openGear()
       if (touch) {
         await hidden()
-        await expect(more).toBeHidden()
+        await expect(more).toHaveText(/^exit/, { useInnerText: true })
+        await expect(more).toBeVisible()
         await expect(menu.locator('li.level1').first()).toHaveText('Hand Weapons', { useInnerText: true })
       } else {
         await shown()
@@ -41,35 +42,28 @@ for (const touch of [false, true]) {
 
       await receive({ msg: 'close_menu' })
       await openHudSettings(page)
-      const setting = page.locator('[data-focus="setting:Keyboard hints"] .val')
+      const setting = page.locator('[data-focus="setting:Keyboard letter shortcuts"] .val')
       const footerSetting = page.locator('[data-focus="setting:Menu footers"] .val')
       await expect(setting).toHaveText('Auto')
-      await expect(footerSetting).toHaveText('Auto')
-      await page.getByRole('button', { name: 'Keyboard hints ' + (touch ? 'next' : 'previous'), exact: true }).click()
-      await page.getByRole('button', { name: 'Menu footers ' + (touch ? 'next' : 'previous'), exact: true }).click()
+      await expect(footerSetting).toHaveText('Show')
+      await page.getByRole('button', { name: 'Keyboard letter shortcuts ' + (touch ? 'next' : 'previous'), exact: true }).click()
+      await page.getByRole('button', { name: 'Menu footers next', exact: true }).click()
       await expect(setting).toHaveText(touch ? 'Show' : 'Hide')
-      await expect(footerSetting).toHaveText(touch ? 'Show' : 'Hide')
+      await expect(footerSetting).toHaveText('Hide')
       await page.reload()
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
       await openGear()
-      if (touch) {
-        await shown()
-        await expect(more).toBeVisible()
-      } else {
+      if (touch) await shown()
+      else {
         await hidden()
         await expect(tabHint).toBeHidden()
-        await expect(more).toBeHidden()
       }
+      await expect(more).toBeHidden()
       await page.keyboard.press('g')
       await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.input('g'))
     })
 
     test('item actions gain touch padding and a faint border when unfocused', smoke, async ({ page }) => {
-      if (touch) {
-        await page.evaluate(() => localStorage.setItem('orbrun.settings', JSON.stringify({ menuFooters: 'Show' })))
-        await page.reload()
-        await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
-      }
       await page.evaluate(() => window.__orbrunMapLifecycle.receive({
         msg: 'ui-push', type: 'describe-item', title: 'a ring of protection', body: 'A ring.',
         actions: '(P)ut on, (d)rop, or (i)nscribe.',
@@ -106,9 +100,9 @@ for (const touch of [false, true]) {
       const name = page.locator('.crt-line span').filter({ hasText: /^j [-+*] Conjurations\s*$/ }).last()
       await expect(name).toHaveCSS('color', 'rgb(85, 87, 83)')
       await expect(name).toHaveText(touch ? '- Conjurations' : 'j - Conjurations', { useInnerText: true })
-      const help = page.locator('.crt-line').filter({ has: page.locator('.crt-hot[title="Help"]') })
-      if (touch) await expect(help).toBeHidden()
-      else await expect(help).toContainText('[?] Help', { useInnerText: true })
+      const help = page.locator('.menu_skills button[title="Help"]')
+      await expect(help).toBeVisible()
+      await expect(help).toHaveText(touch ? 'Help' : '[?] Help', { useInnerText: true })
       const signOffset = await name.evaluate(el => {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
         const marker = el.closest('.crt-line')!.querySelector('[title="Conjurations"]')!
@@ -148,6 +142,7 @@ test.describe('touch menu selections', () => {
   test.use({ viewport: { width: 320, height: 560 }, isMobile: true, hasTouch: true, userAgent: androidUserAgent })
 
   test('highlights the selected Skills mode and popup pane after Crawl confirms them', smoke, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ menuFooters: 'Hide' })))
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
     const receive = (message: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), message)
@@ -191,8 +186,7 @@ test.describe('touch menu selections', () => {
     await expect.poll(sent).toContainEqual(cm.key(Keys.ENTER))
   })
 
-  test('restored Skills footer buttons have padding and separate hit areas', smoke, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ menuFooters: 'Show' })))
+  test('Skills footer buttons have padding and separate hit areas', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
     await page.evaluate(([menu, text]) => {
