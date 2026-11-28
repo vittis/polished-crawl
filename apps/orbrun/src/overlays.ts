@@ -117,6 +117,7 @@ export interface PopupAction {
   send(): void
   /** where a switch of a popup's more line is drawn, for its colours (`switchColours`) */
   el?: HTMLElement
+  currentChoice?: number
   /** a row of the popup's list (a book's spell), which a finger taps where it stands: no touch button of its own (`popupSwitches`) */
   row?: boolean
 }
@@ -1438,7 +1439,12 @@ export class Overlays {
    */
   popupSwitches(): Switch[] {
     const item = this.popupItem()
-    const switches = this.actions.filter((a) => !a.row).map((a) => ({ ...printedSwitch(a.key, a.label), ...(item ? { item } : {}), ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}) }))
+    const switches = this.actions.filter((a) => !a.row).map((a): Switch => ({
+      ...printedSwitch(a.key, a.label),
+      ...(a.currentChoice === undefined ? {} : { currentChoice: a.currentChoice }),
+      ...(item ? { item } : {}),
+      ...(a.el ? switchLook(a.el, 0, a.el.textContent?.length ?? 0, a.key) : {}),
+    }))
     const popup = this.popupTop
     if (popup?.type === 'describe-item' && typeof popup.data.body === 'string' && !switches.some(sw => sw.key === '!')) {
       // Crawl replaces the body on each toggle. Its comparison has no hint, but still accepts `!`.
@@ -1950,11 +1956,11 @@ export class Overlays {
      * press would land on: a hint that read "Quote" would name half of what
      * the cursor is sitting on, and would rename itself on every press.
      */
-    const paneAction = (key: string, names: string[], foot: HTMLElement) => {
+    const paneAction = (key: string, names: string[], currentChoice: number, foot: HTMLElement) => {
       if (names.length < 2) return
       const label = names.join(' | ')
       const send = () => this.hooks.send(cm.input(key))
-      acts.push({ key, label, send })
+      acts.push({ key, label, send, currentChoice })
       foot.classList.add('pane-switch')
       foot.addEventListener('click', send)
       items.push({ label, el: foot, activate: send, row: row++, id: 'pane' })
@@ -2067,7 +2073,7 @@ export class Overlays {
         const footEl = h('div', { class: 'footer', html: foot + prompt })
         el.append(footEl)
         // '!' cycles panes (ui-layouts.js)
-        paneAction('!', names, footEl)
+        paneAction('!', names, cur, footEl)
         actions(str('actions'))
         break
       }

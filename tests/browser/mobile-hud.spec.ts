@@ -74,15 +74,22 @@ for (const { name, viewport, swapped } of [
       await expect(button('Gear')).toBeVisible()
 
       const item = { text: 'a - 30 gold   long sword', hotkeys: [97] }
+      const more = '[<w>Esc</w>] exit   [<w>!</w>] <w>buy</w>|examine items   [<w>/</w>] sort (type)'
       await receive({
         msg: 'menu', tag: 'shop', flags: MenuFlag.MULTISELECT, title: { text: 'Weapon shop' }, items: [item],
-        more: '[<w>Esc</w>] exit   [<w>!</w>] <w>buy</w>|examine items   [<w>/</w>] sort (type)',
+        more,
       })
       const sort = button('Sort (type)')
       await expect(sort).toBeVisible()
       const sortBounds = await sort.boundingBox()
-      await button('Examine mode').tap()
+      const shopMode = button('Buy|Examine')
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
+      await shopMode.tap()
       await expect.poll(sent).toContainEqual({ msg: 'input', text: '!' })
+      await receive({ msg: 'update_menu', more: more.replace('<w>buy</w>|examine', 'buy|<w>examine</w>') })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Examine')
+      await receive({ msg: 'update_menu', more })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
       await expect(button('Buy marked')).toHaveCount(0)
       await receive({ msg: 'update_menu_items', chunk_start: 0, items: [{ ...item, text: item.text.replace(' - ', ' + ') }] })
       await expect(button('Buy marked')).toBeInViewport({ ratio: 1 })

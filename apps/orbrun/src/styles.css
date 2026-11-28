@@ -2619,6 +2619,16 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.context-controls .tb.primary-slot .label {
   font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 14px);
 }
+.touchbar.context-controls .tb.has-choices .label {
+  color: var(--ink-dim);
+  font-size: clamp(8px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);
+  -webkit-line-clamp: 3;
+}
+.touchbar.context-controls .tb .selected-choice {
+  color: var(--gold-bright);
+  font-weight: 700;
+  text-decoration: underline;
+}
 .touchbar.context-controls .tb.primary-slot :is(canvas.tile, svg.glyph) {
   max-width: 26px;
   max-height: 26px;

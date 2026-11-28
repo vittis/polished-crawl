@@ -2238,6 +2238,7 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
   const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
+  btn.classList.toggle('has-choices', !!l.selectedChoice)
   btn.setAttribute('aria-label', formattedStringToText(caption))
   if (l.pressed === undefined) btn.removeAttribute('aria-pressed')
   else btn.setAttribute('aria-pressed', String(l.pressed))
@@ -2256,7 +2257,8 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
       holdIcon.setAttribute('aria-hidden', 'true')
     }
     parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText, holdIcon))
-  } else btn.removeAttribute('aria-description')
+  } else if (l.selectedChoice) btn.setAttribute('aria-description', 'Selected: ' + l.selectedChoice)
+  else btn.removeAttribute('aria-description')
   btn.replaceChildren(...parts.filter((n): n is Element => n !== null))
   // sized by its length to keep to its one line, or by its longer line of two (styles.css .tb.has-icon .label, .tb.long .label)
   btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : text.length))
