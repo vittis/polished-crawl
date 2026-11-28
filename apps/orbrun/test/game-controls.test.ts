@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { cm, Keys, MenuFlag, MouseMode, MSGCH, UiState, type ServerMessage } from '@orbrun/webtiles'
+import { cm, Keys, MapFeature, MenuFlag, MouseMode, MSGCH, UiState, type ServerMessage } from '@orbrun/webtiles'
 import type { Dir8 } from '@orbrun/scene'
 import { HOLD_MS } from '../src/bindings'
 import { mountGame } from './fixtures/game-screen'
@@ -16,6 +16,60 @@ const map = { msg: 'ui_state', state: UiState.VIEW_MAP }
 const target = { msg: 'input_mode', mode: MouseMode.TARGET }
 const prompt = { msg: 'input_mode', mode: MouseMode.PROMPT }
 const command = { msg: 'input_mode', mode: MouseMode.COMMAND }
+
+describe('touch interactions', () => {
+  const floorItem = { msg: 'msgs', messages: [{ text: 'You see here a dagger.', channel: MSGCH.FLOOR_ITEMS }] }
+
+  it('holds to examine the item underfoot through Crawl’s cell description', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    game.receive(floorItem)
+    game.frame()
+    const button = game.element('button[data-cell="select"]')
+    expect(button.getAttribute('aria-description')).toBe('Hold for Examine')
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    game.frame(HOLD_MS - 1)
+    expect(game.sent).toEqual([])
+    game.frame(1)
+    expect(game.sent).toEqual([cm.clickCell(0, 0, 3)])
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.clickCell(0, 0, 3)])
+  })
+
+  it.each([
+    { name: 'stairs', y: 0, tile: 'DNGN_STONE_STAIRS_DOWN', g: '>', mf: MapFeature.STAIR_DOWN, key: '>' },
+    { name: 'an altar', y: 0, tile: 'DNGN_ALTAR_OKAWARU', g: '_', mf: MapFeature.FEATURE, key: '>' },
+    { name: 'an adjacent door', y: -1, tile: 'DNGN_CLOSED_DOOR', g: '+', mf: MapFeature.DOOR, key: 'k' },
+  ])('keeps $name as a direct action', ({ y, tile, g, mf, key }) => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id(tile)
+    game.receive({ msg: 'map', cells: [{ x: 0, y, g, mf, t: { bg } }] })
+    game.frame()
+    const button = game.element('button[data-cell="select"]')
+    expect(button.hasAttribute('aria-description')).toBe(false)
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(key)])
+    game.frame(HOLD_MS)
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(key)])
+  })
+
+  it('picks up on a short tap and cancels if the player leaves the item during a press', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    game.receive(floorItem)
+    game.frame()
+    const button = game.element('button[data-cell="select"]')
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([])
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(',')])
+
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    game.receive({ msg: 'player', pos: { x: 1, y: 0 }, turn: 1 }, floorItem)
+    game.frame(HOLD_MS)
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(',')])
+  })
+})
 
 describe('hold and repeat at the game screen', () => {
   it('sends Escape once on B press and cancels a pending rest', () => {

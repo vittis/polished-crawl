@@ -1,5 +1,5 @@
 import { cm, mapKey, MouseMode, MSGCH, UiState, formattedStringToText, keyMessage, topMenu, type ClientMessage, type GameMessage, type GameState, type Monster, type Popup, type ServerMessage } from '@orbrun/webtiles'
-import { cellKey, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
+import { cellKey, cellUnder, dirFromDelta, type CellKey, type MapRenderer, type Scene, type SceneCursor } from '@orbrun/scene'
 import { ExploreDone } from './warnings'
 import { Render25d } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM } from '@orbrun/render-2.5d/projection'
@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -28,7 +28,7 @@ import { SHORTCUTS } from './touch-shortcuts'
 import { touchHints } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { getSettings, saveSettings, type Settings } from './settings'
+import { getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
 import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -408,6 +408,7 @@ export class GameScreen {
         if (down) this.hooks.gamepad.virtualDown(button, performance.now(), true)
         else this.hooks.gamepad.virtualUp(button, performance.now(), true, cancelled)
       },
+      onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
       onSpellMore: (describe) => this.spellMore(describe),
       onTouchSwitch: (key) => {
@@ -428,7 +429,8 @@ export class GameScreen {
         if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing) return
         this.inputFrom('touch')
         this.prepareInput()
-        if (this.ctx.mode !== 'command' || this.overlays.hasClientOverlay || this.session.watching) return
+        if (this.overlays.hasClientOverlay || this.session.watching) return
+        if (this.ctx.mode !== 'command' && !(id === 'level-items' && this.ctx.mode === 'levelmap')) return
         const shortcut = SHORTCUTS.get(id)
         if (!shortcut) return
         this.inputActed()
@@ -572,6 +574,26 @@ export class GameScreen {
     window.addEventListener('keydown', this.onKeyDown, true)
     this.onResize = this.onResize.bind(this)
     window.addEventListener('resize', this.onResize)
+    const restoreDrawing = () => {
+      if (document.hidden) return
+      if (this.renderer instanceof Render25d) this.renderer.invalidateRasterCache()
+      this.needsRender = true
+    }
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) restoreDrawing()
+    }
+    const onContextRestored = (event: Event) => {
+      if (event.target === this.canvas) restoreDrawing()
+    }
+    document.addEventListener('visibilitychange', restoreDrawing)
+    window.addEventListener('pageshow', onPageShow)
+    // Capture restoration from the active view even after a level-map canvas swap.
+    this.root.addEventListener('contextrestored', onContextRestored, true)
+    this.unsub.push(() => {
+      document.removeEventListener('visibilitychange', restoreDrawing)
+      window.removeEventListener('pageshow', onPageShow)
+      this.root.removeEventListener('contextrestored', onContextRestored, true)
+    })
     // a phone's keyboard moves the visual viewport alone: the log is lifted onto it while a line is typed there (hud.liftLog)
     const vv = window.visualViewport
     if (vv) {
@@ -663,6 +685,7 @@ export class GameScreen {
     const o = st.options
     const settings = this.settings()
     const g = this.grid.grid
+    this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, this.hasTouchInput))
     const mapView = this.mapShown
     const hideSidebar = mapView && o.tile_level_map_hide_sidebar === true
     // a line crawl reads in the log (Find…, off the map) asks its question there: the log stands while it waits
@@ -677,6 +700,7 @@ export class GameScreen {
     const safeWidth = this.grid.width - this.grid.insets.left - this.grid.insets.right
     const layout = resolveLayout(settings.layoutPreset, this.hasTouchInput, this.grid.phone, safeWidth, this.grid.height)
     const mobile = layout !== 'Desktop'
+    this.overlays?.setMenuFootersHidden(hideMenuFooters(settings, mobile))
     const fitSpan = mobile ? (this.extendedSight ? SHOW_DIAMETER : STANDARD_SIGHT_SPAN) : null
     const portrait = layout !== 'Desktop' && portraitLayout(layout)
     const manualDesktop = settings.layoutPreset === 'Desktop'
@@ -987,7 +1011,7 @@ export class GameScreen {
     const hadFloatingInteract = this.hud.floatingInteract
     this.hud.update(st, this.session.scene, this.ctx, this.hooks.gamepad.kind, this.session.gamedata, this.session.watching, this.lastInput, settings.hints !== 'off', padLabels, held, !this.overlays.hasClientOverlay && !this.chat.capturing, !!ours, touch?.labels ?? null, touch?.mode)
     if (hadFloatingInteract !== this.hud.floatingInteract) this.relayout()
-    // Reserve space for the controls rendered this frame, including when a menu replaces the compass.
+    // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
     const right = inset.right + 'px', bottom = inset.bottom + 'px'
@@ -1906,6 +1930,36 @@ export class GameScreen {
     const now = performance.now()
     this.hooks.gamepad.virtualDown(button, now, true)
     this.hooks.gamepad.virtualUp(button, now, true)
+  }
+
+  private touchInteractionTarget() {
+    if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.monsterPreview ||
+        this.session.watching || this.overlays.hasClientOverlay) return
+    this.prepareInput()
+    const { scene, state } = this.session
+    if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
+    const cell = cellUnder(scene)
+    if (cell?.visibility !== 'visible') return
+    const { x, y } = cell
+    const key = JSON.stringify([scene.levelKey, state.player.turn, x, y, contextualLabel(this.ctx)])
+    return { x, y, key }
+  }
+
+  private touchInteraction() {
+    const target = this.touchInteractionTarget()
+    if (!target) return
+    this.inputFrom('touch')
+    this.wake()
+    return (examine: boolean) => {
+      if (this.touchInteractionTarget()?.key !== target.key) return
+      if (!examine) return this.touchPress('A')
+      if (this.session.state.inputMode !== MouseMode.COMMAND) return
+      this.inputFrom('touch')
+      this.inputActed()
+      // WebTiles describes the square on a right-click, including piles and features.
+      this.runner.clickCell(target.x, target.y, 3)
+      this.wake()
+    }
   }
 
   /**

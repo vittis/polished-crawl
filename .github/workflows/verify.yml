@@ -37,8 +37,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node tools/testing/change-scope.mjs "$BASE_SHA" "$HEAD_SHA"
+        run: node tools/testing/change-scope.mjs "$BASE_SHA" HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: github.event_name != 'pull_request' || steps.scope.outputs.code == 'true'
         with:
@@ -46,22 +45,21 @@ jobs:
           cache: npm
       - run: npm ci --include=dev --prefer-offline --no-audit --no-fund
         if: github.event_name != 'pull_request' || steps.scope.outputs.code == 'true'
-      - run: npx playwright install --with-deps chromium
-        if: github.event_name != 'pull_request' || steps.scope.outputs.browser != 'none' || steps.scope.outputs.production == 'true'
-      - name: Fast checks
-        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
-        run: npm run verify
-      - name: Deployment tooling
-        if: github.event_name == 'pull_request' && steps.scope.outputs.deploy == 'true'
-        run: npm run test:deploy
-      - name: Browser checks
-        if: github.event_name == 'pull_request' && steps.scope.outputs.browser != 'none'
+      - name: Install browsers
+        if: github.event_name != 'pull_request' || steps.scope.outputs.browser != 'none' || steps.scope.outputs.production == 'true' || (github.base_ref == 'preview' && steps.scope.outputs.offline == 'true')
         env:
-          BROWSER_SUITE: ${{ steps.scope.outputs.browser }}
-        run: npm run verify:browser
-      - name: Production bundle
-        if: github.event_name == 'pull_request' && steps.scope.outputs.production == 'true'
-        run: npm run verify:production
+          OFFLINE: ${{ github.event_name == 'pull_request' && github.base_ref == 'preview' && steps.scope.outputs.offline == 'true' }}
+        run: |
+          browsers=(chromium)
+          if [[ "$OFFLINE" == true ]]; then
+            browsers+=(firefox webkit)
+          fi
+          npx playwright install --with-deps "${browsers[@]}"
+      - name: Scoped PR checks
+        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: npm run verify:pr -- "$BASE_SHA" HEAD
       - name: Release checks
         if: github.event_name != 'pull_request'
         run: npm run verify:release
@@ -78,6 +76,9 @@ jobs:
       - name: Exercise both runtimes and the shared session
         if: github.event_name == 'pull_request' && github.base_ref == 'preview' && steps.scope.outputs.code == 'true'
         run: sh engine/ci.sh --test
+      - name: Verify packaged offline play
+        if: github.event_name == 'pull_request' && github.base_ref == 'preview' && steps.scope.outputs.offline == 'true'
+        run: npm run test:offline-browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

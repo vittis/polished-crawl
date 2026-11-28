@@ -1,5 +1,14 @@
 # What's new
 
+## 0.1.4 — 2026-11-28
+
+- Dungeon tiles recover when you return to the game after switching apps or browser tabs.
+- On phones and tablets, the D-pad stays in place in Gear and other menus. Menu arrows and actions follow the D-pad swap setting, touch targets have more room, and **Continue** is easier to tap.
+- The touch level map groups related actions. The selected mode is highlighted, and you can hold **Find** to search the current level.
+- On touch screens, hold to examine a square and tap to pick up items. Item and spell details are easier to reach, including Crawl’s spell failure breakdown.
+- Skills rows are more compact. Settings let you choose whether menus show keyboard shortcuts and footer actions.
+- Death splatter and debris scale with creature size. Adjust the effect under Settings → Combat → Death particles.
+
 ## 0.1.3 — 2026-11-28
 
 - Dungeon pixel art stays sharper across zoom levels in both 2.5D and top-down views. The autopickup outline follows the floor tile under items and creatures, and death splatter follows exposed wall edges.

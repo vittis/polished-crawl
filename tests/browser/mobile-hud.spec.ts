@@ -1,10 +1,270 @@
 import { expect, type Locator } from '@playwright/test'
-import { Keys, MouseMode, UiState, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
+import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
 const projectionTolerance = 0.001
+
+for (const { name, viewport, swapped } of [
+  { name: 'narrow phone', viewport: { width: 320, height: 560 }, swapped: false },
+  { name: 'swapped tablet', viewport: { width: 1024, height: 800 }, swapped: true },
+]) {
+  test.describe(name, () => {
+    test.use({ viewport, isMobile: true, hasTouch: true, userAgent: androidUserAgent })
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(swapTouchControls => {
+        localStorage.setItem('orbrun.settings', JSON.stringify({ swapTouchControls }))
+      }, swapped)
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    })
+
+    test('lays out menu arrows as an inverted T and puts actions on the configured side', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const button = (name: string) => controls.getByRole('button', { name, exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
+      const tapKey = async (name: string, keycode: number) => {
+        const before = (await sent()).length
+        await button(name).tap()
+        // A render can send the visible menu range after the button sends its key.
+        await expect.poll(async () => (await sent()).slice(before).filter(m => m.msg !== 'menu_scroll'))
+          .toEqual([{ msg: 'key', keycode }])
+      }
+      const compass = () => controls.locator('button[data-cell="up"], button[data-cell="left"], button[data-cell="right"], button[data-cell="down"]').evaluateAll(arrows =>
+        Object.fromEntries(arrows.map(arrow => [arrow.getAttribute('data-cell'), arrow.getBoundingClientRect().toJSON()])),
+      )
+      await expect(button('Gear')).toBeVisible()
+      const playCompass = await compass()
+      expect(Object.keys(playCompass)).toHaveLength(4)
+      const expectMenuArrows = async () => {
+        const menuCompass = await compass()
+        expect(Object.keys(menuCompass)).toEqual(Object.keys(playCompass))
+        for (const cell of Object.keys(playCompass)) {
+          for (const dimension of ['x', 'width', 'height']) {
+            expect(Math.abs(menuCompass[cell][dimension] - playCompass[cell][dimension])).toBeLessThan(0.05)
+          }
+        }
+        const { up, left, down, right } = menuCompass
+        expect(up.x).toBeCloseTo(down.x)
+        expect(up.bottom).toBeLessThan(down.top)
+        expect(left.y).toBeCloseTo(down.y)
+        expect(right.y).toBeCloseTo(down.y)
+      }
+      await button('Gear').tap()
+      await expect.poll(sent).toContainEqual({ msg: 'input', text: 'i' })
+      await receive({
+        msg: 'menu', tag: 'inventory', flags: MenuFlag.SINGLESELECT | MenuFlag.ARROWS_SELECT, title: { text: 'Inventory' },
+        last_hovered: 0, items: [{ text: 'a - long sword', hotkeys: [97] }, { text: 'b - dagger', hotkeys: [98] }],
+      })
+      await expect(button('Close')).toBeInViewport({ ratio: 1 })
+      await expectMenuArrows()
+      const bounds = (await button('Close').boundingBox())!
+      const select = (await button('Select').boundingBox())!
+      expect(select.width).toBeGreaterThan(2 * bounds.width)
+      expect(select.height).toBeGreaterThan(2 * bounds.height)
+      if (swapped) expect(bounds.x + bounds.width).toBeLessThan(playCompass.left.left)
+      else expect(bounds.x).toBeGreaterThan(playCompass.right.right)
+      await expect(button('Northwest')).toHaveCount(0)
+      await button('Next').tap()
+      await expect.poll(sent).toContainEqual({ msg: 'menu_hover', hover: 1, mouse: false })
+      await tapKey('Close', Keys.ESC)
+      await receive({ msg: 'close_menu' })
+      await expect(button('Gear')).toBeVisible()
+
+      const item = { text: 'a - 30 gold   long sword', hotkeys: [97] }
+      const more = '[<w>Esc</w>] exit   [<w>!</w>] <w>buy</w>|examine items   [<w>/</w>] sort (type)'
+      await receive({
+        msg: 'menu', tag: 'shop', flags: MenuFlag.MULTISELECT, title: { text: 'Weapon shop' }, items: [item],
+        more,
+      })
+      const sort = button('Sort (type)')
+      await expect(sort).toBeVisible()
+      const sortBounds = await sort.boundingBox()
+      const shopMode = button('Buy|Examine')
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
+      await shopMode.tap()
+      await expect.poll(sent).toContainEqual({ msg: 'input', text: '!' })
+      await receive({ msg: 'update_menu', more: more.replace('<w>buy</w>|examine', 'buy|<w>examine</w>') })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Examine')
+      await receive({ msg: 'update_menu', more })
+      await expect(shopMode).toHaveAccessibleDescription('Selected: Buy')
+      await expect(button('Buy marked')).toHaveCount(0)
+      await receive({ msg: 'update_menu_items', chunk_start: 0, items: [{ ...item, text: item.text.replace(' - ', ' + ') }] })
+      await expect(button('Buy marked')).toBeInViewport({ ratio: 1 })
+      const buy = (await button('Buy marked').boundingBox())!
+      expect(buy.width * buy.height).toBeGreaterThan(sortBounds!.width * sortBounds!.height)
+      if (swapped) {
+        const list = (await button('List marked').boundingBox())!
+        expect(list.width * list.height).toBeGreaterThan(sortBounds!.width * sortBounds!.height)
+      }
+      expect(await sort.boundingBox()).toEqual(sortBounds)
+      await expectMenuArrows()
+      await tapKey('Buy marked', Keys.ENTER)
+    })
+
+    test('groups level map controls and holds Find to search the current level', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar.split')
+      const button = (name: string) => controls.getByRole('button', { name, exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      await expect(button('Gear')).toBeVisible()
+      await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+      const exclude = button('Exclude')
+      const find = button('Find…')
+      await expect(exclude).toBeInViewport({ ratio: 1 })
+      await expect(button('Northwest')).toBeVisible()
+      await expect(button('Southeast')).toBeVisible()
+      await expect(find).toHaveAccessibleDescription('Hold for Items on this level')
+      const [center, nw, se] = await Promise.all([exclude.boundingBox(), button('Northwest').boundingBox(), button('Southeast').boundingBox()])
+      expect(center!.x).toBeCloseTo((nw!.x + se!.x) / 2)
+      expect(center!.y).toBeCloseTo((nw!.y + se!.y) / 2)
+      for (const [first, second] of [['Find up', 'Find down'], ['Zoom in', 'Zoom out']]) {
+        const a = (await button(first).boundingBox())!
+        const b = (await button(second).boundingBox())!
+        expect(a.y).toBeCloseTo(b.y)
+        expect(b.x - a.x).toBeLessThan(2 * a.width)
+        expect(b.x).toBeGreaterThan(a.x)
+      }
+      await exclude.tap()
+      const excluded = [{ msg: 'input', text: 'e' }]
+      await expect.poll(sent).toEqual(excluded)
+      await find.tap()
+      const levelItems = page.getByRole('button', { name: 'Items on this level', exact: true })
+      await expect(levelItems).toBeVisible()
+      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await expect(find).toBeVisible()
+      await page.clock.install()
+      const { x, y, width, height } = (await find.boundingBox())!
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      expect(await sent()).toEqual(excluded)
+      await page.clock.runFor(450)
+      const search = [...excluded, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
+      await expect.poll(sent).toEqual(search)
+      await expect(levelItems).toBeHidden()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await receive({ msg: 'ui_state', state: UiState.NORMAL })
+      await receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', prefill: 'old search' })
+      await expect.poll(sent).toEqual([...search, { msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '.\r' }])
+    })
+
+    test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-item', title: 'a ring of protection', body: 'A ring.',
+        actions: '(P)ut on, (d)rop, or (i)nscribe.',
+      }))
+      const primary = controls.getByRole('button', { name: 'Put on', exact: true })
+      const secondary = controls.getByRole('button', { name: 'Drop', exact: true })
+      await expect(primary).toHaveClass(/\blit\b/)
+      await expect(primary).toBeInViewport({ ratio: 1 })
+      await expect(controls.getByRole('button', { name: 'Spell failure', exact: true })).toHaveCount(0)
+      const main = (await primary.boundingBox())!
+      const other = (await secondary.boundingBox())!
+      expect(main.width).toBeGreaterThan(2 * other.width)
+      expect(main.height).toBeGreaterThan(2 * other.height)
+      await primary.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual({ msg: 'input', text: 'P' })
+    })
+
+    test('toggles Crawl’s spell failure table without moving the touch controls', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const spellFailure = controls.getByRole('button', { name: 'Spell failure', exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const recorded = (id: string) => describes.find(d => d.channel === 'stable' && d.id === id)!.fields
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await receive({ msg: 'ui-push', type: 'describe-item', title: 'a plate armour', actions: '(w)ear, (d)rop, or (i)nscribe.', ...recorded('spell-fail-change') })
+      await expect(spellFailure).toBeInViewport({ ratio: 1 })
+      await expect(spellFailure.locator('.keycap')).toHaveText('[!]')
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'false')
+      const positions = () => controls.getByRole('button').evaluateAll(buttons => buttons.map(button => ({
+        label: button.getAttribute('aria-label'), box: button.getBoundingClientRect().toJSON(),
+      })))
+      const original = await positions()
+      await spellFailure.tap()
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      const toggle = { msg: 'input', text: '!' }
+      await expect.poll(sent).toEqual([toggle])
+
+      await receive({ msg: 'ui-state', type: 'describe-spell-success', ...recorded('spell-fail-table') })
+      await expect(page.locator('.type-describe-item .body').filter({ hasText: 'Magic Dart' })).toBeVisible()
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'true')
+      expect(await positions()).toEqual(original)
+      await spellFailure.tap()
+      await expect.poll(sent).toEqual([toggle, toggle])
+      await receive({ msg: 'ui-state', type: 'describe-spell-success', ...recorded('spell-fail-change') })
+      await expect(spellFailure).toHaveAttribute('aria-pressed', 'false')
+      await expect(page.locator('.type-describe-item .body').filter({ hasText: 'Magic Dart' })).toHaveCount(0)
+      expect(await positions()).toEqual(original)
+    })
+
+    test('holds to examine the item underfoot and taps to pick it up', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const item = controls.getByRole('button', { name: 'Quill talisman', exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await page.clock.install()
+      await receive({ msg: 'msgs', messages: [{ text: 'You see here a quill talisman.', channel: MSGCH.FLOOR_ITEMS, turn: 381 }] })
+      await expect(item).toBeInViewport({ ratio: 1 })
+      await expect(item.getByText('Hold', { exact: true })).toBeVisible()
+      await expect(item.locator('.hold-label .hold-icon')).toBeVisible()
+      await expect(item).toHaveAccessibleDescription('Hold for Examine')
+      await expect(item.locator('canvas.tile')).toBeVisible()
+      const { x, y, width, height } = (await item.boundingBox())!
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      expect(await sent()).toEqual([])
+      await page.clock.runFor(450)
+      const examine = { msg: 'click_cell', x: 11, y: 5, button: 3 }
+      await expect.poll(sent).toEqual([examine])
+      await receive({ msg: 'ui-push', type: 'describe-item', title: 'a quill talisman', body: 'An item description.' })
+      await expect(page.getByText('An item description.')).toBeVisible()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      expect(await sent()).toEqual([examine])
+
+      await receive({ msg: 'ui-pop' })
+      await item.tap()
+      await expect.poll(sent).toEqual([examine, { msg: 'input', text: ',' }])
+      await receive({ msg: 'msgs', messages: [
+        { text: 'Things that are here:', channel: MSGCH.FLOOR_ITEMS, turn: 381 },
+        { text: 'a quill talisman; a dagger', channel: MSGCH.PLAIN, turn: 381 },
+      ] })
+      const pile = controls.getByRole('button', { name: /quill talisman; a dagger/i })
+      await expect(pile).toBeVisible()
+      await expect(pile.locator('canvas.tile')).toHaveCount(0)
+    })
+
+    test('makes Continue the large touch target while Crawl waits at more', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar:not(.spellbar)')
+      const gear = controls.getByRole('button', { name: 'Gear', exact: true })
+      const next = controls.getByRole('button', { name: 'Continue', exact: true })
+      const skip = controls.getByRole('button', { name: 'Skip', exact: true })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      await expect(gear).toBeVisible()
+      await receive({ msg: 'msgs', more: true, messages: [{ text: 'You have reached level 4!' }] })
+      await receive({ msg: 'input_mode', mode: MouseMode.MORE })
+      await expect(next).toBeInViewport({ ratio: 1 })
+      await expect(skip).toBeInViewport({ ratio: 1 })
+      const primary = (await next.boundingBox())!
+      const secondary = (await skip.boundingBox())!
+      expect(primary.width).toBeGreaterThan(3 * secondary.width)
+      expect(primary.height).toBeGreaterThan(3 * secondary.height)
+      expect(primary.y + primary.height).toBeCloseTo(secondary.y + secondary.height)
+      if (swapped) expect(secondary.x).toBeLessThan(20)
+      else expect(primary.x + primary.width).toBeGreaterThan(viewport.width - 20)
+      await next.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'key', keycode: Keys.SPACE }])
+      await receive({ msg: 'msgs', more: false })
+      await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
+      await expect(next).toBeHidden()
+      await expect(gear).toBeVisible()
+    })
+  })
+}
 
 for (const viewport of [{ width: 800, height: 1080 }, { width: 1000, height: 900 }]) {
   test(`a touch on a mixed-input screen fits the dungeon and brings up the split compass at ${viewport.width}×${viewport.height}`, async ({ page }) => {
@@ -987,7 +1247,13 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await receive({ msg: 'cursor', id: 0, loc: { x: 12, y: 3 } })
         const confirm = button('Fire at goblin')
         await expect(confirm).toBeVisible()
-        expect(await confirm.boundingBox()).toEqual(fire)
+        const box = (await confirm.boundingBox())!
+        expect(box.width).toBeGreaterThan(2 * fire.width)
+        expect(box.height).toBeGreaterThan(2 * fire.height)
+        expect(box.x).toBeLessThanOrEqual(fire.x)
+        expect(box.y).toBeLessThanOrEqual(fire.y)
+        expect(box.x + box.width).toBeGreaterThanOrEqual(fire.x + fire.width)
+        expect(box.y + box.height).toBeGreaterThanOrEqual(fire.y + fire.height)
         await expect(button('Northwest')).toBeVisible()
         await expect(button('Esc')).toBeVisible()
         await expect(button('Next target')).toBeVisible()
@@ -1044,8 +1310,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
           msg: 'menu', tag: 'inventory', flags: 0, title: { text: 'Inventory' },
           items: [{ text: 'a +0 long sword', hotkeys: [97], quantity: 1 }],
         }))
-        const esc = page.locator('.touchbar.context-controls').getByRole('button', { name: 'Esc', exact: true })
-        await esc.tap()
+        await page.locator('.touchbar.context-controls').getByRole('button', { name: 'Close', exact: true }).tap()
         await expect.poll(sent).toContainEqual({ msg: 'key', keycode: 27 })
         return
       }
@@ -1217,7 +1482,12 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
       await expect(dart).toHaveAttribute('aria-current', 'true')
       await expect(book).toBeDisabled()
-      await dart.tap()
+      await receive({ msg: 'cursor', id: 0, loc: { x: 12, y: 3 } })
+      const aimControls = page.locator('.touchbar.split')
+      const aim = aimControls.getByRole('button', { name: 'Fire at goblin', exact: true })
+      await expect(aim).toBeInViewport({ ratio: 1 })
+      expect((await aim.boundingBox())!.height).toBeGreaterThan(2 * (await aimControls.getByRole('button', { name: 'Esc', exact: true }).boundingBox())!.height)
+      await aim.tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'f' })
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
 
@@ -1234,7 +1504,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       expect(up.x).toBe(down.x)
       expect(up.y + up.height).toBeLessThan(down.y)
       expect(left.y).toBe(down.y)
-      expect(right.y).toBe(down.y)
+      expect(left.y).toBe(right.y)
       expect(left.x + left.width).toBeLessThan(down.x)
       expect(down.x + down.width).toBeLessThan(right.x)
       await receive({ msg: 'close_menu' })

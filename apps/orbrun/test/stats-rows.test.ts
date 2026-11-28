@@ -317,6 +317,23 @@ describe('stats pane beside the minimap', () => {
     expect(lights.map((r) => text(r).trimEnd())).toEqual(['Slow Poison', 'Might Agile', 'Haste'])
   })
 
+  it('uses WebTiles colour runs only for formatted status lights and wraps by visible text', () => {
+    const state = recordedState()
+    const desc = 'You have the blessing of <red>spellstride</red>.'
+    reduce(state, {
+      msg: 'player',
+      status: [
+        { light: '<red>S<lightred>p<yellow>e<green>l<lightgreen>l<lightcyan>s<cyan>t<blue>r<lightblue>i<magenta>d<lightmagenta>e', use_html: true, col: 15, desc },
+        { light: '<red>Plain', col: 3 },
+      ],
+    })
+    const lights = statsRows(state.player, state.options, {}, 16, lead, true).rows.slice(-2)
+    expect(lights.map(row => text(row).trimEnd())).toEqual(['Spellstride', '<red>Plain'])
+    expect(lights[0].slice(0, 11).map(({ fg }) => fg)).toEqual([4, 12, 14, 2, 10, 11, 3, 1, 9, 5, 13])
+    expect(lights[0].slice(0, 11).every(span => span.statusDescription === desc)).toBe(true)
+    expect(lights[1][0].fg).toBe(3)
+  })
+
   it('cuts what is too long for the pane, the cut marked', () => {
     const rows = statsRows({ ...st.player, quiver_desc: 'Zap: wand of paralysis (10) and more besides' }, st.options, {}, width, lead, true).rows
     expect(rowLength(rows[12])).toBe(width)

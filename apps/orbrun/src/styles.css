@@ -2339,10 +2339,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   /* the key and its words, one size: as small as fits nine characters a line, at most a caption's */
   --switch-fs: max(7px, min(0.85em, calc(100cqi / 9 / 0.61)));
 }
-/* the key alone (bindings.ts TouchLabel `bare`): as tall as the other buttons’ pictures, its brackets kept inside */
-.touchbar .tb.has-keycap.bare {
-  --switch-fs: min(12px, calc(100cqi / 4 / 0.61));
-}
 .touchbar .tb.has-keycap .label {
   font-size: var(--switch-fs);
   line-height: 1.1;
@@ -2374,6 +2370,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* the popup's lit verb, the one Select does too, framed as Select is */
 .touchbar .tb.switch.lit {
   border-color: rgba(255, 212, 92, 0.55);
+}
+.touchbar .tb.switch[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #241e13;
 }
 /* a cell this screen has nothing for: held open, so nothing slides into it (hud.ts renderTouchBar) */
 .touchbar .tb.empty {
@@ -2521,34 +2521,34 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: none;
 }
 .touchbar.context-controls {
-  display: flex;
-  flex-wrap: wrap;
-  --menu-button-width: clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w));
-}
-.touchbar.context-controls > .tb {
-  flex: 0 0 calc(var(--menu-button-width) * var(--control-span, 1) + var(--mobile-gap) * (var(--control-span, 1) - 1));
-  height: var(--tb-h);
-}
-.touchbar.menu-arrows {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, var(--tb-w)));
+  --menu-button-width: min(
+    clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w)),
+    (100% - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
+  );
+  grid-template-columns: repeat(var(--menu-columns), var(--menu-button-width));
   grid-template-rows: repeat(var(--menu-rows), var(--tb-h));
 }
-.touchbar.menu-arrows > .at-up { grid-area: -3 / 3; }
-.touchbar.menu-arrows > .at-esc { grid-area: -2 / 1; }
-.touchbar.menu-arrows > .at-left { grid-area: -2 / 2; }
-.touchbar.menu-arrows > .at-down { grid-area: -2 / 3; }
-.touchbar.menu-arrows > .at-right { grid-area: -2 / 4; }
-.touchbar.menu-arrows > .at-select { grid-area: -2 / 5; }
-.touchbar.split {
-  grid-template-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
+.touchbar.context-controls > .tb {
+  min-width: 0;
+}
+.touchbar.context-controls.swapped {
+  justify-content: start;
+}
+.touchbar:is(.split, .menu-compass) {
+  --compass-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
+  grid-template-rows: var(--compass-rows);
   --dpad-columns: repeat(3, calc((var(--mobile-dpad) - 2 * var(--mobile-gap)) / 3));
   --bank-gap: calc(var(--mobile-separator) - 2 * var(--mobile-gap));
   --command-columns: repeat(var(--action-columns, 3), minmax(0, 1fr));
   grid-template-columns: var(--dpad-columns) var(--bank-gap) var(--command-columns);
 }
-.touchbar.split.swapped {
+.touchbar:is(.split, .menu-compass).swapped {
   grid-template-columns: var(--command-columns) var(--bank-gap) var(--dpad-columns);
+}
+.touchbar.menu-compass {
+  display: grid;
+  --action-columns: var(--menu-columns);
+  grid-template-rows: var(--menu-overflow-rows,) var(--compass-rows);
 }
 .touchbar.command-deck { --action-columns: 4; }
 .touchbar > .layout-launcher {
@@ -2587,19 +2587,55 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar:is(.split, .context-controls)[hidden] {
   display: none;
 }
-.touchbar.split .tb, .layout-preview .tb {
+.touchbar:is(.split, .menu-compass) .tb, .layout-preview .tb {
   font-size: 11px;
   gap: 1px;
   border-radius: 6px;
 }
-.touchbar.split .tb :is(canvas.tile, svg.arrow, svg.glyph, .shortcut-icon),
+.touchbar:is(.split, .menu-compass) .tb :is(canvas.tile, svg.arrow, svg.glyph, .shortcut-icon),
 .layout-preview .tb :is(canvas.tile, svg.glyph, .shortcut-icon) {
   max-width: 20px;
   max-height: 20px;
 }
 .touchbar.split .tb:is(.has-icon, .long) .label, .layout-preview .tb:is(.has-icon, .long) .label {
   color: var(--ink);
-  font-size: max(9px, min(10px, calc(100cqi / var(--chars, 1) / 0.61)));
+  font-size: max(var(--caption-min, 9px), min(10px, calc(100cqi / var(--chars, 1) / 0.61)));
+}
+.touchbar.split .tb[data-b="do:exclude"] { --caption-min: 7px; }
+.touchbar.context-controls .tb .label {
+  color: var(--ink);
+  font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+}
+.touchbar.context-controls .tb :is(canvas.tile, svg.glyph) {
+  max-width: 14px;
+  max-height: 14px;
+}
+.touchbar.context-controls .tb.primary-slot .label {
+  font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 14px);
+}
+.touchbar.context-controls .tb.has-choices .label {
+  color: var(--ink-dim);
+  font-size: clamp(8px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);
+  -webkit-line-clamp: 3;
+}
+.touchbar.context-controls .tb .selected-choice {
+  color: var(--gold-bright);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.touchbar.context-controls .tb.primary-slot :is(canvas.tile, svg.glyph) {
+  max-width: 26px;
+  max-height: 26px;
+}
+.touchbar.more-controls .tb.at-select .label {
+  font-size: 16px;
+  font-weight: 700;
 }
 :is(.touchbar.split, .layout-preview) .tb .hold-label {
   max-width: 100%;
@@ -2647,6 +2683,42 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   width: 120px;
   min-height: 44px;
 }
+.touchbar.split .tb[data-hold-examine] .hold-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 8px;
+  opacity: 0.78;
+}
+.touchbar.split .tb[data-hold-examine] .hold-icon {
+  width: 10px !important;
+  height: 10px !important;
+  image-rendering: pixelated;
+}
+.touchbar.split .tb.touch-interact.item-interaction {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 2px 4px;
+  padding-inline: 4px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > canvas.tile {
+  grid-row: span 2;
+  width: 24px !important;
+  height: 24px !important;
+  max-width: 24px;
+  max-height: 24px;
+}
+.touchbar.split .tb.touch-interact.item-interaction > :is(.label, .hold-label) {
+  grid-column: 2;
+}
+.touchbar.split .tb.touch-interact.item-interaction > .label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .touchbar.split.landscape:not(.dock-interact) .tb.touch-interact {
   bottom: var(--mobile-interact-bottom);
   right: calc(var(--mobile-right-bank) + var(--mobile-gap));
@@ -2668,6 +2740,16 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.command-deck .tb.primary-slot .label, .layout-preview .tb.primary-slot .label {
   font-size: clamp(11px, 14cqi, 15px);
   color: var(--ink);
+}
+.touchbar.split .tb.target-confirm {
+  border-color: rgba(255, 212, 92, 0.55);
+}
+.touchbar.split .tb.target-confirm .label {
+  color: var(--ink);
+  font-size: clamp(10px, 13cqi, 14px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 .touchbar.spellbar.mobile-spells {
   display: flex;
@@ -3534,6 +3616,25 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline-color: rgba(255, 212, 92, 0.35);
 }
 
+.crt .crt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.35em;
+}
+.crt .crt-footer .crt-hot {
+  position: static;
+  height: auto;
+  max-width: 100%;
+  padding: var(--footer-block-padding, 0.2em) 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
 /* the focus layer's one highlight, whatever the overlay */
 .popup .focused,
 .crt .crt-hot.focused {
@@ -3543,7 +3644,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .popup .actions span[data-hotkey].focused,
 .popup .footer.pane-switch.focused {
-  padding: 0 0.2em;
+  padding-block: var(--footer-block-padding, 0px);
+  padding-inline: 0.2em;
 }
 .popup .footer.pane-switch {
   cursor: pointer;
@@ -3643,10 +3745,38 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .overlay-stack.device-pad .pad-only {
   display: inline;
 }
-.overlay-stack.device-pad .kbd-only,
-.overlay-stack.device-touch .command-menu > .more.kbd-only {
+.overlay-stack.device-pad .kbd-only {
   display: none;
 }
+
+.hide-keyboard-hints :is(.keyboard-hint, .kbd-only),
+.hide-keyboard-hints .menu.game li.row :is(.hotkey, .dash),
+.hide-keyboard-hints .prompt-card .chip kbd,
+.hide-keyboard-hints .touchbar .tb.switch .keycap {
+  display: none;
+}
+
+/* Skills rows and their markers both lose the width of the key and its space. */
+.hide-keyboard-hints .menu_skills {
+  --hidden-skill-key-width: 2ch;
+}
+
+/* Inline CRT markers and desktop menu columns are positioned against the server's text. */
+.hide-keyboard-hints .crt-line:not(.crt-footer) .keyboard-hint:not(.skill-key) {
+  display: inline;
+  visibility: hidden;
+}
+@media (min-width: 601px) {
+  .hide-keyboard-hints .popup .cols .keyboard-hint {
+    display: inline;
+    visibility: hidden;
+  }
+}
+
+.hide-menu-footers .menu-footer {
+  display: none;
+}
+
 .popup .more kbd {
   font: inherit;
   font-size: 0.9em;
@@ -3823,12 +3953,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--accent);
 }
 
-/* a phone held upright: no keys to type, so the buttons drop their letters (overlays.ts markHotkeyPrefix) and the
-   three columns fit without scrolling sideways, with smaller icons (overlays.ts newgameIconSize) and less air */
+/* Give the three columns more room on narrow screens. */
 @media (max-width: 600px) {
-  .newgame .key-prefix {
-    display: none;
-  }
   .newgame .grid {
     gap: 0.2em 0.25em;
     padding: 0.4rem 0.2rem;
@@ -4017,6 +4143,74 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 .popup .seed-input .btn {
   padding: 0.15em 0.6em;
+}
+
+@media (pointer: coarse) {
+  .overlay-stack {
+    --footer-block-padding: 5px;
+    --footer-border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Give inline controls room in their original lines for the taller tap targets. */
+  .popup :is(.actions:has([data-hotkey]), .more:has(.more-hot), .footer:has(> span.pane-switch)),
+  .crt .crt-line:not(.crt-footer):has(> .crt-hot.footer) {
+    line-height: calc(1.2em + 2 * var(--footer-block-padding));
+  }
+
+  .popup .actions span[data-hotkey],
+  .popup .more .more-hot,
+  .popup .footer .pane-switch > :is(span, b),
+  .popup .footer .god-join {
+    padding-block: var(--footer-block-padding);
+  }
+
+  .popup .footer.pane-switch:not(.focused) {
+    padding-block: calc(0.4rem + var(--footer-block-padding));
+    padding-inline: calc(0.8rem + 1px);
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .crt-line:not(.crt-footer) > .crt-hot.footer {
+    height: 100%;
+  }
+
+  .popup .seed-input .btn {
+    padding-block: calc(0.15em + var(--footer-block-padding));
+  }
+
+  .prompt-card .chips .chip {
+    padding-block: calc(0.35em + var(--footer-block-padding));
+  }
+
+  .popup :is(
+    .actions span[data-hotkey],
+    .more .more-hot,
+    .footer .pane-switch:not(.focused) > :is(span, b),
+    .footer .god-join
+  ):not(.focused, .hovered) {
+    padding-inline: 1px;
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .crt-line:not(.crt-footer) > .crt-hot.footer:not(.focused) {
+    box-shadow: inset 0 0 0 1px var(--footer-border-color);
+  }
+
+  .popup .seed-input .btn:not(.focused) {
+    padding-inline: calc(0.6em + 1px);
+    border-color: var(--footer-border-color);
+  }
+
+  .prompt-card .chips .chip:not(.focused) {
+    padding-inline: calc(0.6em + 1px) calc(0.9em + 1px);
+    border-color: var(--footer-border-color);
+  }
+}
+
+@media (pointer: coarse) and (max-height: 360px) {
+  .overlay-stack {
+    --footer-block-padding: 2px;
+  }
 }
 
 /* the lobby keyboard sits over the screen like the game one over the overlays */
@@ -5017,7 +5211,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .frame.menu-frame .settings-shortcuts .pad-only,
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .kbd-only,
-.overlay-stack.device-touch .settings-shortcuts {
+.hide-keyboard-hints .overlay-stack:not(.device-pad) .settings-shortcuts,
+.hide-keyboard-hints:not([data-pad-focus]) .frame.menu-frame .settings-shortcuts {
   display: none;
 }
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .pad-only {
@@ -5029,12 +5224,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .sectioned-settings .setting-slider {
     height: 44px;
-  }
-  .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: none;
-  }
-  [data-pad-focus] .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: block;
   }
 }
 @media (max-width: 520px) {

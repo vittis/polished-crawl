@@ -1,9 +1,11 @@
 import { MINIMAP_ALIGNMENTS, MINIMAP_SIZES, type MinimapAlignment, type MinimapSize } from './minimap'
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
-import { BUMP_STRENGTH, BURST_VARIATION, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
+import { BUMP_STRENGTH, BURST_VARIATION, DEFAULT_DEATH_PARTICLES, DEATH_SIZE_SCALING, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
 import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPosition, type MinibarStyle } from '@orbrun/scene'
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
+
+export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 
 export interface Settings {
   audioEnabled: boolean
@@ -41,6 +43,7 @@ export interface Settings {
   meleeBumpSnap: number
   hitGore: number
   deathGore: number
+  deathSizeScaling: number
   hitSprayOutward: number
   hitSprayReach: number
   deathSprayOutward: number
@@ -49,6 +52,8 @@ export interface Settings {
   combatVfxVariation: number
   uiScale: number
   layoutPreset: LayoutPreset
+  keyboardHints: typeof VISIBILITY_MODES[number]
+  menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   showActionPanel: boolean
@@ -117,15 +122,18 @@ export const defaultSettings: Settings = {
   meleeBumpSpeed: bumpTiming().duration / 0.21,
   meleeBumpSnap: 0.7,
   hitGore: 1,
-  deathGore: 0.5,
+  deathGore: DEFAULT_DEATH_PARTICLES.gore,
+  deathSizeScaling: DEATH_SIZE_SCALING.default,
   hitSprayOutward: 1,
   hitSprayReach: 1,
-  deathSprayOutward: 0.75,
-  deathSprayReach: 1,
-  deathEffectDuration: 4 / 3,
-  combatVfxVariation: 0.6,
+  deathSprayOutward: DEFAULT_DEATH_PARTICLES.outward,
+  deathSprayReach: DEFAULT_DEATH_PARTICLES.reach,
+  deathEffectDuration: DEFAULT_DEATH_PARTICLES.duration,
+  combatVfxVariation: DEFAULT_DEATH_PARTICLES.variation,
   uiScale: 1,
   layoutPreset: 'Auto',
+  keyboardHints: 'Auto',
+  menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
   showActionPanel: true,
@@ -173,6 +181,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   meleeBumpSnap: { min: 0, max: 1 },
   hitGore: PARTICLE_AMOUNT,
   deathGore: PARTICLE_AMOUNT,
+  deathSizeScaling: DEATH_SIZE_SCALING,
   hitSprayOutward: { min: 0, max: 1 },
   hitSprayReach: PARTICLE_SCALE,
   deathSprayOutward: { min: 0, max: 1 },
@@ -200,6 +209,8 @@ function normalizeSettings(value: unknown): Settings {
   }
   if (!MINIMAP_SIZES.includes(s.minimapSize)) s.minimapSize = defaultSettings.minimapSize
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
+  if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
+  if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
   if (!MINIMAP_ALIGNMENTS.includes(s.minimapAlignment)) s.minimapAlignment = defaultSettings.minimapAlignment
   // Preserve an explicit opt-in from the earlier three-way lighting control.
   if (saved.depthLighting === 'On') s.depthLighting = true
@@ -222,6 +233,14 @@ function normalizeSettings(value: unknown): Settings {
   if (!['default', 'alternate'].includes(s.minibarStyle)) s.minibarStyle = defaultSettings.minibarStyle
   if (!['bottom', 'top'].includes(s.minibarPosition)) s.minibarPosition = defaultSettings.minibarPosition
   return s
+}
+
+export function hideKeyboardHints(settings: Settings, touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): boolean {
+  return settings.keyboardHints === 'Hide' || (settings.keyboardHints === 'Auto' && touch)
+}
+
+export function hideMenuFooters(settings: Settings, touchLayout: boolean): boolean {
+  return settings.menuFooters === 'Hide' || (settings.menuFooters === 'Auto' && touchLayout)
 }
 
 /** Load supported preferences only; reading never changes stored data. */

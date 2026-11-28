@@ -60,6 +60,30 @@ for (const touch of [false, true]) {
   })
 }
 
+test('shows a formatted status light as one tooltip target', async ({ page }) => {
+  await page.goto('/testbed/map-lifecycle.html')
+  // Reserve space for the fixture's delayed JSON output so it cannot resize the HUD during hover.
+  await page.addStyleTag({ content: '#result { height: 3em }' })
+  await expect(page.locator('.hud .stats')).toBeVisible()
+  await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+    msg: 'player',
+    status: [{ light: '<red>S<lightred>p<yellow>ellstride', use_html: true, col: 15, desc: '<green>Blessing of spellstride' }],
+  }))
+  const light = page.locator('.stats [data-status-description]')
+  await expect(light).toHaveText('Spellstride')
+  await expect(light.locator('.fg4')).toHaveText('S')
+  await page.evaluate(() => document.fonts.ready)
+  await light.locator('.fg4').hover()
+  const tip = page.locator('.status-tooltip')
+  await expect(tip).toBeVisible()
+  await expect(tip.locator('.fg2')).toHaveText('Blessing of spellstride')
+  const bounds = await tip.boundingBox()
+  await light.locator('.fg14').hover()
+  expect(await tip.boundingBox()).toEqual(bounds)
+  await page.locator('#settings').hover()
+  await expect(tip).toBeHidden()
+})
+
 test('aligns the dungeon canvas with device pixels as browser density changes', smoke, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ depthPerspective: false, depthIdleIntensity: 0 })))
   await page.goto('/testbed/map-lifecycle.html')
@@ -144,7 +168,7 @@ test.describe('cog menu on a touch tablet', () => {
     await page.setViewportSize({ width: 690, height: 620 })
     await expect.poll(() => stack.evaluate(el => el.parentElement!.clientWidth)).toBe(690)
     await checkBounds(36)
-    const back = menuControls.getByRole('button', { name: 'Esc', exact: true })
+    const back = menuControls.getByRole('button', { name: 'Back', exact: true })
     await expect(back).toBeInViewport({ ratio: 1 })
     await back.tap()
     await expect(menu.getByRole('button', { name: 'Interface', exact: true })).toBeVisible()
