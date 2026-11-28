@@ -1002,12 +1002,12 @@ describe('newgame', () => {
     expect(host.querySelector('.button.selected')?.textContent).toBe('Octopode')
   })
 
-  it('sets each button\'s key apart, for an upright phone to drop', () => {
+  it('marks keyboard hints separately from character creation choices', () => {
     const { st, frame, host } = setup()
     push(st)
     frame()
-    expect(host.querySelector('.button[data-hotkey="42"] .key-prefix')?.textContent).toBe('* - ')
-    expect(host.querySelector('.button[data-hotkey="97"] .key-prefix')).toBeNull()
+    expect(host.querySelector('.button[data-hotkey="42"] .keyboard-hint')?.textContent).toBe('* - ')
+    expect(host.querySelector('.button[data-hotkey="97"] .keyboard-hint')).toBeNull()
   })
 
   it('stops hovering once a key has the cursor, until the mouse is moved again', () => {

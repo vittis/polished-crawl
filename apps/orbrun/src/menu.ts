@@ -3,6 +3,7 @@ import { loadShortcuts, saveShortcuts } from './touch-shortcuts'
 import { previewTouchShortcut } from './hud'
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
 import { settingsPanel } from './settings-panel'
+import { getSettings, hideKeyboardHints, hideMenuFooters } from './settings'
 import { isSettingsSliderKey } from './keys'
 import { trackPlayerEvent } from './analytics'
 import { settingGroups, type SettingGroup } from './settings-rows'
@@ -300,7 +301,20 @@ export class FrontEnd {
     this.root.addEventListener('focusin', this.onNativeFocus)
     this.root.addEventListener('pointerdown', () => this.root.removeAttribute('data-pad-focus'), true)
     this.media = new MenuBackdrop(this.root)
-    window.addEventListener('orbrun-settings', () => this.refreshSettingsPanel?.(), { signal: this.aborter.signal })
+    const coarse = window.matchMedia?.('(pointer: coarse)')
+    const refreshMenuPreferences = () => {
+      const settings = getSettings()
+      const touch = coarse?.matches ?? false
+      const touchLayout = settings.layoutPreset === 'Auto' ? touch : settings.layoutPreset !== 'Desktop'
+      this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, touch))
+      this.root.classList.toggle('hide-menu-footers', hideMenuFooters(settings, touchLayout))
+    }
+    refreshMenuPreferences()
+    coarse?.addEventListener?.('change', refreshMenuPreferences, { signal: this.aborter.signal })
+    window.addEventListener('orbrun-settings', () => {
+      refreshMenuPreferences()
+      this.refreshSettingsPanel?.()
+    }, { signal: this.aborter.signal })
     this.home = new HomeView({
       server: id => {
         const server = findServer(id)

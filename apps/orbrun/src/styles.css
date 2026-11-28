@@ -3616,6 +3616,25 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline-color: rgba(255, 212, 92, 0.35);
 }
 
+.crt .crt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.35em;
+}
+.crt .crt-footer .crt-hot {
+  position: static;
+  height: auto;
+  max-width: 100%;
+  padding: var(--footer-block-padding, 0.2em) 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
 /* the focus layer's one highlight, whatever the overlay */
 .popup .focused,
 .crt .crt-hot.focused {
@@ -3726,10 +3745,38 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .overlay-stack.device-pad .pad-only {
   display: inline;
 }
-.overlay-stack.device-pad .kbd-only,
-.overlay-stack.device-touch .command-menu > .more.kbd-only {
+.overlay-stack.device-pad .kbd-only {
   display: none;
 }
+
+.hide-keyboard-hints :is(.keyboard-hint, .kbd-only),
+.hide-keyboard-hints .menu.game li.row :is(.hotkey, .dash),
+.hide-keyboard-hints .prompt-card .chip kbd,
+.hide-keyboard-hints .touchbar .tb.switch .keycap {
+  display: none;
+}
+
+/* Skills rows and their markers both lose the width of the key and its space. */
+.hide-keyboard-hints .menu_skills {
+  --hidden-skill-key-width: 2ch;
+}
+
+/* Inline CRT markers and desktop menu columns are positioned against the server's text. */
+.hide-keyboard-hints .crt-line:not(.crt-footer) .keyboard-hint:not(.skill-key) {
+  display: inline;
+  visibility: hidden;
+}
+@media (min-width: 601px) {
+  .hide-keyboard-hints .popup .cols .keyboard-hint {
+    display: inline;
+    visibility: hidden;
+  }
+}
+
+.hide-menu-footers .menu-footer {
+  display: none;
+}
+
 .popup .more kbd {
   font: inherit;
   font-size: 0.9em;
@@ -3906,12 +3953,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--accent);
 }
 
-/* a phone held upright: no keys to type, so the buttons drop their letters (overlays.ts markHotkeyPrefix) and the
-   three columns fit without scrolling sideways, with smaller icons (overlays.ts newgameIconSize) and less air */
+/* Give the three columns more room on narrow screens. */
 @media (max-width: 600px) {
-  .newgame .key-prefix {
-    display: none;
-  }
   .newgame .grid {
     gap: 0.2em 0.25em;
     padding: 0.4rem 0.2rem;
@@ -4110,7 +4153,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
   /* Give inline controls room in their original lines for the taller tap targets. */
   .popup :is(.actions:has([data-hotkey]), .more:has(.more-hot), .footer:has(> span.pane-switch)),
-  .crt .crt-line:has(> .crt-hot.footer) {
+  .crt .crt-line:not(.crt-footer):has(> .crt-hot.footer) {
     line-height: calc(1.2em + 2 * var(--footer-block-padding));
   }
 
@@ -4127,7 +4170,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
-  .crt .crt-hot.footer {
+  .crt-line:not(.crt-footer) > .crt-hot.footer {
     height: 100%;
   }
 
@@ -4149,7 +4192,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
-  .crt .crt-hot.footer:not(.focused) {
+  .crt-line:not(.crt-footer) > .crt-hot.footer:not(.focused) {
     box-shadow: inset 0 0 0 1px var(--footer-border-color);
   }
 
@@ -5168,7 +5211,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .frame.menu-frame .settings-shortcuts .pad-only,
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .kbd-only,
-.overlay-stack.device-touch .settings-shortcuts {
+.hide-keyboard-hints .overlay-stack:not(.device-pad) .settings-shortcuts,
+.hide-keyboard-hints:not([data-pad-focus]) .frame.menu-frame .settings-shortcuts {
   display: none;
 }
 [data-pad-focus] .frame.menu-frame .settings-shortcuts .pad-only {
@@ -5180,12 +5224,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .sectioned-settings .setting-slider {
     height: 44px;
-  }
-  .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: none;
-  }
-  [data-pad-focus] .frame.menu-frame .sectioned-settings .settings-shortcuts {
-    display: block;
   }
 }
 @media (max-width: 520px) {

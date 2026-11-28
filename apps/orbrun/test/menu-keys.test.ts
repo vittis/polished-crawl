@@ -93,7 +93,7 @@ describe('right-click item descriptions', () => {
     frame()
     sent.length = 0
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
-    host.querySelectorAll('li span')[2].dispatchEvent(ev)
+    host.querySelectorAll('li')[2].querySelector('span')!.dispatchEvent(ev)
     expect(ev.defaultPrevented).toBe(true)
     expect(sent).toEqual([{ msg: 'menu_hover', hover: 2, mouse: true }, { msg: 'text_input', text: "'" }])
     expect(st.menus).toHaveLength(1)
