@@ -2245,8 +2245,14 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]
   if (split && l.hold) {
     btn.setAttribute('aria-description', 'Hold for ' + l.hold)
-    const holdText = examine ? 'Hold to examine' : 'Hold ' + l.hold
-    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText))
+    const holdText = examine ? 'Hold' : 'Hold ' + l.hold
+    const holdIcon = examine ? (touchArt(gd, 'CMD_LOOKUP_HELP', undefined) ?? touchShortcutIcon('CMD_LOOK_AROUND')) : null
+    if (holdIcon) {
+      holdIcon.classList.remove('tile')
+      holdIcon.classList.add('hold-icon')
+      holdIcon.setAttribute('aria-hidden', 'true')
+    }
+    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText, holdIcon))
   } else btn.removeAttribute('aria-description')
   btn.replaceChildren(...parts.filter((n): n is Element => n !== null))
   // sized by its length to keep to its one line, or by its longer line of two (styles.css .tb.has-icon .label, .tb.long .label)

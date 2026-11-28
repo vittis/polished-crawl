@@ -147,7 +147,9 @@ for (const { name, viewport, swapped } of [
       await page.clock.install()
       await receive({ msg: 'msgs', messages: [{ text: 'You see here a quill talisman.', channel: MSGCH.FLOOR_ITEMS, turn: 381 }] })
       await expect(item).toBeInViewport({ ratio: 1 })
-      await expect(item.getByText('Hold to examine')).toBeVisible()
+      await expect(item.getByText('Hold', { exact: true })).toBeVisible()
+      await expect(item.locator('.hold-label .hold-icon')).toBeVisible()
+      await expect(item).toHaveAccessibleDescription('Hold for Examine')
       await expect(item.locator('canvas.tile')).toBeVisible()
       const { x, y, width, height } = (await item.boundingBox())!
       const device = await page.context().newCDPSession(page)

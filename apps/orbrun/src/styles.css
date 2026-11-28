@@ -2673,8 +2673,17 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   min-height: 44px;
 }
 .touchbar.split .tb[data-hold-examine] .hold-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   font-size: 8px;
   opacity: 0.78;
+}
+.touchbar.split .tb[data-hold-examine] .hold-icon {
+  width: 10px !important;
+  height: 10px !important;
+  image-rendering: pixelated;
 }
 .touchbar.split .tb.touch-interact.item-interaction {
   display: grid;
