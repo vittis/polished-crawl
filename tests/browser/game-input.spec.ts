@@ -13,6 +13,26 @@ for (const touch of [false, true]) {
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
     })
 
+    test('item actions gain only vertical padding on touch', smoke, async ({ page }) => {
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-item', title: 'a ring of protection', body: 'A ring.',
+        actions: '(P)ut on, (d)rop, or (i)nscribe.',
+      }))
+      const footer = page.locator('.type-describe-item .actions')
+      const drop = footer.locator('[data-hotkey="d"]')
+      await expect(footer).toHaveText('(P)ut on, (d)rop, or (i)nscribe.')
+      await expect(drop).toHaveCSS('display', 'inline')
+      await expect(drop).toHaveCSS('padding-inline-start', '0px')
+      await expect(drop).toHaveCSS('padding-top', touch ? '5px' : '0px')
+      if (touch) await drop.tap({ position: { x: 4, y: 2 } })
+      else await drop.click()
+      expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([cm.input('d')])
+      if (touch) {
+        await page.setViewportSize({ width: 740, height: 320 })
+        await expect(drop).toHaveCSS('padding-top', '2px')
+      }
+    })
+
     test('skills reflect confirmed training settings even when Crawl sends dark gray', smoke, async ({ page }) => {
       const receive = (message: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), message)
       const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)

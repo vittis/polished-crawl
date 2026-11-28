@@ -4090,6 +4090,48 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   padding: 0.15em 0.6em;
 }
 
+@media (pointer: coarse) {
+  .overlay-stack {
+    --footer-block-padding: 5px;
+  }
+
+  /* Give inline controls room in their original lines for the taller tap targets. */
+  .popup :is(.actions:has([data-hotkey]), .more:has(.more-hot), .footer:has(> span.pane-switch)),
+  .crt .crt-line:has(> .crt-hot.footer) {
+    line-height: calc(1.2em + 2 * var(--footer-block-padding));
+  }
+
+  .popup .actions span[data-hotkey],
+  .popup .more .more-hot,
+  .popup .footer .pane-switch > :is(span, b),
+  .popup .footer .god-join,
+  .popup .footer.pane-switch.focused {
+    padding-block: var(--footer-block-padding);
+  }
+
+  .popup .footer.pane-switch:not(.focused) {
+    padding-block: calc(0.4rem + var(--footer-block-padding));
+  }
+
+  .crt .crt-hot.footer {
+    height: 100%;
+  }
+
+  .popup .seed-input .btn {
+    padding-block: calc(0.15em + var(--footer-block-padding));
+  }
+
+  .prompt-card .chips .chip {
+    padding-block: calc(0.35em + var(--footer-block-padding));
+  }
+}
+
+@media (pointer: coarse) and (max-height: 360px) {
+  .overlay-stack {
+    --footer-block-padding: 2px;
+  }
+}
+
 /* the lobby keyboard sits over the screen like the game one over the overlays */
 .screen > .osk {
   z-index: 30;
