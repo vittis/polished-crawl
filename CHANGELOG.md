@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.4-hotfix.1 — 2026-11-29
+
+- Item Search and travel prompts submit when you press Enter, even if focus moves to the dungeon while the prompt is open.
+- The 0.1.4 What’s New entry has refreshed notes on sharper tiles, touch menus, and the other changes in that release.
+
 ## 0.1.4 — 2026-11-28
 
 - **Sharper tiles in both 2D and 2.5D.** Sprite pixels could shift depending on your viewport size and zoom level. That’s fixed now. For the crispest pixel art, turn off **Idle motion** under **Settings → View**. Idle animation uses some smoothing, which also is less noticeable now. I personally like how it looks with motion on.
