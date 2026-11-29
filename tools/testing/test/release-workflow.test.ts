@@ -96,12 +96,17 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   let active: typeof previous & { tag?: string, message?: string } = previous
   let deploys = 0, writes = 0
   let release: { body: string; name: string; tag_name: string; make_latest?: string } | undefined
+  const lookupDenied = Object.assign(new Error('Wrangler deploy failed (1).'), {
+    stderr: 'A request to the Cloudflare API (/accounts/fixture/workers/subdomain) failed.\nAuthentication error [code: 10000]',
+  })
   const services: NonNullable<Parameters<typeof publish>[0]> = {
     getDeployment: () => active,
     deploy(tag, source) {
       deploys++
       if (deploys === 1) throw new Error('upload unavailable')
+      if (hotfix && deploys === 2) throw lookupDenied
       active = { id: 'new-deployment', version: 'new-version', tag, message: 'GitHub Actions release ' + source }
+      if (hotfix) throw lookupDenied
     },
     confirmHosted: async () => { throw new Error('edge still stale') },
     request: async (_url, init) => {
@@ -115,6 +120,12 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   assert.equal(git('rev-parse', `refs/tags/${tag}^{commit}`), sha)
   assert.equal(git('--git-dir', join(dir, 'remote.git'), 'rev-parse', 'refs/tags/v0.1.1^{commit}'), upstreamSha)
   if (hotfix) assert.equal(git('rev-parse', 'refs/tags/polished-crawl-v0.1.1^{commit}'), upstreamSha)
+  if (hotfix) {
+    services.confirmHosted = async () => {}
+    await assert.rejects(publish(services), /Cloudflare has not confirmed this release/)
+    assert.equal(writes, 0)
+    services.confirmHosted = async () => { throw new Error('edge still stale') }
+  }
   await assert.rejects(publish(services), /edge still stale/)
   const served = active
   active = { ...previous, id: 'rollback-deployment' }
@@ -128,7 +139,7 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   await assert.rejects(publish(services), /response lost/)
   await publish(services)
   assert.equal(writes, 1)
-  assert.equal(deploys, 2)
+  assert.equal(deploys, hotfix ? 3 : 2)
   assert.equal(release?.body, '- Test notes.')
   assert.equal(release?.name, 'Polished Crawl ' + version)
   assert.equal(release?.tag_name, tag)

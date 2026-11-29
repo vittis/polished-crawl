@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { releaseId, releaseTag } from '../../apps/orbrun/src/release-tag.ts'
@@ -41,7 +41,20 @@ function releaseStep(active, previous, tag, sha, published) {
 
 /** @param {string} tag @param {string} sha */
 function deployWorker(tag, sha) {
-  execFileSync('npm', ['run', 'deploy', '--', '--env=', '--tag', tag, '--message', 'GitHub Actions release ' + sha], { stdio: 'inherit' })
+  const result = spawnSync('npm', ['run', 'deploy', '--', '--env=', '--tag', tag, '--message', 'GitHub Actions release ' + sha],
+    { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8' })
+  if (result.error) throw result.error
+  if (result.status !== 0) {
+    throw Object.assign(new Error(`Wrangler deploy failed (${result.signal ?? result.status}).`), { stderr: result.stderr })
+  }
+  process.stderr.write(result.stderr)
+}
+
+/** @param {unknown} error */
+function isSubdomainLookupDenied(error) {
+  if (!(error instanceof Error) || !('stderr' in error) || typeof error.stderr !== 'string') return false
+  return /\/accounts\/[^/\s]+\/workers\/subdomain\)/.test(error.stderr) &&
+    error.stderr.includes('Authentication error [code: 10000]')
 }
 
 export async function publish({ getDeployment = activeDeployment, deploy = deployWorker, confirmHosted = waitForHosted, request = fetch } = {}) {
@@ -97,7 +110,14 @@ export async function publish({ getDeployment = activeDeployment, deploy = deplo
   record(`Source ${sha}. Rollback Worker version ${previous.version} (deployment ${previous.id}).`)
   if (releaseStep(active, previous, tag, sha, Boolean(existing)) === 'deploy') {
     requireCurrentMain()
-    if (releaseStep(getDeployment(), previous, tag, sha, Boolean(existing)) === 'deploy') deploy(tag, sha)
+    if (releaseStep(getDeployment(), previous, tag, sha, Boolean(existing)) === 'deploy') {
+      try { deploy(tag, sha) }
+      catch (error) {
+        if (!isSubdomainLookupDenied(error)) throw error
+        // Wrangler looks up the account's workers.dev URL after uploading the Worker.
+        record('Wrangler could not look up the workers.dev subdomain. Checking the hosted site and active deployment before publishing.')
+      }
+    }
   }
   await confirmHosted(tag, false)
   active = getDeployment()
