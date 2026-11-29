@@ -2,12 +2,12 @@
 
 ## 0.1.4 — 2026-11-28
 
-- Dungeon tiles recover when you return to the game after switching apps or browser tabs.
-- On phones and tablets, the D-pad stays in place in Gear and other menus. Menu arrows and actions follow the D-pad swap setting, touch targets have more room, and **Continue** is easier to tap.
-- The touch level map groups related actions. The selected mode is highlighted, and you can hold **Find** to search the current level.
-- On touch screens, hold to examine a square and tap to pick up items. Item and spell details are easier to reach, including Crawl’s spell failure breakdown.
-- Skills rows are more compact. Settings let you choose whether menus show keyboard shortcuts and footer actions.
-- Death splatter and debris scale with creature size. Adjust the effect under Settings → Combat → Death particles.
+- **Sharper tiles in both 2D and 2.5D.** Sprite pixels could shift depending on your viewport size and zoom level. That’s fixed now. For the crispest pixel art, turn off **Idle motion** under **Settings → View**. Idle animation uses some smoothing, which also is less noticeable now. I personally like how it looks with motion on.
+- **Better touch controls in menus.** The D-pad stays in place when you open a menu, contextual buttons have more room, and common actions are bigger and closer to your thumb. There’s still room to improve, but this already feels much smoother to me.
+- Cleaner menus on mobile. You can now hide keyboard shortcut letters and the buttons at the bottom of menus separately under Settings → Interface → Layout & scale.
+- **Illustrated loading screens** from WebTiles now appear when you open an online game.
+- **Health bar settings.** Choose the default or alternate style and place the bars above or below creatures.
+- **Death effects scale with creature size.** Large and giant monsters make a bigger mess when they die.
 
 ## 0.1.3 — 2026-11-28
 
