@@ -413,7 +413,7 @@ test('desktop Combat sliders, arrows and individual resets share the saved value
   await expectValue('Burst variation', '60%')
   await expectValue('Hit spray pattern', 'All around')
   await expectValue('Death spray pattern', '75% around')
-  await expectValue('Death size scaling', '100%')
+  await expectValue('Death size scaling', '60%')
   await slider('Death size scaling').press('Home')
   await expectValue('Death size scaling', 'Off')
   await slider('Hit spray pattern').press('Home')
@@ -453,7 +453,7 @@ test('desktop Combat sliders, arrows and individual resets share the saved value
   await page.getByText('Reset to defaults', { exact: true }).click()
   await expectValue('Hit spray reach', '1×')
   await expectValue('Hit spray pattern', 'All around')
-  await expectValue('Death size scaling', '100%')
+  await expectValue('Death size scaling', '60%')
   await expectValue('Melee motion time', '210 ms')
 })
 
@@ -503,6 +503,7 @@ test.describe('Combat settings on a phone', () => {
     expect(box.x + box.width).toBeLessThan(390)
     expect(box.height).toBeGreaterThanOrEqual(44)
     const sizeScaling = panel.getByRole('slider', { name: 'Death size scaling', exact: true })
+    await expect(sizeScaling).toHaveAttribute('aria-valuetext', '60%')
     await sizeScaling.scrollIntoViewIfNeeded()
     const sizeBox = (await sizeScaling.boundingBox())!
     expect(sizeBox.x).toBeGreaterThan(0)
