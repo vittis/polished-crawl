@@ -1732,6 +1732,16 @@ export class GameScreen {
     }
     // Esc is the server's game menu; Polished Crawl's settings are also under Commands → More.
     const mode = this.ctx.mode
+    // A click on the dungeon can take focus from search or travel. Send the
+    // edited line when Enter reaches the game instead of the field.
+    if (mode === 'text' && ev.key === 'Enter' && !ev.isComposing &&
+        !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey &&
+        (target === this.canvas || target === document.body) &&
+        this.overlays.submitSearchOrTravel()) {
+      ev.preventDefault()
+      this.inputActed()
+      return
+    }
     // on a screen the keyboard is a pad: Enter, Escape, Space and the arrows are its buttons and its
     // d-pad, and do exactly what those do (bindings.ts screenKey), down the same path
     if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) {

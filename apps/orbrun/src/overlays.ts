@@ -824,6 +824,13 @@ export class Overlays {
     return this.textTarget?.input ?? null
   }
 
+  submitSearchOrTravel(): boolean {
+    const prompt = this.textPrompt
+    if (prompt?.state.tag !== 'stash_search' && prompt?.state.tag !== 'travel_depth') return false
+    prompt.target.submit()
+    return true
+  }
+
   get sectionedSettingsOpen(): boolean {
     return this.clientOverlay?.el.classList.contains('sectioned-settings') ?? false
   }
