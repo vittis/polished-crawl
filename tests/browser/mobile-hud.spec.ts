@@ -454,10 +454,9 @@ test.describe('touch layout editor', () => {
     const button = (name: string) => controls.getByRole('button', { name, exact: true })
     await expect(button('Northwest')).toHaveCSS('height', '44px')
     await openHudSettings(page)
-    const step = page.getByRole('button', { name: 'Button height next', exact: true })
-    await page.getByRole('slider', { name: 'Button height' }).fill('99')
-    await step.tap()
-    await expect(page.getByRole('slider', { name: 'Button height' })).toHaveAttribute('aria-valuetext', '200%')
+    const height = page.getByRole('slider', { name: 'Button height', exact: true })
+    await height.press('End')
+    await expect(height).toHaveAttribute('aria-valuetext', '200%')
     await page.reload()
     for (const viewport of [{ width: 405, height: 803 }, { width: 944, height: 481 }, { width: 740, height: 240 }]) {
       await page.setViewportSize(viewport)
