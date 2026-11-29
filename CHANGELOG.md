@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.4-hotfix.2 — 2026-11-29
+
+- Death size scaling now defaults to 60% under Settings → Combat → Death particles. Your saved choice still applies.
+
 ## 0.1.4-hotfix.1 — 2026-11-29
 
 - Item Search and travel prompts submit when you press Enter, even if focus moves to the dungeon while the prompt is open.
