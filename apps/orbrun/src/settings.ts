@@ -60,6 +60,7 @@ export interface Settings {
   characterPanelScale: number
   touchMovementWidth: number
   touchActionsWidth: number
+  /** Zero follows the viewport. Positive values are explicit height multipliers. */
   touchControlHeight: number
   showCharacterPortrait: boolean
   showNearbyMonsters: boolean
@@ -140,7 +141,7 @@ export const defaultSettings: Settings = {
   characterPanelScale: 1,
   touchMovementWidth: 0,
   touchActionsWidth: 0,
-  touchControlHeight: 1,
+  touchControlHeight: 0,
   showCharacterPortrait: false,
   showNearbyMonsters: true,
   confirmStairs: false,
@@ -193,7 +194,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   characterPanelScale: { min: 0.6, max: 1 },
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
-  touchControlHeight: { min: 1, max: 2 },
+  touchControlHeight: { min: 1, max: 2, auto: true },
   messageLines: { min: 2, max: 20, integer: true, auto: true },
 }
 

@@ -16,6 +16,8 @@ const PORTRAIT_STATS_ROWS = 7
 const MAX_COMMAND_WIDTH = 320
 const MIN_DPAD_WIDTH = 3 * TOUCH_BUTTON_H + 2 * MOBILE_GAP
 const MIN_CONTEXT_WIDTH = 5 * TOUCH_BUTTON_H + 4 * MOBILE_GAP
+// Give the dungeon and HUD room above three enlarged rows on taller portrait viewports.
+const TALL_PORTRAIT_HEIGHT = 680
 
 export type MobileDungeon = ReturnType<typeof mobileDungeonLayout>
 
@@ -71,10 +73,11 @@ export function touchBankWidths(space: TouchControlSpace, movementPercent: numbe
   return { movement: fittedMovement, actions: limit - fittedMovement }
 }
 
-export function touchRowHeight(usableHeight: number, scale: number) {
+export function touchRowHeight({ portrait, availableHeight }: TouchControlSpace, scale: number) {
+  const defaultScale = portrait && availableHeight >= TALL_PORTRAIT_HEIGHT ? 1.4 : 1
   // Even at the tallest setting, leave the HUD room above the compass on short phones.
-  const maxRowHeight = Math.max(TOUCH_BUTTON_H, Math.floor((usableHeight - 108 - 2 * MOBILE_GAP) / 3))
-  return Math.min(maxRowHeight, TOUCH_BUTTON_H * scale)
+  const maxRowHeight = Math.max(TOUCH_BUTTON_H, Math.floor((availableHeight - 108 - 2 * MOBILE_GAP) / 3))
+  return Math.min(maxRowHeight, TOUCH_BUTTON_H * (scale || defaultScale))
 }
 
 export function mobileControlSpace(layout: TouchLayout, width: number, height: number, insets: GridHost['insets']) {
@@ -106,7 +109,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
-  const rowHeight = touchRowHeight(usableHeight, options.controlScale)
+  const rowHeight = touchRowHeight(controlSpace, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
   const barTop = touch ? bottom - barHeight : bottom
   const banks = touchBankWidths(controlSpace, options.movementWidth, options.actionsWidth)

@@ -139,8 +139,9 @@ export const TOUCH_SIZE_ROWS = [
     'Adjust the width of the directional pad. In portrait it shares the available space with the action grid.', widthValue),
   interfaceRow('Touch controls', 'Action grid width', 'touchActionsWidth', widthSteps,
     'Adjust the width of the shortcut grid. In landscape the two groups can grow independently.', widthValue),
-  interfaceRow('Touch controls', 'Button height', 'touchControlHeight', percentSteps(100, 200, 1),
-    'Make the compass and action buttons taller. Short viewports limit their height to leave room for the dungeon.', percent),
+  interfaceRow('Touch controls', 'Button height', 'touchControlHeight', [0, ...percentSteps(100, 200, 1)],
+    'Auto uses 140% on tall portrait screens and 100% elsewhere. Short viewports limit the button height to leave room for the dungeon.',
+    v => v === 0 ? 'Auto' : percent(v)),
 ] as const
 
 /** Every row, whatever is offered; `SETTING_ROWS` is what the player sees. */

@@ -144,7 +144,7 @@ test('switches touch layout tabs with the keyboard and remembers a dismissed tip
   await expect(size).toHaveAttribute('aria-selected', 'true')
   const sizing = editor.getByRole('tabpanel', { name: 'Edit size' })
   const height = sizing.getByRole('slider', { name: 'Button height' })
-  await height.fill('25')
+  await height.fill('26')
   await size.press('Home')
   await expect(tiles).toBeFocused()
   await expect(sizing).toBeHidden()
@@ -162,7 +162,7 @@ test('switches touch layout tabs with the keyboard and remembers a dismissed tip
   await expect(tip).toBeHidden()
   await expect(dismiss).toBeHidden()
   await size.click()
-  await expect(height).toHaveAttribute('aria-valuetext', '100%')
+  await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
 })
 
 test('shows distinct shortcut artwork in the picker, preview, and gameplay', async ({ page }) => {
