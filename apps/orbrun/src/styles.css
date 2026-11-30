@@ -1960,7 +1960,7 @@ a.item.beside {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-/* The touch minimap tip highlights the button and lets taps reach it. */
+/* Touch tips highlight their targets and let taps reach them. */
 .hud > .touch-ring,
 .hud > .touch-caption {
   pointer-events: none;
@@ -2550,13 +2550,21 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --action-columns: var(--menu-columns);
   grid-template-rows: var(--menu-overflow-rows,) var(--compass-rows);
 }
-.touchbar.command-deck { --action-columns: 4; }
+.touchbar.command-deck {
+  --action-columns: 4;
+  --launcher-bottom: calc(100% + var(--mobile-gap));
+  --launcher-right: 0px;
+}
+.touchbar.command-deck.edit-in-gap {
+  --launcher-bottom: 0px;
+  --launcher-right: calc(var(--mobile-right-bank) + var(--mobile-gap));
+}
 .touchbar > .layout-launcher {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + var(--mobile-gap));
-  width: 44px;
-  height: 44px;
+  right: var(--launcher-right);
+  bottom: var(--launcher-bottom);
+  width: var(--tb-h);
+  height: var(--tb-h);
   display: grid;
   place-items: center;
   background: transparent;
@@ -2577,9 +2585,27 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .layout-mark i:nth-last-child(-n+2) { grid-column: span 2; border-radius: 1.5px; opacity: 1; }
 .touchbar > .layout-launcher[hidden] { display: none; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
-.touchbar.edit-in-gap > .layout-launcher {
-  bottom: 0;
-  right: calc(var(--mobile-right-bank) + var(--mobile-gap));
+.touchbar.command-deck:has(> .layout-launcher:not([hidden])) {
+  --shortcut-offset: calc(var(--tb-h) + var(--mobile-gap));
+}
+.touchbar.command-deck > .portrait-shortcut {
+  position: absolute;
+  right: var(--launcher-right);
+  bottom: calc(var(--launcher-bottom) + var(--shortcut-offset, 0px) + var(--shortcut-index) * (var(--tb-h) + var(--mobile-gap)));
+  width: var(--tb-h);
+  height: var(--tb-h);
+}
+.portrait-shortcut > * { pointer-events: none; }
+.portrait-shortcut.unassigned {
+  border-style: dashed;
+  color: var(--ink-dim);
+}
+.shortcut-plus {
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat,
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
 }
 .touchbar:is(.split, .context-controls) > button {
   pointer-events: auto;

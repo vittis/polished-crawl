@@ -28,6 +28,9 @@ const control = (label: string, key: string, code: number, sub?: string, tile?: 
 // Every list runs from the commands a game reaches for most to the ones it
 // rarely needs, so the usual pick is near the top.
 
+export const MUTATIONS_COMMAND = command('Mutations', 'A', 'what the dungeon has made of you', 'CMD_DISPLAY_MUTATIONS')
+export const MESSAGE_HISTORY_COMMAND = control('Message history', 'Ctrl-P', 16, 'everything the game has told you', 'CMD_REPLAY_MESSAGES')
+
 /** Character includes management screens (skills, memorisation, letter assignments), not just read-only views. */
 export const CHARACTER_COMMANDS: CommandEntry[] = [
   command('Skills', 'm', 'what you are training, and how fast', 'CMD_DISPLAY_SKILLS'),
@@ -36,9 +39,9 @@ export const CHARACTER_COMMANDS: CommandEntry[] = [
   command('Memorise spell', 'M', 'learn a spell out of a book you carry', 'CMD_MEMORISE_SPELL'),
   command('Spell list', 'I', 'the spells you know, and what they cost', 'BOOK'),
   command('Religion', '^', 'your god, and what they ask of you', 'CMD_DISPLAY_RELIGION'),
-  command('Mutations', 'A', 'what the dungeon has made of you', 'CMD_DISPLAY_MUTATIONS'),
+  MUTATIONS_COMMAND,
   command('Shout / order allies', 't', 'call out, or tell your allies what to do'),
-  control('Message history', 'Ctrl-P', 16, 'everything the game has told you', 'CMD_REPLAY_MESSAGES'),
+  MESSAGE_HISTORY_COMMAND,
   command('Adjust inventory letters', '=', 'move an item to a letter you will remember', 'CMD_DISPLAY_INVENTORY'),
   command('Known items / autopickup', '\\', 'what you have identified, and what to pick up', 'CMD_KNOWN_ITEMS'),
   command('Runes collected', '}', 'the runes you are carrying out', 'MISC_RUNE_OF_ZOT'),
