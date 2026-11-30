@@ -357,6 +357,35 @@ test.describe('dungeon view on touch screens', () => {
 test.describe('touch layout editor', () => {
   test.use({ viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true })
 
+  test('filters tap and hold action searches until the full catalogue is enabled', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
+    await open.tap()
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const showAll = editor.getByRole('checkbox', { name: 'Show all actions' })
+    const search = editor.getByRole('searchbox')
+    const actions = editor.getByRole('group', { name: 'Available actions' })
+    const gold = actions.getByRole('button', { name: /^Show gold\b/ })
+    await expect(showAll).not.toBeChecked()
+    await search.fill('rest')
+    await expect(actions.getByRole('button', { name: /^Rest\b/ })).toBeVisible()
+    await search.fill('gold')
+    await expect(actions.getByText('No matching actions.')).toBeVisible()
+    await showAll.check()
+    await expect(search).toHaveValue('gold')
+    await expect(gold).toBeVisible()
+
+    await editor.getByRole('button', { name: 'Hold action', exact: true }).tap()
+    await search.fill('gold')
+    await expect(gold).toBeVisible()
+    await showAll.uncheck()
+    await expect(gold).toHaveCount(0)
+    await showAll.check()
+    await editor.getByRole('button', { name: 'Cancel changes' }).tap()
+    await open.tap()
+    await expect(showAll).not.toBeChecked()
+  })
+
   test('keeps the action list scroll position when assigning actions and switching tiles', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
@@ -715,6 +744,9 @@ test.describe('touch layout editor', () => {
     const preview = dialog.getByRole('group', { name: 'Button positions' })
     await edit.tap()
     await expect(button('Top left, Show gold')).toBeVisible()
+    const showAll = dialog.getByRole('checkbox', { name: 'Show all actions' })
+    await expect(showAll).not.toBeChecked()
+    await expect(button('Show gold Selected')).toBeVisible()
     await expect(select.locator('optgroup[label="Built-in"] option')).toHaveText(['Melee', 'Caster', 'Ranged'])
     for (const [name, actions, holds] of [
       ['Melee', ['Skills', 'Gear', 'Abilities', 'Evoke', 'Explore', 'Fight'], ['Hold Map']],
@@ -729,6 +761,7 @@ test.describe('touch layout editor', () => {
       await expect(button('Save as preset…')).toBeHidden()
     }
     await dialog.getByRole('searchbox').fill('gold')
+    await showAll.check()
     await dialog.getByRole('button', { name: /^Show gold/ }).tap()
     await expect(button('Top left, Show gold')).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Show gold Selected' })).toBeDisabled()

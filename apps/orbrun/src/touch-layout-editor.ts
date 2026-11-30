@@ -9,6 +9,17 @@ import { BUILTIN_PRESETS, defaultShortcutHold, defaultTouchLayout, deleteTouchPr
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
 let tipDismissedForPage = false
 
+// Touch-specific shortcuts are always offered. Curate the server catalogue for the default view.
+const commonCommands = new Set([
+  'CMD_EXPLORE', 'CMD_INTERLEVEL_TRAVEL', 'CMD_DISPLAY_MAP', 'CMD_GO_UPSTAIRS', 'CMD_GO_DOWNSTAIRS',
+  'CMD_DISPLAY_OVERMAP', 'CMD_MAP_FIND_UPSTAIR', 'CMD_MAP_FIND_DOWNSTAIR',
+  'CMD_REST', 'CMD_WAIT', 'CMD_AUTOFIGHT', 'CMD_AUTOFIRE', 'CMD_PRIMARY_ATTACK', 'CMD_FIRE',
+  'CMD_FIRE_ITEM_NO_QUIVER', 'CMD_CLOSE_DOOR', 'CMD_SHOUT', 'CMD_FULL_VIEW', 'CMD_LOOK_AROUND',
+  'CMD_PICKUP', 'CMD_DROP', 'CMD_WEAPON_SWAP', 'CMD_QUAFF', 'CMD_READ', 'CMD_EVOKE',
+  'CMD_CYCLE_QUIVER_FORWARD', 'CMD_CYCLE_QUIVER_BACKWARD', 'CMD_MEMORISE_SPELL',
+  'CMD_DISPLAY_RELIGION', 'CMD_RESISTS_SCREEN', 'CMD_DISPLAY_SKILLS', 'CMD_READ_MESSAGES',
+])
+
 function tipDismissed() {
   try { return tipDismissedForPage || localStorage.getItem(TIP_DISMISSED_KEY) === '1' }
   catch { return tipDismissedForPage }
@@ -26,6 +37,8 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   const dialog = h('dialog', { class: 'touch-layout-editor', 'aria-label': 'Edit touch layout' })
   const preview = h('div', { class: 'layout-preview', role: 'group', 'aria-label': 'Button positions' })
   const search = h('input', { id: 'touch-layout-search', type: 'search', placeholder: 'Search actions', 'aria-label': 'Search actions', autocomplete: 'off' })
+  const showAll = h('input', { type: 'checkbox', onchange: showOptions })
+  const searchRow = h('div', { class: 'layout-search' }, search, h('label', null, showAll, 'Show all actions'))
   const list = h('div', { class: 'layout-options', 'aria-label': 'Available actions', role: 'group' })
   function actionToggle(hold: boolean) {
     const value = h('span', { class: 'assignment-value' })
@@ -218,7 +231,8 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
 
   function actionGroups(visible: string[]): Record<string, readonly string[]> {
     const groups: Record<string, string[]> = { 'On your layout': visible }
-    for (const { id, group } of SHORTCUTS.values()) {
+    for (const { id, group, mode } of SHORTCUTS.values()) {
+      if (!showAll.checked && mode && !commonCommands.has(id)) continue
       if (!visible.includes(id)) (groups[group] ??= []).push(id)
     }
     return groups
@@ -316,7 +330,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     } }, 'Dismiss tip'))
   const workspace = h('div', { class: 'layout-workspace', id: 'touch-layout-tiles' },
     h('div', { class: 'layout-slots' }, presetRow, nameForm, presetError, patterns, tip, preview, status),
-    h('div', { class: 'layout-picker' }, assignments, search, list))
+    h('div', { class: 'layout-picker' }, assignments, searchRow, list))
   const restore = h('button', { type: 'button', onclick: () => {
     if (!sizing.panel.hidden) return sizing.reset()
     presetSelect.value = ''

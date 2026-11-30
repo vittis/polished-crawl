@@ -114,7 +114,9 @@
   min-width: 0; width: 100%; min-height: 44px; padding: 5px 8px; border: 1px solid var(--edge);
   border-radius: 3px; background: #0e130f; color: var(--ink); font: inherit; font-size: 16px;
 }
-.layout-picker input[type="search"] { flex: none; }
+.layout-search { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.layout-search label { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.layout-search input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--gold); }
 .preset-row select {
   appearance: none; font-size: 13px; padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c4c5b5' stroke-width='1.5'/%3E%3C/svg%3E");
@@ -202,6 +204,7 @@
   .layout-slots { max-height: 68%; overflow-y: auto; }
   .layout-picker { min-height: 188px; }
   .layout-picker input[type="search"] { min-height: 36px; padding: 3px 6px; }
+  .layout-search input::placeholder { font-size: 13px; }
 }
 @media (orientation: portrait) and (max-height: 600px) {
   .layout-help { display: none; }
