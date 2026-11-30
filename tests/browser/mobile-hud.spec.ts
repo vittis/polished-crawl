@@ -150,6 +150,36 @@ for (const { name, viewport, swapped } of [
       await expect.poll(sent).toEqual([...search, { msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '.\r' }])
     })
 
+    test('stacks the highlighted tile action above Travel here on the level map', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar.split')
+      const actions = controls.locator('button.map-action')
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const highlight = (x: number, y: number) => receive({ msg: 'cursor', id: 2, loc: { x, y } })
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+      await highlight(10, 4)
+      const travel = controls.getByRole('button', { name: 'Travel here', exact: true })
+      await expect(travel).toBeInViewport({ ratio: 1 })
+      await expect(actions).toHaveCount(1)
+      const stackedAboveTravel = async (action: Locator) => {
+        await expect(action).toBeInViewport({ ratio: 1 })
+        const [top, bottom] = await Promise.all([action.boundingBox(), travel.boundingBox()])
+        expect(top!.x).toBeCloseTo(bottom!.x)
+        expect(top!.y + top!.height).toBeLessThan(bottom!.y)
+      }
+
+      await highlight(11, 1)
+      await stackedAboveTravel(controls.getByRole('button', { name: 'Descend', exact: true }))
+      await highlight(12, 3)
+      const item = controls.getByRole('button', { name: 'Scroll', exact: true })
+      await stackedAboveTravel(item)
+      await expect(item).toHaveAccessibleDescription('Hold for Examine')
+      await expect(item.locator('canvas.tile')).toBeVisible()
+      await expect(controls.getByRole('button', { name: 'Descend', exact: true })).toHaveCount(0)
+      await travel.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'input', text: '.' }])
+    })
+
     test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()

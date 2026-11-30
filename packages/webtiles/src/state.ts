@@ -421,6 +421,8 @@ export const MSGCH = {
   WARN: 6,
   /** `item_check` (items.cc): "You see here X.", "Items here: ...", "Things that are here:", "There are many items here." */
   FLOOR_ITEMS: 21,
+  /** Map and targeting descriptions of items and monsters. */
+  EXAMINE: 23,
   /** "Foo comes into view", "You encounter Foo." (player-notices.cc, delay.cc) */
   MONSTER_WARNING: 31,
 } as const

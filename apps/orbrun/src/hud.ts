@@ -593,6 +593,8 @@ export class Hud {
       css.setProperty('--mobile-right', (host.width - mobile.right) + 'px')
       css.setProperty('--mobile-bottom', (host.height - mobile.bottom) + 'px')
       css.setProperty('--mobile-interact-bottom', mobile.interactBottom + 'px')
+      css.setProperty('--map-action-bottom', (mobile.portrait ? mobile.barTop - viewPx.top - viewPx.height + MOBILE_GAP : MOBILE_GAP) + 'px')
+      css.setProperty('--map-action-right', Math.max(0, mobile.right - viewPx.left - viewPx.width + MOBILE_GAP) + 'px')
       css.setProperty('--mobile-row-height', mobile.rowHeight + 'px')
       css.setProperty('--mobile-dpad', mobile.dpadWidth + 'px')
       css.setProperty('--mobile-actions', mobile.actionWidth + 'px')
@@ -732,7 +734,8 @@ export class Hud {
     this.renderBar(ctx, padKind, spectating, device, hints, padLabels, under)
     this.placeBar(under)
     const touchLayout = !panel && (touchMode === 'command' || touchMode === 'targeting' || touchMode === 'levelmap' || touchMode === 'more') ? touchMode : null
-    const pickup = touchLayout === 'command' && touch?.find(l => l.cell === 'select' && l.action.kind === 'contextual' && l.hold)
+    const pickup = touch?.find(l => (touchLayout === 'command' && l.cell === 'select' && l.action.kind === 'contextual' && l.hold) ||
+      (touchLayout === 'levelmap' && ctx.mapCursorHome && l.cell === 'mapItem' && l.item === undefined))
     const item = pickup && gd ? floorItemArt(gd, state) : undefined
     this.renderTouchBar(item === undefined ? touch : touch!.map(l => l === pickup ? { ...l, item } : l), gd, touchLayout)
     this.showHold(holding)
@@ -1754,16 +1757,22 @@ export class Hud {
           if (label === confirm) button.classList.add('target-confirm')
         }
       } else {
-        const commands: readonly (readonly TouchCell[])[] = split === 'levelmap'
-          ? [['corner', 'examine', 'quiver'], ['explore', 'fight', 'actions'], ['esc', 'select', 'gear']]
+        const commands: readonly (readonly (TouchCell | null)[])[] = split === 'levelmap'
+          ? [['corner', 'examine', 'quiver'], ['explore', 'fight', 'actions'], ['esc', null, 'gear']]
           : [['examine', 'spare', 'gear'], ['explore', 'fight', 'actions'], ['esc', 'select', 'quiver']]
-        commands.forEach((row, r) => row.forEach((cell, c) => place([cell], r + 1, c + 5)))
+        commands.forEach((row, r) => row.forEach((cell, c) => { if (cell) place([cell], r + 1, c + 5) }))
       }
-      const special = split === 'command' ? 'select' : split === 'levelmap' ? 'spare' : null
-      if (special && byCell.has(special) && !(deck && hasShortcut('interact'))) {
+      if (split === 'levelmap') {
+        const actions = (['select', 'mapItem', 'spare'] as const).filter(cell => byCell.has(cell))
+        actions.forEach((cell, index) => {
+          const button = place([cell], 3, 7)
+          button.classList.add('map-action')
+          button.style.gridArea = 'auto'
+          button.style.setProperty('--map-action-index', String(index))
+        })
+      } else if (split === 'command' && byCell.has('select') && !hasShortcut('interact')) {
         this.floatingInteract = deck
-        place([special], 3, 7)
-        const interact = this.touchbar.querySelector<HTMLElement>(`[data-cell="${special}"]`)!
+        const interact = place(['select'], 3, 7)
         interact.classList.add('touch-interact')
         interact.style.gridArea = 'auto'
       }
@@ -2221,7 +2230,7 @@ const TOUCH_MENU_NAVIGATION: Partial<Record<TouchCell, string>> = {
  */
 function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: TouchLabel, gd: Gamedata | null, split: boolean) {
   const arrow = TOUCH_ARROW_ROT[covers[0]]
-  const examine = split && l.action.kind === 'contextual' && !!l.hold && !l.holdShortcut
+  const examine = split && (l.action.kind === 'contextual' || l.button === 'do:map-item') && !!l.hold && !l.holdShortcut
   const pickupArt = examine && l.item !== undefined && !l.shortcutIcon
   // the key as the screen prints it, in its colours
   const keycap = () =>

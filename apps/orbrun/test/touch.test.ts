@@ -121,12 +121,12 @@ describe('the screens drawn cell by cell', () => {
     const map = ctx({ mode: 'levelmap' })
     expect(drawn(map)).toEqual([
       ['LB', 'do:exclude', 'RB', 'X', 'L3'],
-      ['do:descend', 'RT', 'DU', 'LT', 'Y'],
+      ['·', 'RT', 'DU', 'LT', 'Y'],
       ['B', 'DL', 'DD', 'DR', 'A'],
     ])
     expect(words(map)[0]).toEqual(['Find up', 'Exclude', 'Find down', 'Describe', 'Find…'])
     expect(words(map)[2][4]).toBe('Travel here')
-    expect(words(map)[1]).toEqual(['Descend', 'Zoom in', '↑', 'Zoom out', 'Find you'])
+    expect(words(map)[1].slice(1)).toEqual(['Zoom in', '↑', 'Zoom out', 'Find you'])
     // on you there is nowhere to travel to here, and the overview, which travels further, stands where Y would
     const home = ctx({ mode: 'levelmap', mapCursorHome: true })
     expect(drawn(home)[2][4]).toBe('·')
@@ -151,10 +151,7 @@ describe("the bar's own buttons, which no pad button stands for", () => {
   it('Skills opens the skills screen (m)', () => {
     expect(extra(ctx({}), 'skills')).toMatchObject({ label: 'Skills', icon: 'CMD_DISPLAY_SKILLS', action: { kind: 'keys', seq: [{ text: 'm' }] } })
   })
-  it('Descend travels to the level below (G >), the second key held for the travel prompt; on the level map it leaves it first', () => {
-    const map = ctx({ mode: 'levelmap' })
-    expect(extra(map, 'descend')).toMatchObject({ label: 'Descend', icon: 'CMD_MAP_NEXT_LEVEL' })
-    expect(extra(map, 'descend').action).toMatchObject({ kind: 'keys', keepsMap: true, seq: [{ key: 27 }, { text: 'G' }, { text: '>', await: 'prompt' }] })
+  it('keeps the configurable Descend shortcut as interlevel travel', () => {
     expect(touchExtraAction('descend', ctx({}))).toEqual({ kind: 'keys', label: 'Descend', seq: [{ text: 'G' }, { text: '>', await: 'prompt' }] })
   })
   it("Exclude marks a travel exclusion at the level map's cursor (e), staying on the map; on an exclusion's centre it is Unexclude, which takes it off in one tap (R 0 e)", () => {

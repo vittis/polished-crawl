@@ -1,4 +1,4 @@
-import { MouseMode, UiState, floorItemsLabel, formattedStringToSpans, formattedStringToText, isStationaryItemName, topMenu, topPopup, type GameState, type InvItem, type MenuState, type Monster, type PlayerState } from '@orbrun/webtiles'
+import { MouseMode, UiState, MSGCH, floorItemsLabel, formattedStringToSpans, formattedStringToText, isStationaryItemName, topMenu, topPopup, type GameState, type InvItem, type MenuState, type Monster, type PlayerState } from '@orbrun/webtiles'
 import { cellAhead, cellUnder, billboardsAt, getCell, isThreat, monstersInView, type Dir8, type Feature, type Scene, type SceneCell } from '@orbrun/scene'
 import type { FocusInfo } from './focus'
 import { quiverLine } from './grid/stats'
@@ -36,6 +36,13 @@ type Target =
   | { kind: 'door-closed'; label: string }
   | { kind: 'unknown'; label: string }
   | { kind: 'cloud'; label: string }
+
+interface MapSelection {
+  x: number
+  y: number
+  feature?: Extract<Target, { kind: 'feature' }>
+  item?: { label: string; tile?: InvItem['tile'] }
+}
 
 export interface ParsedPrompt {
   text: string
@@ -213,6 +220,8 @@ export interface Context {
   mapCursorHome?: boolean
   /** the level map's cursor stands on the centre of a travel exclusion: the map's Exclude takes it off */
   mapCursorExcluded?: boolean
+  /** The highlighted square on the player's current level. */
+  mapSelection?: MapSelection
   /**
    * Character creation's way back, as the screen offers it (newgame.cc): the
    * weapon screen's "return to character choice" on Backspace, or a species or
@@ -334,7 +343,7 @@ function targetFor(scene: Scene, cell: SceneCell | undefined, isUnder: boolean, 
   }
   if (cell.kind === 'door') return { kind: 'door-closed', label: cell.label || 'closed door' }
   if (cell.kind === 'wall') return { kind: 'wall', label: cell.label || 'wall' }
-  const pile = bbs.find((b) => b.kind === 'item' && !(b.name && isStationaryItemName(b.name)))
+  const pile = bbs.find(pickupBillboard)
   const item = (isUnder && itemsHere) || (pile ? pile.name || 'items' : null)
   if (cell.feature && cell.feature.type !== 'other') {
     const t: Target = { kind: 'feature', feature: cell.feature, label: cell.label || cell.feature.type }
@@ -346,6 +355,24 @@ function targetFor(scene: Scene, cell: SceneCell | undefined, isUnder: boolean, 
   if (bbs.find((b) => b.kind === 'cloud')) return { kind: 'cloud', label: 'cloud' }
   if (cell.feature) return { kind: 'feature', feature: cell.feature, label: cell.label || 'feature' }
   return { kind: 'none', label: cell.label || 'floor' }
+}
+
+function pickupBillboard(b: Scene['billboards'][number]): boolean {
+  return b.kind === 'item' && !(b.name && isStationaryItemName(b.name))
+}
+
+/** Crawl replaces this temporary description whenever the map cursor moves. */
+function mapItemLabel(state: GameState): string | undefined {
+  const lines = state.messages.lines
+  let item: string | undefined
+  for (let i = lines.length - 1; i >= 0 && i >= lines.length - 8; i--) {
+    const { text, channel } = lines[i]
+    if (channel === MSGCH.EXAMINE) {
+      const m = /^\s*(?:<[^>]*>)*Items? here:(?:<[^>]*>)* ([\s\S]+)\.(?:<[^>]*>)*\s*$/.exec(text)
+      if (m) item = m[1].split('; ').filter(n => !isStationaryItemName(n)).join('; ') || undefined
+    }
+    if (channel === MSGCH.PROMPT) return formattedStringToText(text) === 'Press: ? - help, v - describe, . - travel' ? item : undefined
+  }
 }
 
 const HOTKEY_RE = /\(([A-Za-z0-9?*!.,])\)/g
@@ -818,8 +845,20 @@ export function deriveContext(state: GameState, scene: Scene, facing: Dir8, laye
   if (mode === 'levelmap') {
     // the map's own cursor (tileweb.cc load_dungeon: CURSOR_MAP), not the mouse's
     const c = state.cursors[2] ?? state.cursors[0]
-    ctx.mapCursorHome = !c || (c.x === scene.player.x && c.y === scene.player.y)
-    ctx.mapCursorExcluded = !!c && !!getCell(scene, c.x, c.y)?.flags.excludeRoot
+    ctx.mapCursorHome = !c || (scene.playerOnLevel && c.x === scene.player.x && c.y === scene.player.y)
+    const cell = c && getCell(scene, c.x, c.y)
+    ctx.mapCursorExcluded = !!cell?.flags.excludeRoot
+    if (c && cell && cell.kind !== 'unknown' && scene.playerOnLevel) {
+      const pile = billboardsAt(scene, c.x, c.y).find(pickupBillboard)
+      const floor = ctx.mapCursorHome ? floorItemsLabel(state) : null
+      const label = floor ?? (pile && (mapItemLabel(state) ?? pile.name ?? 'items'))
+      const tile = pile?.layers?.map(l => l.tile) ?? pile?.tile
+      ctx.mapSelection = {
+        x: c.x, y: c.y,
+        feature: cell.feature && { kind: 'feature', feature: cell.feature, label: cell.label || cell.feature.type, tile: cell.featureTile },
+        item: label ? { label, tile } : undefined,
+      }
+    }
   }
   if (mode === 'targeting') {
     // directn.cc: a fire's aim prints "Q - select action" in its hint; a spell's does not, and cycles nothing

@@ -450,6 +450,8 @@ export class GameScreen {
       onTouchExtra: (id) => {
         this.inputFrom('touch')
         this.prepareInput()
+        if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.overlays.hasClientOverlay) return
+        this.inputActed()
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
     }, this.fullscreenButton)
@@ -1947,12 +1949,18 @@ export class GameScreen {
         this.session.watching || this.overlays.hasClientOverlay) return
     this.prepareInput()
     const { scene, state } = this.session
+    if (this.ctx.mode === 'levelmap') {
+      const target = this.ctx.mapSelection
+      if (!target?.item) return
+      const { x, y, item } = target
+      return { mode: 'levelmap', x, y, key: JSON.stringify(['levelmap', scene.levelKey, x, y, item.label]) }
+    }
     if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
     const cell = cellUnder(scene)
     if (cell?.visibility !== 'visible') return
     const { x, y } = cell
     const key = JSON.stringify([scene.levelKey, state.player.turn, x, y, contextualLabel(this.ctx)])
-    return { x, y, key }
+    return { mode: 'command', x, y, key }
   }
 
   private touchInteraction() {
@@ -1962,6 +1970,13 @@ export class GameScreen {
     this.wake()
     return (examine: boolean) => {
       if (this.touchInteractionTarget()?.key !== target.key) return
+      if (target.mode === 'levelmap') {
+        this.inputActed()
+        if (examine) this.runner.send(cm.input('v'))
+        else this.runner.execute({ kind: 'map-interact', target: 'item' })
+        this.wake()
+        return
+      }
       if (!examine) return this.touchPress('A')
       if (this.session.state.inputMode !== MouseMode.COMMAND) return
       this.inputFrom('touch')
