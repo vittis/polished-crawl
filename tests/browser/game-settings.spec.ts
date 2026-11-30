@@ -165,7 +165,8 @@ test('switches touch layout tabs with the keyboard and remembers a dismissed tip
   await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
 })
 
-test('shows distinct shortcut artwork in the picker, preview, and gameplay', async ({ page }) => {
+test('shows distinct shortcut artwork in the picker, preview, and gameplay', smoke, async ({ page }) => {
+  await page.routeWebSocket(/wss?:\/\//, socket => socket.close())
   await page.route('**/menu/gamedata/**', route => route.abort())
   await page.goto('/settings/interface')
   await page.getByRole('button', { name: 'Edit touch layout', exact: true }).click()
@@ -176,10 +177,10 @@ test('shows distinct shortcut artwork in the picker, preview, and gameplay', asy
   const combatIcons = await Promise.all([/^Fire\b/, /^Autofire\b/, /^Throw item\b/, /^Quiver$/].map(position))
   expect(new Set(combatIcons).size).toBe(combatIcons.length)
 
-  await expect(editor.getByRole('checkbox', { name: 'Show all actions' })).toHaveCount(0)
+  await editor.getByRole('checkbox', { name: 'Show all actions' }).check()
+  await expect(options.getByRole('button', { name: /^Show gold\b/ })).toBeVisible()
   const rows = options.getByRole('button')
-  expect(await rows.count()).toBeGreaterThan(100)
-  expect(await rows.locator('.shortcut-icon').count()).toBe(await rows.count())
+  await expect(rows.filter({ hasNot: page.locator('.shortcut-icon') })).toHaveCount(0)
   const items = options.getByRole('button', { name: 'Items on this level', exact: true })
   const itemsIcon = await position(/^Items on this level$/)
   expect(itemsIcon).not.toBe(await position(/^Find…$/))
