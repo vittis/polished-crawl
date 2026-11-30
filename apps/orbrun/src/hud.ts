@@ -13,6 +13,7 @@ import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
 import { touchMenuLayout } from './touch-menu-layout'
+import type { TouchLesson } from './touch-hints'
 import { floorItemArt } from './floor-item-art'
 
 /** A tap-or-hold button down: which, and the press's length as a fraction of the hold (bindings.ts HOLD_MS). */
@@ -39,10 +40,10 @@ export interface HudHooks {
   onBarAction(a: Action): void
   onMinimapClick(): void
   onMinimapInspect?(point: { x: number; y: number } | null): void
+  onCharacterTap(): void
   onInspectMonster(x: number, y: number, monster: Monster): void
   onPreviewMonster(x: number, y: number, monster: Monster, preview: MonsterHoverPreview): boolean
   onPanelHover?(): void
-  /** anywhere on the stats pane, the portrait and the name with it: the character screen, as the Character button opens it */
   /** action_panel.js: a left click uses the item (`inv_item_action`), a right click describes it (`inv_item_describe`). */
   onPanelItem(slot: number, describe: boolean): void
   /** action_panel.js show_panel: the placeholder brings a folded panel (`action_panel_show` off) back. */
@@ -271,7 +272,7 @@ export class Hud {
   private minimapKey = ''
   private minimapEnabled = true
   /** the finger's lessons standing (touch-hints.ts): a ring on the pane a tap opens something from, and its word under it */
-  private minimapTip?: { ring: HTMLElement; caption: HTMLElement; key: string }
+  private touchTips: Partial<Record<TouchLesson, { ring: HTMLElement; caption: HTMLElement; key: string }>> = {}
   /** the WebTiles `#monster_list` */
   private monsters = h('div', { class: 'monsters' })
   private monsterRows: MonsterRow[] = []
@@ -424,6 +425,15 @@ export class Hud {
     this.minimapButton.addEventListener('pointerup', () => this.endMapInspection())
     this.minimapButton.addEventListener('pointercancel', () => this.endMapInspection())
     window.addEventListener('blur', this.endMapInspection)
+    let statsTouch = false
+    this.stats.addEventListener('pointerdown', ev => { statsTouch = ev.isPrimary && ev.pointerType === 'touch' })
+    this.stats.addEventListener('pointercancel', () => { statsTouch = false })
+    this.stats.addEventListener('click', () => {
+      // Let the browser distinguish a tap from scrolling, including on browsers with MouseEvent clicks.
+      if (!statsTouch) return
+      statsTouch = false
+      hooks.onCharacterTap()
+    })
     this.stats.addEventListener('pointerover', (ev) => {
       if (ev.pointerType === 'touch' || !(ev.target instanceof HTMLElement)) return
       const anchor = ev.target.closest<HTMLElement>('[data-status-description]')
@@ -1990,42 +2000,51 @@ export class Hud {
 
   /** A tap through the log still dismisses a pending --more--. */
   dismissesMoreAt(clientX: number, clientY: number): boolean {
-    if (this.messages.hidden || !this.messages.classList.contains('dismissable')) return false
-    const r = this.messages.getBoundingClientRect()
-    return clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom
+    return this.messages.classList.contains('dismissable') && this.messageContains(clientX, clientY)
   }
 
-  showMinimapTip(show: boolean, gd: Gamedata | null) {
-    if (!show || !this.minimapShown) {
-      this.minimapTip?.ring.remove()
-      this.minimapTip?.caption.remove()
-      this.minimapTip = undefined
+  messageContains(clientX: number, clientY: number): boolean {
+    const r = this.logRect()
+    return !!r && clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom
+  }
+
+  showTouchTip(lesson: TouchLesson, show: boolean, gd: Gamedata | null) {
+    const map = lesson === 'map'
+    let tip = this.touchTips[lesson]
+    if (!show || (map ? !this.minimapShown : this.stats.hidden)) {
+      tip?.ring.remove()
+      tip?.caption.remove()
+      delete this.touchTips[lesson]
       return
     }
     const hud = this.root.getBoundingClientRect()
-    const map = this.minimapButton.getBoundingClientRect()
-    const x = map.left - hud.left
-    const y = map.top - hud.top
-    const landscape = this.mobile && !this.mobile.portrait
-    const key = [x, y, map.width, map.height, hud.width, landscape].join(',')
-    if (this.minimapTip?.key === key) return
+    const target = (map ? this.minimapButton : this.stats).getBoundingClientRect()
+    const x = target.left - hud.left
+    const y = target.top - hud.top
+    const landscape = this.mobile && !this.mobile.portrait ? this.mobile : null
+    const side = !map && landscape ? Math.min(x, landscape.controlsLeft) : x
+    const above = !map && !landscape ? Math.min(y, (this.logRect()?.top ?? target.top) - hud.top) : y
+    const key = [x, y, target.width, target.height, hud.width, !!landscape, side, above].join(',')
+    if (tip?.key === key) return
 
-    if (!this.minimapTip) {
+    if (!tip) {
       const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
       const ring = h('div', { class: 'touch-ring' })
-      const caption = h('div', { class: 'touch-caption' }, icon, h('span', {}, 'Tap for the level map'))
+      const caption = h('div', { class: 'touch-caption' }, icon,
+        h('span', null, map ? 'Tap for the level map' : 'Tap for innate abilities'))
       this.root.append(ring, caption)
-      this.minimapTip = { ring, caption, key }
+      tip = this.touchTips[lesson] = { ring, caption, key }
     }
-    const { ring, caption } = this.minimapTip
-    this.minimapTip.key = key
+    const { ring, caption } = tip
+    tip.key = key
     const width = caption.offsetWidth
-    const leftOfMap = x - width - 8
-    const beside = landscape && leftOfMap >= 4
-    const anchor = beside ? leftOfMap : x + (map.width - width) / 2
+    const leftOfTarget = side - width - 8
+    const beside = landscape && leftOfTarget >= 4
+    const anchor = beside ? leftOfTarget : map ? x + (target.width - width) / 2 : x + target.width - width
     const left = Math.max(4, Math.min(hud.width - width - 4, anchor))
-    const top = beside ? y + (map.height - caption.offsetHeight) / 2 : y + map.height + 4
-    Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: map.width + 'px', height: map.height + 'px' })
+    const height = caption.offsetHeight
+    const top = beside ? y + (target.height - height) / 2 : !map && above >= height + 4 ? above - height - 4 : y + target.height + 4
+    Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: target.width + 'px', height: target.height + 'px' })
     Object.assign(caption.style, { left: Math.round(left) + 'px', top: Math.round(top) + 'px' })
   }
 

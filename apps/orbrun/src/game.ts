@@ -24,8 +24,9 @@ import { installFullscreenButton } from './fullscreen'
 import { settingsGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
+import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
 import { SHORTCUTS } from './touch-shortcuts'
-import { touchHints } from './touch-hints'
+import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
 import { getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
@@ -258,6 +259,7 @@ export class GameScreen {
   /** A finger down outside a menu: a tap closes it, a sideways swipe turns its tabs. */
   private outsideTouch: { id: number; x: number; y: number; t: number; close: () => void } | null = null
   private moveSwipe: { id: number; x: number; y: number } | null = null
+  private messageTap: { id: number; drag: PointerDrag } | null = null
   private lastCursor: SceneCursor | null = null
   private lastOptKey = ''
   private drag: Drag | null = null
@@ -381,6 +383,7 @@ export class GameScreen {
     this.hud = new Hud(this.root, {
       onBarAction: (a) => this.runner.execute(a),
       onMinimapClick: () => this.minimapTap(),
+      onCharacterTap: () => this.openHudScreen(MUTATIONS_COMMAND, 'mutations'),
       onMinimapInspect: point => {
         if (!(this.renderer instanceof Render25d)) return
         this.renderer.inspectCenter = point
@@ -615,8 +618,8 @@ export class GameScreen {
     this.onDocPointerEnd = this.onDocPointerEnd.bind(this)
     document.addEventListener('pointerup', this.onDocPointerEnd, true)
     document.addEventListener('pointercancel', this.onDocPointerEnd, true)
-    this.outsideMove = this.outsideMove.bind(this)
-    document.addEventListener('pointermove', this.outsideMove, true)
+    this.onDocPointerMove = this.onDocPointerMove.bind(this)
+    document.addEventListener('pointermove', this.onDocPointerMove, true)
     this.onDocContextMenu = this.onDocContextMenu.bind(this)
     document.addEventListener('contextmenu', this.onDocContextMenu, true)
     this.attachPointer(this.canvas)
@@ -638,7 +641,7 @@ export class GameScreen {
     document.removeEventListener('pointerdown', this.onDocPointer, true)
     document.removeEventListener('pointerup', this.onDocPointerEnd, true)
     document.removeEventListener('pointercancel', this.onDocPointerEnd, true)
-    document.removeEventListener('pointermove', this.outsideMove, true)
+    document.removeEventListener('pointermove', this.onDocPointerMove, true)
     if (this.onWindowBlur) window.removeEventListener('blur', this.onWindowBlur)
     document.removeEventListener('contextmenu', this.onDocContextMenu, true)
     for (const u of this.unsub) u()
@@ -964,7 +967,7 @@ export class GameScreen {
     this.trackActions(now, true)
     this.spellFrame()
     if (this.padHints.waiting) this.padHints.observe(this.padHintEvidence(), now)
-    if (this.touchHints.waiting) this.touchHints.observe(deriveMode(st), now)
+    if (this.touchHints.waiting) this.touchHints.observe(deriveMode(st), now, topMenu(st)?.title.text)
     const cursor = this.cursorFor()
     const lc = this.lastCursor
     if ((cursor?.x !== lc?.x || cursor?.y !== lc?.y || cursor?.mode !== lc?.mode || cursor?.tile !== lc?.tile) && !(cursor === null && lc === null)) {
@@ -1029,7 +1032,9 @@ export class GameScreen {
       const id = commandTileId(menuArt, CHARACTER_STATUS_TILE)
       this.systemMenu.replaceChildren(id === undefined ? settingsGlyph() : tileCanvas(menuArt, [{ t: id }]))
     }
-    this.hud.showMinimapTip(this.showTouchMapTip(settings.hints), this.session.gamedata)
+    for (const lesson of ['map', 'mutations'] as const) {
+      this.hud.showTouchTip(lesson, this.showTouchTip(lesson, settings.hints), this.session.gamedata)
+    }
     const book = this.spellBook.spells
     this.hud.renderSpellBar(this.spellsShown() && this.spellsLive() ? {
       spells: book, lit: this.spellBar.lit(), short: book.filter(s => spellShort(s, st.player)).map(s => s.letter),
@@ -1576,11 +1581,11 @@ export class GameScreen {
     return preset !== 'Desktop' && (preset !== 'Auto' || this.lastInput === 'touch')
   }
 
-  private showTouchMapTip(mode: HintMode): boolean {
+  private showTouchTip(lesson: TouchLesson, mode: HintMode): boolean {
     const st = this.session.state
     if (st.inputMode === MouseMode.COMMAND) this.commandedIn = st.player
     if (this.lastInput !== 'touch' || this.session.loading || this.session.watching || this.chat.capturing || this.commandedIn !== st.player) return false
-    return this.touchHints.shown(this.ctx, mode, this.overlays.hasClientOverlay)
+    return this.touchHints.shown(lesson, this.ctx, mode, this.overlays.hasClientOverlay)
   }
 
   private executePadAction(a: Action) {
@@ -1619,7 +1624,7 @@ export class GameScreen {
   private spellFrame() {
     this.spellBook.tick()
     this.spellBar.frame()
-    if (this.tapArmed.size || this.hud?.touchPressPending || this.moveSwipe) return
+    if (this.tapArmed.size || this.hud?.touchPressPending || this.moveSwipe || this.messageTap) return
     const st = this.session.state
     const still = st.inputMode === MouseMode.COMMAND && !st.menus.length && !st.ui.length && !st.textInput && !st.dialog && !st.messages.more
     if (!this.monsterPreview && !this.hud?.editingLayout && this.touchControls && this.session.playing && !this.session.watching && this.session.gamedata && this.ctx.mode === 'command' && still && !this.overlays.hasClientOverlay && performance.now() - Math.max(this.lastSent, this.lastHeard) > SPELL_LOOK_STILL_MS) this.spellBook.look()
@@ -1889,6 +1894,7 @@ export class GameScreen {
     // sends no pointerup, and coming back should not still be a press
     // (the one listener reads `cancelDrag` when it fires, so it always lets go of the canvas in play; adding it again is a no-op)
     this.onWindowBlur ??= () => {
+      this.messageTap = null
       this.hud.cancelTouchPresses()
       this.hud.cancelMonsterHover()
       this.cancelDrag()
@@ -2054,7 +2060,10 @@ export class GameScreen {
     this.hud.cancelMonsterHover()
     const t = ev.target instanceof Element ? ev.target : null
     const touch = ev.pointerType === 'touch'
-    if (touch && !ev.isPrimary) this.cancelMoveSwipe()
+    if (touch && !ev.isPrimary) {
+      this.messageTap = null
+      this.cancelMoveSwipe()
+    }
     if (t?.closest('.fullscreen-control, .system-menu-button')) return
     this.wake()
     this.pointerClosed = false
@@ -2082,6 +2091,11 @@ export class GameScreen {
       return
     }
     if (!this.popupUp(touch)) {
+      // Keep the log transparent to the mouse, but let a finger open its full history.
+      if (touch && ev.isPrimary && (t === this.canvas || t === this.root) &&
+          this.hud.messageContains(ev.clientX, ev.clientY) && this.canOpenHudScreen()) {
+        this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
+      }
       if (touch && ev.isPrimary && this.canSwipeMove() && t && this.root.contains(t) && !this.chat.owns(t) &&
           !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .chip, .action-panel, .perf, .popup, .osk')) {
         this.moveSwipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
@@ -2102,8 +2116,9 @@ export class GameScreen {
     else this.runner.send(cm.key(27))
   }
 
-  /** The finger that came down outside a menu moves: the menu's tabs lean toward the turn it would make (tab-lean.ts). */
-  private outsideMove(ev: PointerEvent) {
+  private onDocPointerMove(ev: PointerEvent) {
+    const tap = this.messageTap
+    if (tap?.id === ev.pointerId) tap.drag.move([{ x: ev.clientX, y: ev.clientY, t: ev.timeStamp }])
     const o = this.outsideTouch
     if (o && ev.pointerId === o.id) this.overlays.tabLean.lean(swipeLean(ev.clientX - o.x, ev.clientY - o.y))
   }
@@ -2125,6 +2140,17 @@ export class GameScreen {
    * the tap that closes it. A movement swipe also waits for the finger to lift.
    */
   private onDocPointerEnd(ev: PointerEvent) {
+    const tap = this.messageTap
+    if (tap?.id === ev.pointerId) {
+      this.messageTap = null
+      tap.drag.move([{ x: ev.clientX, y: ev.clientY, t: ev.timeStamp }])
+      if (ev.type === 'pointerup' && !tap.drag.moved) {
+        if (this.drag?.id === ev.pointerId) this.cancelDrag()
+        else this.cancelMoveSwipe()
+        if (this.hud.messageContains(ev.clientX, ev.clientY)) this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        return
+      }
+    }
     const swipe = this.moveSwipe
     if (swipe?.id === ev.pointerId) {
       const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y
@@ -2167,6 +2193,23 @@ export class GameScreen {
       if (MINIMAP_CLOSES.has(this.ctx.mode)) return this.runner.send(cm.key(27))
     }
     this.uiOp('levelmap')
+  }
+
+  private canOpenHudScreen(): boolean {
+    const { state } = this.session
+    if (this.pointerClosed || this.session.closed || this.session.loading || this.session.watching ||
+        state.phase !== 'playing' || !state.player.received || this.hud.editingLayout ||
+        this.overlays.hasClientOverlay || this.chat.capturing || this.monsterPreview) return false
+    this.prepareInput()
+    return this.ctx.mode === 'command'
+  }
+
+  private openHudScreen(command: CommandEntry, lesson?: TouchLesson) {
+    if (!this.canOpenHudScreen()) return
+    this.inputActed()
+    if (lesson) this.touchHints.attempt(lesson, performance.now())
+    this.runner.execute(command.action)
+    this.wake()
   }
 
   /** ui.js context_disable: no browser context menu while a popup is up, except on a text input. */
@@ -2483,7 +2526,9 @@ export class GameScreen {
         this.overlays.showBindings(this.hooks.gamepad.kind)
         break
       case 'levelmap':
-        if (this.lastInput === 'touch' && !this.session.watching) this.touchHints.attempt(deriveMode(this.session.state), performance.now())
+        if (this.lastInput === 'touch' && !this.session.watching && deriveMode(this.session.state) !== 'levelmap') {
+          this.touchHints.attempt('map', performance.now())
+        }
         this.runner.execute(LEVEL_MAP)
         break
       case 'findItems':

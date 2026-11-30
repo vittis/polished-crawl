@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { UiState } from '../../packages/webtiles/src/protocol'
+import { MouseMode, UiState, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
@@ -371,7 +371,7 @@ test('desktop minimap shows the explored level, inspects locally and applies sav
   await expect(outline).toBeVisible()
 })
 
-test.describe('touch minimap tip', () => {
+test.describe('touch HUD shortcuts', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
   test('stays next to the minimap as the phone rotates', smoke, async ({ page }) => {
@@ -380,7 +380,6 @@ test.describe('touch minimap tip', () => {
     const tip = page.getByText('Tap for the level map', { exact: true })
     await expect(tip).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open system menu' })).toBeVisible()
-    await expect(page.locator('.touch-caption')).toHaveCount(1)
     const positions = async () => ({ map: (await minimap.boundingBox())!, caption: (await tip.boundingBox())! })
     await expect.poll(async () => {
       const { map, caption } = await positions()
@@ -394,6 +393,85 @@ test.describe('touch minimap tip', () => {
       const gap = map.x - (caption.x + caption.width)
       return gap >= 0 && gap <= 12 && caption.y < map.y + map.height && caption.y + caption.height > map.y
     }).toBe(true)
+  })
+
+  test('opens Innate Abilities from the character pane and learns its tip on confirmation', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const stats = page.locator('.hud .stats')
+    const tip = page.getByText('Tap for innate abilities', { exact: true })
+    const mapTip = page.getByText('Tap for the level map', { exact: true })
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    await expect(tip).toBeVisible()
+    const log = page.locator('.hud .messages')
+    const system = page.getByRole('button', { name: 'Open system menu' })
+    const bottom = async () => {
+      const { y, height } = (await tip.boundingBox())!
+      return y + height
+    }
+    expect(await bottom()).toBeLessThanOrEqual((await log.boundingBox())!.y)
+    await page.setViewportSize({ width: 740, height: 265 })
+    await expect.poll(async () => {
+      const caption = (await tip.boundingBox())!
+      return caption.x + caption.width <= (await system.boundingBox())!.x
+    }).toBe(true)
+    const character = stats.getByText(/Mara the Slasher/)
+    await character.click()
+    expect(await sent()).toEqual([])
+    await character.tap()
+    await expect.poll(sent).toEqual([{ msg: 'input', text: 'A' }])
+    await expect(tip).toBeVisible()
+    const title = 'Innate Abilities, Weirdness & Mutations'
+    await receive({ msg: 'menu', title: { text: title }, items: [{ text: 'You can wield a second weapon.' }] })
+    await expect(page.getByText(title, { exact: true })).toBeVisible()
+    await receive({ msg: 'close_menu' })
+    await expect(mapTip).toBeVisible()
+    await expect(tip).toBeHidden()
+    await page.reload()
+    await expect(mapTip).toBeVisible()
+    await expect(tip).toBeHidden()
+  })
+
+  test('opens full message history by touch and advances a pending more prompt', smoke, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ swipeToMove: true })))
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const log = page.locator('.hud .messages')
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const logCenter = async () => {
+      const { x, y, width, height } = (await log.boundingBox())!
+      return { x: x + width / 2, y: y + height / 2 }
+    }
+    const tapLog = async () => {
+      const { x, y } = await logCenter()
+      await page.touchscreen.tap(x, y)
+    }
+    const historyKey = { msg: 'key', keycode: 16 }
+    await expect(log).toBeVisible()
+    await receive({ msg: 'msgs', messages: [{ text: 'You enter the dungeon.' }] })
+    await expect(log).toContainText('You enter the dungeon.')
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey])
+    await receive({ msg: 'ui-push', type: 'formatted-scroller', title: 'Message History', text: 'An earlier message.' })
+    await expect(page.getByText('An earlier message.', { exact: true })).toBeVisible()
+    await receive({ msg: 'ui-pop' })
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.locator('.hud.mobile-landscape')).toBeVisible()
+    const device = await page.context().newCDPSession(page)
+    const { x, y } = await logCenter()
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 40, y }] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const step = { msg: 'input', text: 'l' }
+    expect(await sent()).toEqual([historyKey, step])
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey, step, historyKey])
+    await receive({ msg: 'msgs', more: true, messages: [{ text: 'The dungeon falls quiet.' }] })
+    await receive({ msg: 'input_mode', mode: MouseMode.MORE })
+    await expect(log.locator('.more')).toHaveText('--more--')
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey, step, historyKey, { msg: 'key', keycode: 32 }])
   })
 })
 

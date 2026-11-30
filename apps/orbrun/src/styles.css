@@ -1960,7 +1960,7 @@ a.item.beside {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-/* The touch minimap tip highlights the button and lets taps reach it. */
+/* Touch tips highlight their targets and let taps reach them. */
 .hud > .touch-ring,
 .hud > .touch-caption {
   pointer-events: none;
