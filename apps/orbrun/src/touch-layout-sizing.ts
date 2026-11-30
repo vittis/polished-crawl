@@ -55,7 +55,7 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     const movementPercent = Math.round(100 * banks.movement / (banks.movement + banks.actions))
     movementLabel.textContent = space.portrait ? 'Movement · ' + movementPercent + '%' : 'Movement'
     actionsLabel.textContent = space.portrait ? 'Actions · ' + (100 - movementPercent) + '%' : 'Actions'
-    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space.availableHeight, draft.touchControlHeight)) + 'cqw')
+    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space, draft.touchControlHeight)) + 'cqw')
     diagram.style.setProperty('--size-gap', percentOfDeck(MOBILE_GAP) + 'cqw')
     actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({row, col, size}) =>
       h('i', { style: { gridArea: row + ' / ' + col + ' / span ' + size + ' / span ' + size } })))
