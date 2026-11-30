@@ -117,14 +117,13 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const rightBankWidth = options.swapControls ? banks.movement : banks.actions
   const rightBankLeft = right - rightBankWidth
   const bankGap = usableWidth - leftBankWidth - rightBankWidth
-  const editInGap = !options.hideEditTouchLayout && bankGap >= TOUCH_BUTTON_H + 2 * MOBILE_GAP
+  const editInGap = (portrait || !options.hideEditTouchLayout) && bankGap >= TOUCH_BUTTON_H + 2 * MOBILE_GAP
   // In short landscapes the spell rail uses the top of the gap. The editor sits at its foot.
   const gapLeft = left + leftBankWidth + GUTTER
   const gapWidth = bankGap - 2 * GUTTER
   const spellsInGap = !portrait && spellHeight > 0 && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
   const dockLeft = !portrait && touch ? rightBankLeft : statLeft
   const spellLeft = spellsInGap ? gapLeft : dockLeft
-  const spellWidth = spellsInGap ? gapWidth : right - dockLeft
   const mapHeight = tablet ? 112 : 96
   const landscapeSpellTop = spellsInGap ? barTop : barTop - spellHeight
   // Keep the gap placement on short screens where another docked row would crowd the sidebar.
@@ -134,17 +133,20 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
   const statsFont = text.fs * characterScale
   const statsRow = text.ch * characterScale
-  // Leave a dedicated touch target at the right of the portrait character sheet.
-  const sheetWidth = statWidth - (portrait && touch && !options.hideEditTouchLayout && !editInGap ? TOUCH_BUTTON_H + MOBILE_GAP : 0)
+  // Reserve room beside the portrait character sheet when the shortcuts cannot fit between the banks.
+  const portraitRail = portrait && !editInGap ? (2 + Number(!options.hideEditTouchLayout)) * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP : 0
+  const railWidth = touch && portraitRail ? TOUCH_BUTTON_H + MOBILE_GAP : 0
+  const sheetWidth = statWidth - railWidth
   const statsCols = Math.floor(sheetWidth / text.cw)
   // In landscape the map and list share one row below the scrollable character sheet.
   const sidebarHeight = minimap ? Math.min(mapHeight, (contentBottom - top) / 2) : monsters ? MONSTER_ROW : 0
   const statsRoom = portrait ? usableHeight * 0.22 : contentBottom - top - (sidebarHeight ? sidebarHeight + MOBILE_GAP : 0)
   const sheetRows = Math.max(0, Math.min(portrait ? PORTRAIT_STATS_ROWS : 8, Math.floor((statsRoom - MOBILE_GAP) / statsRow)))
   const statsHeight = stats ? sheetRows * statsRow + MOBILE_GAP : 0
+  const spellWidth = spellsInGap ? gapWidth : right - dockLeft - (portraitRail > statsHeight ? railWidth : 0)
   const controlsWidth = fullscreen ? 2 * CORNER_CONTROL_SIZE : CORNER_CONTROL_SIZE
   const controlsLeft = statLeft - CORNER_CONTROL_SIZE - MOBILE_GAP
-  const messageRight = portrait ? right : controlsLeft - MOBILE_GAP
+  const messageRight = portrait ? right - (portraitRail > statsHeight + spellHeight + MOBILE_GAP ? railWidth : 0) : controlsLeft - MOBILE_GAP
   // Fit the panel above the compass. In the shortest windows it sits to the right of the log and compass.
   const aboveCompass = barTop - top - 2 * MOBILE_GAP
   const panelBesideLog = !portrait && panelCell > 0 && aboveCompass < FOLDED_PANEL_HEIGHT + text.ch
