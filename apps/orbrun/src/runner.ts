@@ -1,7 +1,7 @@
 import { cm, Keys, MouseMode, MSGCH, UiState, type ClientMessage } from '@orbrun/webtiles'
-import { dirFromDelta, type Dir8 } from '@orbrun/scene'
+import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
-import { AUTOFIGHT, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
+import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
 import { deriveMode, type Context, type Mode } from './context'
 import type { FocusOp } from './focus'
 import { isSpellCastMenu, isSpellPrompt } from './spell-bar'
@@ -11,6 +11,8 @@ const MOVE_KEYS = ['k', 'u', 'l', 'n', 'j', 'b', 'h', 'y'] as const
 
 /** How long a first press of a dangerous action stays armed for its confirming second press. */
 const CONFIRM_WINDOW_MS = 2000
+const MAP_TRAVEL_IDLE_MS = 30_000
+const TRAVEL_REDRAW_TIMEOUT_MS = 1000
 
 /** How long after an `x` went out the targeting mode that follows may still be its look mode. */
 export const LOOK_WINDOW_MS = 1500
@@ -45,6 +47,7 @@ export class Runner {
   private hooks: RunnerHooks
   private sequence: { steps: (() => Promise<boolean>)[]; abort: () => void } | null = null
   private cancelOnInput = false
+  private mapTravelPending = false
   private shortcutScreen?: { mode: Mode; message: ClientMessage }
   /** Last manual step, used by movement teaching feedback. */
   lastStep: LastStep | null = null
@@ -289,6 +292,9 @@ export class Runner {
       case 'contextual':
         this.contextual(a.alt)
         break
+      case 'map-interact':
+        this.interactAtMap(a.target)
+        break
       case 'fight':
         this.fight()
         break
@@ -322,6 +328,71 @@ export class Runner {
         this.execute(a.tap)
         break
     }
+  }
+
+  /** Let Crawl travel first and wait for the command prompt at the requested square. */
+  private interactAtMap(target: 'feature' | 'item') {
+    const ctx = this.hooks.context()
+    const selection = ctx.mapSelection
+    if (this.session.watching || ctx.mode !== 'levelmap' || !selection || this.mapTravelPending) return
+    const { x, y } = selection
+    const feature = target === 'feature' ? selection.feature?.feature : undefined
+    const key = target === 'item' && selection.item ? ',' : feature && featureInteractionKey(feature)
+    if (!key) return
+    if ((feature?.type === 'stairs' || feature?.type === 'hatch') && !this.confirmed(`stairs:${x},${y}:${key}`, ctx)) return
+
+    const st = this.session.state
+    const { place, depth } = st.player
+    let ready = false
+    let done = false
+    let timer: ReturnType<typeof setTimeout>
+    const finish = () => {
+      done = true
+      unsub()
+      clearTimeout(timer)
+      this.mapTravelPending = false
+      this.cancelOnInput = false
+      this.sequence = null
+    }
+    const checkArrival = () => {
+      if (done || !ready || deriveMode(st) !== 'command' || !st.map.playerOnLevel || st.player.pos.x !== x || st.player.pos.y !== y) return
+      finish()
+      if (feature) {
+        this.session.flushScene()
+        const arrived = cellUnder(this.session.scene)?.feature
+        if (!arrived || arrived.type !== feature.type || featureInteractionKey(arrived) !== key ||
+            (feature.type === 'stairs' && arrived.type === 'stairs' && !!feature.exit !== !!arrived.exit)) return
+      }
+      this.send(cm.input(key))
+    }
+    this.abortSequence()
+    const unsub = this.session.on(e => {
+      if (e.type === 'closed') { finish(); return }
+      if (e.type !== 'state') return
+      const mode = deriveMode(st)
+      if (st.player.place !== place || st.player.depth !== depth || (mode !== 'levelmap' && mode !== 'command')) {
+        finish()
+        return
+      }
+      if (!ready && e.msg.msg === 'input_mode' && st.inputMode === MouseMode.COMMAND) {
+        ready = true
+        // The final position and map can follow the prompt in the redraw.
+        clearTimeout(timer)
+        timer = setTimeout(finish, TRAVEL_REDRAW_TIMEOUT_MS)
+      }
+      if (ready) {
+        if (st.inputMode !== MouseMode.COMMAND) finish()
+        else queueMicrotask(checkArrival)
+      } else if (e.msg.msg === 'player' && e.msg.pos) {
+        clearTimeout(timer)
+        timer = setTimeout(finish, MAP_TRAVEL_IDLE_MS)
+      }
+    })
+    timer = setTimeout(finish, MAP_TRAVEL_IDLE_MS)
+    this.sequence = { steps: [], abort: finish }
+    this.mapTravelPending = true
+    this.send(ctx.mapCursorHome ? cm.key(Keys.ESC) : cm.input('.'))
+    this.cancelOnInput = !done
   }
 
   /** RT always uses Crawl's autofight, including its HP cutoff and target selection. */
@@ -384,12 +455,11 @@ export class Runner {
     const u = ctx.under
     if (u.kind === 'feature') {
       const f = u.feature
-      if (f.type === 'stairs' || f.type === 'hatch') {
-        if (!this.confirmed('stairs', ctx)) return
-        return this.send(cm.input(f.dir === 'down' ? '>' : '<'))
+      const key = featureInteractionKey(f)
+      if (key) {
+        if ((f.type === 'stairs' || f.type === 'hatch') && !this.confirmed('stairs', ctx)) return
+        return this.send(cm.input(key))
       }
-      // altars: DCSS 0.29+ converts with '>' (there is no pray command)
-      if (f.type === 'portal' || f.type === 'shop' || f.type === 'transporter' || f.type === 'altar') return this.send(cm.input('>'))
     }
     if (u.kind === 'item' || (u.kind === 'feature' && u.items)) return this.send(cm.input(','))
     if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return this.closeAhead()

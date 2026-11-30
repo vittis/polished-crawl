@@ -2683,6 +2683,14 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   width: 120px;
   min-height: 44px;
 }
+.touchbar.split .tb.map-action {
+  position: absolute;
+  --map-action-height: 44px;
+  bottom: calc(100% + var(--map-action-bottom, 6px) + var(--map-action-index) * (var(--map-action-height) + 4px));
+  right: var(--map-action-right, 0px);
+  width: 120px;
+  height: var(--map-action-height);
+}
 .touchbar.split .tb[data-hold-examine] .hold-label {
   display: inline-flex;
   align-items: center;
@@ -2696,7 +2704,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   height: 10px !important;
   image-rendering: pixelated;
 }
-.touchbar.split .tb.touch-interact.item-interaction {
+.touchbar.split .tb:is(.touch-interact, .map-action).item-interaction {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -2704,17 +2712,17 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   gap: 2px 4px;
   padding-inline: 4px;
 }
-.touchbar.split .tb.touch-interact.item-interaction > canvas.tile {
+.touchbar.split .tb:is(.touch-interact, .map-action).item-interaction > canvas.tile {
   grid-row: span 2;
   width: 24px !important;
   height: 24px !important;
   max-width: 24px;
   max-height: 24px;
 }
-.touchbar.split .tb.touch-interact.item-interaction > :is(.label, .hold-label) {
+.touchbar.split .tb:is(.touch-interact, .map-action).item-interaction > :is(.label, .hold-label) {
   grid-column: 2;
 }
-.touchbar.split .tb.touch-interact.item-interaction > .label {
+.touchbar.split .tb:is(.touch-interact, .map-action).item-interaction > .label {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   white-space: normal;
