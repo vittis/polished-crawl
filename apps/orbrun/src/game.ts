@@ -1683,7 +1683,7 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
-    if ((ev.target as HTMLElement | null)?.closest?.('.layout-launcher') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if ((ev.target as HTMLElement | null)?.closest?.('.layout-launcher, .portrait-shortcut') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     this.hud.cancelPendingMonsterHover()
     if ((ev.key === 'Escape' && this.hud.dismissMonsterTooltip()) || this.monsterPreview) {
       ev.preventDefault()

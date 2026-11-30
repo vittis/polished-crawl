@@ -386,6 +386,72 @@ test.describe('touch layout editor', () => {
     await expect(showAll).not.toBeChecked()
   })
 
+  test('assigns, runs, remaps and unmaps the two portrait shortcuts', smoke, async ({ page }) => {
+    await page.clock.install()
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const emptyOne = page.getByRole('button', { name: 'Assign shortcut 1' })
+    const emptyTwo = page.getByRole('button', { name: 'Assign shortcut 2' })
+    const editor = page.getByRole('button', { name: 'Edit touch layout', exact: true })
+    const dialog = page.getByRole('dialog', { name: /^Configure shortcut/ })
+    const search = dialog.getByRole('searchbox')
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const device = await page.context().newCDPSession(page)
+    const choose = async (query: string, action: RegExp) => {
+      await search.fill(query)
+      await dialog.getByRole('button', { name: action }).tap()
+      await expect(dialog).toBeHidden()
+    }
+    const hold = async (button: Locator) => {
+      const { x, y, width, height } = (await button.boundingBox())!
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      await page.clock.runFor(450)
+      await expect(dialog).toBeVisible()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+
+    await expect(emptyOne).toBeVisible()
+    const [first, second, edit] = await Promise.all([emptyOne.boundingBox(), emptyTwo.boundingBox(), editor.boundingBox()])
+    expect(first!.x).toBe(second!.x)
+    expect(second!.x).toBe(edit!.x)
+    expect(first!.y + first!.height).toBeLessThan(second!.y)
+    expect(second!.y + second!.height).toBeLessThan(edit!.y)
+    await emptyOne.tap()
+    await expect(dialog.getByText('Hold the shortcut to change or remove its action.')).toBeVisible()
+    await choose('rest', /^Rest 5$/)
+    const rest = page.getByRole('button', { name: 'Shortcut 1: Rest', exact: true })
+    expect(await sent()).toEqual([])
+    await rest.tap()
+    const restKey = { msg: 'key', keycode: Keys.CK_SHIFT_CLEAR }
+    await expect.poll(sent).toEqual([restKey])
+
+    await emptyTwo.tap()
+    await search.fill('gold')
+    await expect(dialog.getByText('No matching actions.')).toBeVisible()
+    await dialog.getByRole('checkbox', { name: 'Show all actions' }).check()
+    await choose('gold', /^Show gold\b/)
+    const gold = page.getByRole('button', { name: 'Shortcut 2: Show gold' })
+    await hold(rest)
+    await expect(dialog.getByRole('button', { name: 'Rest Selected' })).toBeDisabled()
+    await choose('quaff', /^Quaff\b/)
+    const quaff = page.getByRole('button', { name: 'Shortcut 1: Quaff' })
+    await hold(quaff)
+    await dialog.getByRole('button', { name: 'Unmap shortcut' }).tap()
+    await expect(emptyOne).toBeVisible()
+    expect(await sent()).toEqual([restKey])
+
+    await page.reload()
+    await expect(emptyOne).toBeVisible()
+    await expect(gold).toBeVisible()
+    await page.setViewportSize({ width: 740, height: 360 })
+    await expect(gold).toBeHidden()
+    await page.setViewportSize({ width: 320, height: 560 })
+    await expect(gold).toBeInViewport({ ratio: 1 })
+    const [slot, messages] = await Promise.all([emptyOne.boundingBox(), page.locator('.hud .messages').boundingBox()])
+    expect(messages!.x + messages!.width).toBeLessThanOrEqual(slot!.x)
+    await gold.tap()
+    await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
+  })
+
   test('keeps the action list scroll position when assigning actions and switching tiles', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()

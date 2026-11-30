@@ -54,6 +54,24 @@ for (const c of CATALOGUE) {
 
 export const SHORTCUTS = new Map(shortcuts.map(s => [s.id, s]))
 
+const PORTRAIT_SHORTCUTS_KEY = 'orbrun.portrait-shortcuts.v1'
+export type PortraitShortcuts = [string | null, string | null]
+
+export function loadPortraitShortcuts(): PortraitShortcuts {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PORTRAIT_SHORTCUTS_KEY) ?? 'null')
+    if (Array.isArray(saved)) {
+      const valid = (id: unknown) => typeof id === 'string' && SHORTCUTS.has(id) ? id : null
+      return [valid(saved[0]), valid(saved[1])]
+    }
+  } catch { /* Start with empty slots if storage is unavailable. */ }
+  return [null, null]
+}
+
+export function savePortraitShortcuts(shortcuts: PortraitShortcuts) {
+  try { localStorage.setItem(PORTRAIT_SHORTCUTS_KEY, JSON.stringify(shortcuts)) } catch { /* Keep the in-game assignments. */ }
+}
+
 export interface TouchLayout {
   arrangement: Arrangement
   slots: string[]
