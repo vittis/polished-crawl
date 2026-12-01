@@ -2589,50 +2589,41 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
-  --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
-  --drawer-tab-span: 34px;
-  --drawer-travel: calc(var(--drawer-panel-width) + var(--drawer-gap));
-  width: calc(var(--drawer-toggle-diameter) + var(--drawer-travel));
-  transform: translate(-100%, -50%);
-  overflow: clip;
+  --drawer-button-bg: rgb(10 10 14 / 80%);
+  --drawer-slide-x: 0px;
+  --drawer-slide-y: 0px;
+  width: 0;
+  height: 0;
   z-index: 3;
   pointer-events: none;
 }
-.shortcut-drawer-body {
-  display: grid;
-  grid-template-columns: var(--drawer-toggle-diameter) var(--drawer-panel-width);
-  align-items: center;
-  gap: var(--drawer-gap);
-  transition: transform var(--drawer-duration) ease;
-}
-.shortcut-drawer:not([data-open]) .shortcut-drawer-body {
-  transform: translateX(var(--drawer-travel));
-}
+.shortcut-drawer[data-side="left"] { --drawer-arrow: 45deg; --drawer-slide-x: 8px; }
+.shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; --drawer-slide-x: -8px; }
+.shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; --drawer-slide-y: 8px; }
+.shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; --drawer-slide-y: -8px; }
 .shortcut-drawer-toggle {
-  --drawer-toggle-border: rgb(233 226 208 / 22%);
-  justify-self: end;
-  width: var(--drawer-tab);
-  height: var(--drawer-tab-span);
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  width: var(--drawer-toggle-size);
+  height: var(--drawer-toggle-size);
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--drawer-toggle-border);
-  border-right-color: transparent;
-  border-radius: 6px 0 0 6px;
-  background: rgb(29 24 33 / 80%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  background: var(--drawer-button-bg);
   color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
   cursor: pointer;
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: none;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: width var(--drawer-duration) ease, height var(--drawer-duration) ease, border-radius var(--drawer-duration) ease;
 }
-.shortcut-drawer-toggle[aria-expanded="true"] {
-  width: var(--drawer-toggle-diameter);
-  height: var(--drawer-toggle-diameter);
-  border-color: var(--drawer-toggle-border);
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 38%);
+.shortcut-drawer-toggle[data-moving] {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  cursor: grabbing;
 }
 .shortcut-drawer-toggle::after {
   content: '';
@@ -2640,42 +2631,47 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   height: 7px;
   border-left: 2px solid;
   border-bottom: 2px solid;
-  transform: translateX(1px) rotate(45deg);
-  transition: transform var(--drawer-duration) ease;
+  rotate: var(--drawer-arrow);
+  transition: rotate var(--drawer-duration) ease;
 }
 .shortcut-drawer-toggle[aria-expanded="true"]::after {
-  transform: translateX(-1px) rotate(225deg);
+  rotate: calc(var(--drawer-arrow) + 180deg);
 }
 .shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
   color: var(--gold-bright);
+}
+.shortcut-drawer-panel {
+  position: absolute;
+  left: var(--drawer-panel-x);
+  top: var(--drawer-panel-y);
+  width: var(--tb-w);
+  transition: opacity var(--drawer-duration) ease, transform var(--drawer-duration) ease;
+}
+.shortcut-drawer-panel[inert] {
+  opacity: 0;
+  transform: translate(var(--drawer-slide-x), var(--drawer-slide-y));
+  visibility: hidden;
+  transition: opacity var(--drawer-duration) ease, transform var(--drawer-duration) ease, visibility 0s var(--drawer-duration);
 }
 .shortcut-drawer-list {
   display: flex;
   flex-direction: column;
   gap: var(--drawer-gap);
-}
-.shortcut-drawer-panel {
-  width: var(--drawer-panel-width);
-  padding: var(--drawer-gap);
-}
-.shortcut-drawer-panel[inert] {
-  visibility: hidden;
-  transition: visibility 0s var(--drawer-duration);
-}
-.shortcut-drawer-list {
   height: var(--drawer-list-height);
   overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
   touch-action: pan-y;
 }
+.shortcut-drawer[data-side="up"] .shortcut-drawer-list { flex-direction: column-reverse; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
 .shortcut-drawer-panel .tb {
   flex: none;
   height: var(--tb-w);
-  background-color: rgb(10 10 14 / 80%);
+  background-color: var(--drawer-button-bg);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -2695,42 +2691,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   color: var(--ink-dim);
 }
 .shortcut-drawer .shortcut-drawer-add {
-  height: var(--drawer-add);
   border-style: dashed;
   color: var(--gold);
 }
 .shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
-.mobile-landscape .shortcut-drawer {
-  width: var(--tb-w);
-  transform: translateY(-100%);
-}
-.mobile-landscape .shortcut-drawer-body {
-  grid-template-columns: var(--tb-w);
-  grid-template-rows: var(--drawer-toggle-diameter) auto;
-}
-.mobile-landscape .shortcut-drawer:not([data-open]) .shortcut-drawer-body {
-  transform: translateY(calc(100% - var(--drawer-toggle-diameter)));
-}
-.mobile-landscape .shortcut-drawer-toggle {
-  justify-self: center;
-  align-self: end;
-}
-.mobile-landscape .shortcut-drawer-toggle[aria-expanded="false"] {
-  width: var(--drawer-tab-span);
-  height: var(--drawer-tab);
-  border-right-color: var(--drawer-toggle-border);
-  border-bottom-color: transparent;
-  border-radius: 6px 6px 0 0;
-}
-.mobile-landscape .shortcut-drawer-toggle::after { transform: translateY(1px) rotate(135deg); }
-.mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: translateY(-1px) rotate(315deg); }
-.mobile-landscape .shortcut-drawer-panel {
-  width: var(--tb-w);
-  padding: var(--drawer-gap) 0;
-}
-.mobile-landscape .shortcut-drawer-list {
-  flex-direction: column-reverse;
-}
 @media (prefers-reduced-motion: reduce) {
   .hud > .shortcut-drawer { --drawer-duration: 0ms; }
 }

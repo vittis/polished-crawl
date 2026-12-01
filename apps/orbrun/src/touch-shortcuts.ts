@@ -75,7 +75,8 @@ export function loadDrawerShortcuts(): (string | null)[] {
     const id = slots[index]
     return isShortcut(id) ? id : null
   })
-  return [...starter, ...slots.slice(STARTER_DRAWER_SLOTS).filter(isShortcut)]
+  const extra = slots.slice(STARTER_DRAWER_SLOTS).filter((id): id is string | null => id === null || isShortcut(id))
+  return [...starter, ...extra]
 }
 
 export function saveDrawerShortcuts(shortcuts: (string | null)[]) {

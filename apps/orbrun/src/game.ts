@@ -818,7 +818,7 @@ export class GameScreen {
       left: Math.min(px.left + px.width, this.grid.width - insets.right),
       top: Math.max(px.top, insets.top) + drawerInset,
       bottom: px.top + px.height - drawerInset,
-    } : phone?.landscapeShortcuts, !!phone && !phone.portrait)
+    } : phone?.landscapeShortcuts, this.grid, phone?.portrait)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
     this.hud.spellRow = spells
     this.hud.layout(this.grid, cells, free, {

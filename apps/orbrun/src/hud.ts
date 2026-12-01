@@ -8,7 +8,8 @@ import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, HOLD_MS, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, touchLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
-import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS, STARTER_DRAWER_SLOTS } from './touch-shortcuts'
+import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS } from './touch-shortcuts'
+import { ShortcutDrawerPosition } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
 import { editDrawerShortcut } from './touch-action-picker'
@@ -87,9 +88,6 @@ type TouchPress = {
 const MONSTER_LIST_MAX_ROWS = 5
 const MONSTER_LIST_CELL = 32
 const MINIMAP_LIST_GAP = 12
-const DRAWER_TAB_SIZE = 22
-const DRAWER_TOGGLE_DIAMETER = 28
-const DRAWER_ADD_HEIGHT = 36
 /** monster_list.js: at most this many sprites in one grouped row. */
 const MONSTER_LIST_MAX_SPRITES = 6
 /**
@@ -324,12 +322,10 @@ export class Hud {
   private drawerShortcuts = loadDrawerShortcuts()
   private drawerPreview?: ReturnType<typeof shortcutPreview>
   private drawerKey = ''
-  private drawerSpace = 0
-  private drawerFits = false
   private drawerEditable = false
-  private revealNewShortcut = false
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
+    'aria-description': 'Hold and drag to move.',
     'aria-expanded': 'false', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {
@@ -340,9 +336,10 @@ export class Hud {
     id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts', inert: true,
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true, style: {
-    '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px', '--drawer-tab': DRAWER_TAB_SIZE + 'px',
-    '--drawer-toggle-diameter': DRAWER_TOGGLE_DIAMETER + 'px', '--drawer-add': DRAWER_ADD_HEIGHT + 'px',
-  } }, h('div', { class: 'shortcut-drawer-body' }, this.drawerToggle, this.drawerPanel))
+    '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px',
+  } }, this.drawerToggle, this.drawerPanel)
+  private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
+    () => this.setShortcutDrawerOpen(this.drawerPanel.inert))
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout>
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
@@ -434,11 +431,8 @@ export class Hud {
       this.drawerPreview?.(sample, id, SLOT_CELLS[0], null)
       return sample.querySelector('canvas')
     }, id => {
-      this.revealNewShortcut = adding
-      if (id === null && index >= STARTER_DRAWER_SLOTS) this.drawerShortcuts.splice(index, 1)
-      else this.drawerShortcuts[index] = id
+      this.drawerShortcuts[index] = id
       saveDrawerShortcuts(this.drawerShortcuts)
-      this.sizeShortcutDrawer()
       this.hooks.onLayoutSaved(false)
     })
     this.shortcutEditor = editor
@@ -496,7 +490,6 @@ export class Hud {
       if (this.drawerPanel.contains(document.activeElement)) this.drawerToggle.focus({ preventScroll: true })
     }
     this.drawerToggle.setAttribute('aria-expanded', String(open))
-    this.shortcutDrawer.toggleAttribute('data-open', open)
     this.drawerPanel.inert = !open
   }
 
@@ -506,33 +499,19 @@ export class Hud {
     return true
   }
 
-  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, landscape: boolean) {
-    this.drawerSpace = 0
-    if (bounds) {
-      const { left, top, bottom } = bounds
-      this.shortcutDrawer.style.left = left + 'px'
-      this.shortcutDrawer.style.top = (landscape ? bottom : (top + bottom) / 2) + 'px'
-      this.drawerSpace = bottom - top - 2 * MOBILE_GAP - (landscape ? DRAWER_TOGGLE_DIAMETER + MOBILE_GAP : 0)
-    }
-    this.sizeShortcutDrawer()
-  }
-
-  private sizeShortcutDrawer() {
-    this.drawerFits = this.drawerSpace >= TOUCH_BUTTON_H
-    const showAdd = !this.drawerShortcuts.includes(null)
-    this.drawerAdd.hidden = !showAdd
-    const rows = Math.max(0, Math.min(STARTER_DRAWER_SLOTS, Math.floor((this.drawerSpace + MOBILE_GAP) / (TOUCH_BUTTON_H + MOBILE_GAP))))
-    const shortcutHeight = rows ? rows * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP : 0
-    const withAdd = shortcutHeight + MOBILE_GAP + DRAWER_ADD_HEIGHT
-    const listHeight = showAdd && rows === this.drawerShortcuts.length && withAdd <= this.drawerSpace ? withAdd : shortcutHeight
-    this.shortcutDrawer.style.setProperty('--drawer-list-height', listHeight + 'px')
+  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait?: boolean) {
+    const { left, right, top, bottom } = grid.insets
+    this.drawerPosition.place(bounds, portrait === undefined ? null : {
+      left, right: grid.width - right, top, bottom: grid.height - bottom,
+    }, portrait === false)
   }
 
   renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
-    const visible = available && this.drawerFits
+    const visible = available && this.drawerPosition.fits
     if (this.shortcutDrawer.hidden !== !visible) {
       this.shortcutDrawer.hidden = !visible
       if (!visible) {
+        this.drawerPosition.cancel()
         this.shortcutEditor?.dialog.close()
         for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
       }
@@ -548,15 +527,7 @@ export class Hud {
     const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.mode, ctx.examining, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
     if (this.drawerKey === key) return
     this.drawerKey = key
-    while (this.drawerButtons.length > this.drawerShortcuts.length) {
-      const button = this.drawerButtons.pop()!
-      this.releaseTouchButton(button, true)
-      if (button === document.activeElement) {
-        const next = this.drawerAdd.hidden || !editable ? this.drawerToggle : this.drawerAdd
-        next.focus({ preventScroll: true })
-      }
-      button.remove()
-    }
+    this.drawerAdd.hidden = this.drawerShortcuts.includes(null)
     while (this.drawerButtons.length < this.drawerShortcuts.length) {
       const button = this.drawerShortcutButton(this.drawerButtons.length)
       this.drawerButtons.push(button)
@@ -586,10 +557,6 @@ export class Hud {
       if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
       else button.removeAttribute('aria-description')
     })
-    if (this.revealNewShortcut) {
-      this.revealNewShortcut = false
-      this.drawerButtons.at(-1)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
   }
 
@@ -597,7 +564,6 @@ export class Hud {
     this.hooks = hooks
     this.root = h('div', { class: 'hud' })
     this.editLayout.addEventListener('click', () => this.openLayoutEditor())
-    this.drawerToggle.addEventListener('click', () => this.setShortcutDrawerOpen(this.drawerPanel.inert))
     this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
     this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer)
     this.minimapButton.append(this.minimapCanvas, this.minimapWindow)
@@ -2113,6 +2079,7 @@ export class Hud {
   }
 
   cancelTouchPresses() {
+    this.drawerPosition.cancel()
     for (const btn of this.touchPointers.keys()) this.releaseTouchButton(btn, true)
   }
 
