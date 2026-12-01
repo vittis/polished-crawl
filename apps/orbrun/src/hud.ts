@@ -88,6 +88,7 @@ const MONSTER_LIST_MAX_ROWS = 5
 const MONSTER_LIST_CELL = 32
 const MINIMAP_LIST_GAP = 12
 const DRAWER_TAB_SIZE = 22
+const DRAWER_TOGGLE_DIAMETER = 28
 const DRAWER_ADD_HEIGHT = 36
 /** monster_list.js: at most this many sprites in one grouped row. */
 const MONSTER_LIST_MAX_SPRITES = 6
@@ -339,7 +340,7 @@ export class Hud {
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true, style: {
     '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px', '--drawer-tab': DRAWER_TAB_SIZE + 'px',
-    '--drawer-add': DRAWER_ADD_HEIGHT + 'px',
+    '--drawer-toggle-diameter': DRAWER_TOGGLE_DIAMETER + 'px', '--drawer-add': DRAWER_ADD_HEIGHT + 'px',
   } }, h('div', { class: 'shortcut-drawer-body' }, this.drawerToggle, this.drawerPanel))
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout>
@@ -510,7 +511,7 @@ export class Hud {
       const { left, top, bottom } = bounds
       this.shortcutDrawer.style.left = left + 'px'
       this.shortcutDrawer.style.top = (landscape ? bottom : (top + bottom) / 2) + 'px'
-      this.drawerSpace = bottom - top - 2 * MOBILE_GAP - (landscape ? DRAWER_TAB_SIZE + MOBILE_GAP : 0)
+      this.drawerSpace = bottom - top - 2 * MOBILE_GAP - (landscape ? DRAWER_TOGGLE_DIAMETER + MOBILE_GAP : 0)
     }
     this.sizeShortcutDrawer()
   }
