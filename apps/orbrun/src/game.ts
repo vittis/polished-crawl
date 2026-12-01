@@ -417,6 +417,16 @@ export class GameScreen {
         if (down) this.hooks.gamepad.virtualDown(button, performance.now(), true)
         else this.hooks.gamepad.virtualUp(button, performance.now(), true, cancelled)
       },
+      onTouchMove: (dir, run) => {
+        if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.monsterPreview ||
+            this.session.watching || this.overlays.hasClientOverlay) return
+        this.prepareInput()
+        if (this.ctx.mode !== 'command') return
+        this.inputFrom('touch')
+        this.inputActed()
+        this.runner.step(dir, { run })
+        this.wake()
+      },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
       onTouchSwitch: (key) => {

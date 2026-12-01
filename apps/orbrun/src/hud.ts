@@ -1,6 +1,6 @@
 import { formattedStringToHtml, formattedStringToText, MapFeature, type GameState, type InvItem, type Monster, actionPanelItems } from '@orbrun/webtiles'
 import { mapColour, mapPalette, minimapFit, minimapRaster, type MinimapSize, type MinimapAlignment } from './minimap'
-import { cellKey, keyToXY, type Billboard, type Scene, type SceneCursor } from '@orbrun/scene'
+import { cellKey, keyToXY, type Billboard, type Dir8, type Scene, type SceneCursor } from '@orbrun/scene'
 import { Render2d } from '@orbrun/render-2d'
 import { monsterGroups } from '@orbrun/scene-webtiles'
 import type { Gamedata } from '@orbrun/gamedata'
@@ -60,6 +60,7 @@ export interface HudHooks {
   onPanelSettings(): void
   /** a finger went down (`down`) or came up on one of the touch bar's buttons: the pad's own button, pressed */
   onTouchButton(button: VirtualButton, down: boolean, cancelled: boolean): void
+  onTouchMove(dir: Dir8, run: boolean): void
   /** Capture the current interaction for a tap or an examine hold. */
   onTouchInteract(): ((examine: boolean) => void) | undefined
   /** a touch button for a menu's more-line switch or a popup's verb was tapped: send its key (Overlays.sendSwitch) */
@@ -358,6 +359,7 @@ export class Hud {
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
   private touchPointers = new Map<HTMLElement, TouchPress>()
+  private touchRunDirections = false
   get touchPressPending() { return this.touchPointers.size > 0 || this.drawerPosition.pressing || this.spellLayout.pressing }
   spellRow = false
   private spellLayout = new SpellLayout({
@@ -1888,6 +1890,8 @@ export class Hud {
     const actionColumns = menuCompass ? menuColumns : deck || fireHome ? 4 : 3
     const hasCompass = !!split || menuCompass
     const wasSplit = this.touchbar.classList.contains('split')
+    const changedRunDirections = this.touchRunDirections !== deck
+    this.touchRunDirections = deck
     this.touchbar.classList.toggle('command-deck', deck || !!fireHome)
     this.touchbar.classList.toggle('split', !!split)
     this.touchbar.classList.toggle('context-controls', !split)
@@ -1908,7 +1912,7 @@ export class Hud {
       let el: HTMLElement
       if (l && !l.idle && old?.dataset.b === l.button) {
         el = old
-        if (wasSplit !== !!split) this.releaseTouchButton(el, true)
+        if (wasSplit !== !!split || (changedRunDirections && cell in TOUCH_ARROW_ROT)) this.releaseTouchButton(el, true)
         fillTouchButton(el, covers, l, gd, !!split)
       } else {
         if (old) this.releaseTouchButton(old, true)
@@ -2092,6 +2096,13 @@ export class Hud {
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || this.touchPointers.has(btn)) return
       ev.preventDefault()
+      const arrow = TOUCH_ARROW_ROT[covers[0]]
+      if (this.touchRunDirections && arrow !== undefined) {
+        const dir = (arrow / 45) as Dir8
+        const press = this.captureTouchPress(btn, ev.pointerId)
+        this.armTouchHold(btn, press, () => this.hooks.onTouchMove(dir, false), () => this.hooks.onTouchMove(dir, true))
+        return
+      }
       const contextual = btn.hasAttribute('data-hold-examine')
       const interact = contextual ? this.hooks.onTouchInteract() : undefined
       if (contextual && !interact) return
