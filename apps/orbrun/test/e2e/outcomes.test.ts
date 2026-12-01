@@ -5,7 +5,7 @@
  * input is consistent; these check that the consistent thing is the right one.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formattedStringToText } from '@orbrun/webtiles'
+import { cm, formattedStringToText } from '@orbrun/webtiles'
 import * as touchShortcuts from '../../src/touch-shortcuts'
 import { builtChannels } from './engine'
 import { startLive } from './client'
@@ -28,6 +28,21 @@ async function at(id: string, device: 'pad' | 'keyboard' = 'keyboard'): Promise<
 const log = (g: E2e) => g.state().messages.lines.slice(-6).map((l) => formattedStringToText(l.text)).join(' / ')
 
 describe.skipIf(!builtChannels.length)('what the buttons do, on crawl', () => {
+  it('keeps Message History mounted through Crawl’s scroll replies', async () => {
+    const g = await at('message-log')
+    const body = () => g.root.querySelector('.type-formatted-scroller > .body')
+    const scroller = body()
+    expect(scroller).not.toBeNull()
+
+    const scroll = 3
+    await g.rawMessage(cm.formattedScrollerScroll(scroll))
+    expect(g.recording().steps.at(-1)?.msgs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ msg: 'ui-state', type: 'formatted-scroller', scroll, from_webtiles: true }),
+      expect.objectContaining({ msg: 'ui-scroller-scroll', scroll, from_webtiles: false }),
+    ]))
+    expect(body()).toBe(scroller)
+  })
+
   it('the inventory: A opens the item the cursor is on, and so does Enter', async () => {
     let g = await at('inventory')
     await g.press('A')

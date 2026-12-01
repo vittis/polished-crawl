@@ -1671,19 +1671,19 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
       break
     }
     case 'ui-scroller-scroll': {
-      // ui-layouts.js recv_ui_scroll: a line number for the top popup's
-      // scroller (formatted scrollers and menus sync their own way)
       if (typeof m.scroll !== 'number') {
         diag(state, 'ui-scroller-scroll without a numeric scroll; ignored', m)
         break
       }
       state.uiScroll = { scroll: m.scroll, from_webtiles: !!m.from_webtiles, seq: (state.uiScroll?.seq ?? 0) + 1 }
       const top = state.ui[state.ui.length - 1]
-      if (top && top.type !== 'formatted-scroller' && top.type !== 'menu') {
-        top.scroll = m.scroll
-        top.scrollFromWebtiles = !!m.from_webtiles
-        top.scrollSeq = (top.scrollSeq ?? 0) + 1
-      }
+      // Crawl's formatted scroller sends this base scroller notice alongside
+      // its own ui-state. Only ui-state can change its scroll position, so
+      // leave the live scrolling element mounted when the base notice arrives.
+      if (!top || top.type === 'formatted-scroller' || top.type === 'menu') break
+      top.scroll = m.scroll
+      top.scrollFromWebtiles = !!m.from_webtiles
+      top.scrollSeq = (top.scrollSeq ?? 0) + 1
       state.rev.ui++
       break
     }
