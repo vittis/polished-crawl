@@ -808,6 +808,14 @@ export class GameScreen {
     // what rides the view's edges keeps clear of the panes
     const free = map ?? cells.clear
     const desktopMenuTop = this.grid.px(free).top
+    const insets = this.grid.insets
+    // Keep the centered rail clear of the fullscreen control above it and any floor action below it.
+    const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? TOUCH_BUTTON_H : 0
+    this.hud.placeShortcutDrawer(phone?.portrait ? {
+      left: Math.min(px.left + px.width, this.grid.width - insets.right),
+      top: Math.max(px.top, insets.top) + drawerInset,
+      bottom: px.top + px.height - drawerInset,
+    } : phone?.landscapeShortcuts, !!phone && !phone.portrait)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
     this.hud.spellRow = spells
     this.hud.layout(this.grid, cells, free, {
@@ -1016,6 +1024,9 @@ export class GameScreen {
     const hadFloatingInteract = this.hud.floatingInteract
     this.hud.update(st, this.session.scene, this.ctx, this.hooks.gamepad.kind, this.session.gamedata, this.session.watching, this.lastInput, settings.hints !== 'off', padLabels, held, !this.overlays.hasClientOverlay && !this.chat.capturing, !!ours, touch?.labels ?? null, touch?.mode)
     if (hadFloatingInteract !== this.hud.floatingInteract) this.relayout()
+    const shortcutsAvailable = st.phase === 'playing' && this.ctx.mode === 'command' && !this.mapShown
+      && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
+    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
     // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
@@ -1685,13 +1696,17 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
-    if ((ev.target as HTMLElement | null)?.closest?.('.layout-launcher, .portrait-shortcut') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    const target = ev.target as HTMLElement | null
+    if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer()) {
+      ev.preventDefault()
+      return
+    }
     this.hud.cancelPendingMonsterHover()
     if ((ev.key === 'Escape' && this.hud.dismissMonsterTooltip()) || this.monsterPreview) {
       ev.preventDefault()
       return
     }
-    const target = ev.target as HTMLElement | null
     if (target?.closest?.('.fullscreen-control, .system-menu-button, .monster-inspect, .spellbar, .minimap-button') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (this.overlays.sectionedSettingsOpen && (ev.key === 'Tab' || isSettingsSliderKey(ev) ||
         target?.matches?.('.setting-control button') && ['Enter', ' '].includes(ev.key))) return
