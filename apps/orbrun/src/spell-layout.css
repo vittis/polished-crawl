@@ -62,7 +62,6 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #a2a2a7;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -70,7 +69,6 @@
   margin-inline-start: 4px;
   border-inline-start: 1px solid rgb(255 255 255 / 16%);
 }
-.spellbar > .spell-settings > svg { display: none; }
 .spell-settings-edit {
   position: relative;
   display: grid;
@@ -89,16 +87,18 @@
   width: 20px;
   height: 20px;
 }
-.spell-settings:is(:hover, :focus-visible) { color: #c6c6cb; }
 .spell-settings:is(:hover, :focus-visible) .spell-settings-edit { filter: brightness(1.2); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 
 .hud > .shortcut-drawer.spell-drawer { --drawer-button-bg: rgb(10 10 14 / 82%); }
-.spell-drawer-toggle .shortcut-icon {
-  width: 18px;
-  height: 18px;
+.spell-drawer-art {
+  display: grid;
+  grid-template: 18px / 18px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  pointer-events: none;
 }
-.spell-drawer-toggle > canvas { pointer-events: none; }
 .spell-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) { border-color: currentColor; }
 .spell-drawer .spell-drawer-toggle::after { content: none; }
 .spell-drawer .spell-drawer-panel {
@@ -125,14 +125,21 @@
 .spell-drawer:is([data-side='left'], [data-side='up']) .spell-track { direction: rtl; }
 .spell-drawer-panel .spell-settings {
   grid-row: 1 / -1;
-  place-self: center;
-  width: var(--spell-slot);
+  place-self: center start;
+  width: 24px;
   touch-action: inherit;
   writing-mode: horizontal-tb;
   direction: ltr;
-  font-size: 14px;
 }
-.spell-drawer-panel .spell-settings-edit { display: none; }
+.spell-drawer:is([data-side='up'], [data-side='down']) .spell-settings {
+  width: var(--spell-slot);
+  height: 24px;
+}
+.spell-drawer-panel .spell-settings-edit { font-size: 11px; }
+.spell-drawer-panel .spell-settings-art > * {
+  max-width: 16px;
+  max-height: 16px;
+}
 .spell-drawer-panel .spell-track .spell-tile {
   display: grid;
   place-items: center;

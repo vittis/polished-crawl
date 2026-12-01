@@ -1,6 +1,6 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
-import { editGlyph, settingsGlyph } from './glyphs'
+import { editGlyph } from './glyphs'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { commandTileId, tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, defaultSettings, type ShortcutDrawerDirection } from './settings'
@@ -82,12 +82,13 @@ export class SpellLayout {
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
     onclick: () => this.edit(),
-  }, h('span', { class: 'spell-settings-edit', 'aria-hidden': 'true' }, this.editArt, this.editBadge), settingsGlyph())
+  }, h('span', { class: 'spell-settings-edit', 'aria-hidden': 'true' }, this.editArt, this.editBadge))
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
+  private drawerArt = h('span', { class: 'spell-drawer-art', 'aria-hidden': 'true' })
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
     'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
-  })
+  }, this.drawerArt)
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
   })
@@ -145,7 +146,7 @@ export class SpellLayout {
       this.reorder.cancel()
       this.closeBarEditor()
       this.editArt.replaceChildren(spellCommandArt(gd, 20))
-      this.drawerToggle.replaceChildren(spellCommandArt(gd, 18))
+      this.drawerArt.replaceChildren(spellCommandArt(gd, 26))
       const { scrollLeft, scrollTop } = this.track
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, mobile ? 30 : DESKTOP_SLOT, () => this.hooks.tap(spell))]))
       const children = orderedSpells(view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!)
