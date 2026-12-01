@@ -416,7 +416,6 @@ export class GameScreen {
       },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
-      onSpellbook: () => this.openSpellbook(),
       onTouchSwitch: (key) => {
         this.inputFrom('touch')
         this.overlays.sendSwitch(key)
@@ -1719,14 +1718,6 @@ export class GameScreen {
     this.needsRender = true
   }
 
-  private openSpellbook() {
-    this.inputFrom('touch')
-    this.prepareInput()
-    this.inputActed()
-    if (this.ctx.mode !== 'command' || this.spellBook.busy) return
-    this.runner.send(cm.input('I'))
-  }
-
   private inputActed(disarmSpell = true) {
     this.hud.cancelPendingMonsterHover()
     this.tapArmed.clear()
@@ -1742,6 +1733,7 @@ export class GameScreen {
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
     const target = ev.target as HTMLElement | null
+    if (ev.key === 'Shift' && target?.matches('.spell-drawer-toggle[aria-keyshortcuts]')) return
     if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer(target)) {
       ev.preventDefault()

@@ -71,7 +71,6 @@ export interface HudHooks {
   onTouchExtra(id: TouchExtra): void
   /** a spell on the spell bar was tapped (spell-bar.ts SpellBar) */
   onSpellTap(spell: Spell): void
-  onSpellbook(): void
 }
 
 export interface MonsterHoverPreview {
@@ -362,7 +361,6 @@ export class Hud {
   spellRow = false
   private spellLayout = new SpellLayout({
     tap: spell => this.hooks.onSpellTap(spell),
-    book: () => this.hooks.onSpellbook(),
     edit: () => { this.cancelTouchPresses(); this.hooks.onEditLayout() },
     changed: () => this.hooks.onLayoutSaved(false),
   })
