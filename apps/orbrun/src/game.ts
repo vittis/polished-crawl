@@ -38,6 +38,7 @@ import { swipeLean, swipeStep } from './swipe'
 import { PointerDrag } from './pointer-drag'
 import { requestRenderFrame, cancelFrame } from './frames'
 import { SpellBar, SpellBook, isSpellPrompt, spellShort, type Spell } from './spell-bar'
+import type { TouchLayoutTab } from './touch-layout-editor'
 import { CombatFeedback } from './combat-feedback'
 import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
@@ -899,15 +900,14 @@ export class GameScreen {
     return r
   }
 
-  openTouchLayoutSettings() {
+  openTouchLayoutSettings(initialTab: TouchLayoutTab = 'Tiles') {
     const gd = this.session.gamedata
     const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
-    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, gd), spells, gd)
+    return this.hud.openLayoutEditor(initialTab, { preview: commandShortcutPreview(this.ctx, gd), spells, gd })
   }
 
   openSpellLayoutSettings() {
-    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
-    return this.hud.openSpellLayoutSettings(spells, this.session.gamedata)
+    return this.openTouchLayoutSettings('Spells')
   }
 
   applySettings() {

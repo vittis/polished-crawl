@@ -1,5 +1,4 @@
-import { editTouchLayout } from './touch-layout-editor'
-import { editSpellLayout } from './spell-layout'
+import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
 import { loadShortcuts, saveShortcuts } from './touch-shortcuts'
 import { previewTouchShortcut } from './hud'
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
@@ -238,7 +237,7 @@ export class FrontEnd {
   /** pad-driven keyboard for the login, register and add-server fields */
   private osk = new Osk(oskPrompts('Submit'), () => this.hooks.padKind?.() ?? 'generic')
   /** the silent recording behind the screens */
-  private layoutEditor?: ReturnType<typeof editTouchLayout> | ReturnType<typeof editSpellLayout>
+  private layoutEditor?: ReturnType<typeof editTouchLayout>
   private media: MenuBackdrop
   private home: HomeView
   private modal: MenuModal | null = null
@@ -1612,23 +1611,13 @@ export class FrontEnd {
     this.list({ cls: 'settings-list', title: 'Settings', lede: 'They are kept on this device.', rows })
   }
 
-  private editTouchLayout() {
+  private editTouchLayout(initialTab: TouchLayoutTab = 'Tiles') {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
-    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts)
+    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts, { initialTab })
     window.addEventListener('resize', editor.refreshSize)
     this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
       window.removeEventListener('resize', editor.refreshSize)
-      if (this.layoutEditor === editor) this.layoutEditor = undefined
-    }, { once: true })
-    return editor.dialog
-  }
-
-  private editSpellLayout() {
-    if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
-    const editor = editSpellLayout(this.root)
-    this.layoutEditor = editor
-    editor.dialog.addEventListener('close', () => {
       if (this.layoutEditor === editor) this.layoutEditor = undefined
     }, { once: true })
     return editor.dialog
@@ -1647,7 +1636,7 @@ export class FrontEnd {
     const panel = settingsPanel(group, {
       controls: () => this.showControls(),
       editTouchLayout: () => this.editTouchLayout(),
-      editSpellLayout: () => this.editSpellLayout(),
+      editSpellLayout: () => this.editTouchLayout('Spells'),
     })
     this.refreshSettingsPanel = panel.refresh
     // Only the front-end instance gets the title-screen treatment; the pause

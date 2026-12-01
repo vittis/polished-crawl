@@ -563,6 +563,7 @@ test.describe('touch layout editor', () => {
 
   test('drags the toggle past the dungeon without scrolling the page and remembers the drop', smoke, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install()
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
     const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
@@ -579,6 +580,8 @@ test.describe('touch layout editor', () => {
       const moved = (await toggle.boundingBox())!
       expect(moved.x + moved.width / 2).toBeCloseTo(target.x)
       expect(moved.y + moved.height / 2).toBeCloseTo(target.y)
+      await page.clock.runFor(450)
+      await expect(page.getByRole('dialog', { name: 'Edit touch layout' })).toBeHidden()
       await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       return moved
     }
@@ -593,6 +596,17 @@ test.describe('touch layout editor', () => {
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const closed = await dragToggle({ x: 300, y: 200 })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    await device.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: closed.x + closed.width / 2, y: closed.y + closed.height / 2 }],
+    })
+    await page.clock.runFor(450)
+    await expect(editor.getByRole('tab', { name: 'Drawer', selected: true })).toBeFocused()
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(editor.getByRole('tabpanel', { name: 'Drawer' })).toBeVisible()
+    await editor.getByRole('button', { name: 'Close layout editor' }).tap()
+    await expect(toggle).toBeFocused()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -1982,7 +1996,8 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
 
       await settings.tap()
-      await page.getByRole('dialog', { name: 'Spell layout' }).getByRole('button', { name: 'Close spell layout' }).tap()
+      const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+      await editor.getByRole('button', { name: 'Close layout editor' }).tap()
       await showSpellbook()
       await expect(page.getByText('Your spells (describe)', { exact: true })).toBeVisible()
       const menuControls = page.locator('.touchbar.context-controls')
