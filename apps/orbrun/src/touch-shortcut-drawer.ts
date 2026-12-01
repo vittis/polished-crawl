@@ -42,15 +42,10 @@ export class ShortcutDrawerPosition {
 
   constructor(private drawer: HTMLElement, private toggle: HTMLButtonElement, activate: () => void) {
     drawer.style.setProperty('--drawer-toggle-size', TOGGLE_SIZE + 'px')
-    let tapped = false
-    toggle.addEventListener('click', ev => {
-      if (!ev.detail || tapped) activate()
-      tapped = false
-    })
+    toggle.addEventListener('click', ev => { if (!ev.detail) activate() })
     toggle.addEventListener('contextmenu', ev => ev.preventDefault())
     toggle.addEventListener('pointerdown', ev => {
       if (ev.button !== 0 || !ev.isPrimary || this.press) return
-      tapped = false
       this.press = { pointer: ev.pointerId, start: { x: ev.clientX, y: ev.clientY }, center: this.center, moved: false }
       toggle.setPointerCapture(ev.pointerId)
     })
@@ -75,10 +70,9 @@ export class ShortcutDrawerPosition {
         }
         try { localStorage.setItem(POSITION_KEY, JSON.stringify(this.positions)) } catch { /* Keep the current placement. */ }
       }
-      tapped = !press.moved
-      // Let the browser finish the click while capture still targets the toggle.
-      // Opening on pointerup would put a shortcut under the pending click.
+      // Touch browsers can suppress the synthesized click after a drag.
       this.cancel(false)
+      if (!press.moved) activate()
     })
     for (const event of ['pointercancel', 'lostpointercapture'] as const) {
       toggle.addEventListener(event, ev => { if (this.press?.pointer === ev.pointerId) this.cancel() })
