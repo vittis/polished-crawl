@@ -372,7 +372,7 @@ test('desktop minimap shows the explored level, inspects locally and applies sav
 })
 
 test.describe('touch HUD shortcuts', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: androidUserAgent })
 
   test('stays next to the minimap as the phone rotates', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
@@ -477,18 +477,22 @@ test.describe('touch HUD shortcuts', () => {
     ['message_history', 'Message History', 2147483647, 1],
     ['dump', 'Character Dump', 0, -1],
   ] as const) {
-    test(`keeps one finger drag scrolling ${title} through a server echo`, smoke, async ({ page }) => {
+    test(`keeps one finger drag scrolling ${title} through both Crawl replies`, smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html?preview-touch')
       await expect(page.locator('.touchbar').getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
-      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
-      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, text: 'A line to read.\n'.repeat(200) })
-      await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: startLine })
+      await page.evaluate(({ tag, title, startLine }) => {
+        const { receive } = window.__orbrunMapLifecycle
+        receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, text: 'A line to read.\n'.repeat(200) })
+        receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: startLine })
+      }, { tag, title, startLine })
       const body = page.locator('.popup.type-formatted-scroller > .body')
       const readTop = () => body.evaluate(el => el.scrollTop)
       await expect(body).toBeVisible()
       if (startLine) await expect.poll(readTop).toBeGreaterThan(1000)
-      const { x, y, width, height } = (await body.boundingBox())!
-      const start = { x: x + width / 2, y: y + height / 2 }
+      const start = await body.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x: x + width / 2, y: y + height / 2 }
+      })
       const initialTop = await readTop()
       const reports = () => page.evaluate(() => (window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
         .filter(m => m.msg === 'formatted_scroller_scroll'))
@@ -504,8 +508,14 @@ test.describe('touch HUD shortcuts', () => {
         await expect.poll(async () => (initialTop - await readTop()) * direction).toBeGreaterThan(20)
         await expect.poll(async () => (await reports()).length).toBeGreaterThan(initialReports)
         const firstTop = await readTop()
-        await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: (await reports()).at(-1)!.scroll, from_webtiles: true })
-        // Let the client process the echo before moving the same finger again.
+        const scroll = (await reports()).at(-1)!.scroll
+        await page.evaluate(scroll => {
+          const { receive } = window.__orbrunMapLifecycle
+          // Crawl's formatted scroller sends its own echo followed by its base scroller's notice.
+          receive({ msg: 'ui-state', type: 'formatted-scroller', scroll, from_webtiles: true })
+          receive({ msg: 'ui-scroller-scroll', scroll, from_webtiles: false })
+        }, scroll)
+        // Let the client process both replies before moving the same finger again.
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
         await drag(100)
         await drag(160)

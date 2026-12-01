@@ -239,10 +239,13 @@ describe('popup scroll lines from the server', () => {
     // a formatted scroller gets its line on its ui-state, not on ui-scroller-scroll
     reduce(st, { msg: 'ui-push', type: 'formatted-scroller', title: 'help', text: 'x' })
     const fs = st.ui[1]
+    const rev = st.rev.ui
     reduce(st, { msg: 'ui-scroller-scroll', scroll: 5, from_webtiles: false })
     expect(fs.scrollSeq).toBeUndefined()
+    expect(st.rev.ui).toBe(rev)
     reduce(st, { msg: 'ui-state', type: 'formatted-scroller', scroll: 7, from_webtiles: false })
     expect(fs).toMatchObject({ scroll: 7, scrollFromWebtiles: false, scrollSeq: 1 })
+    expect(st.rev.ui).toBe(rev + 1)
     reduce(st, { msg: 'ui-state', type: 'formatted-scroller', text: 'page two' })
     expect(fs.scrollSeq).toBe(1)
     expect(fs.data.text).toBe('page two')

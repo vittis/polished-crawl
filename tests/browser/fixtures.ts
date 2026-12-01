@@ -29,3 +29,11 @@ export async function openHudSettings(page: Page, group = 'Interface') {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.locator('.settings-groups').getByText(group, { exact: true }).click()
 }
+
+/** Open the panel with the touch controls already in place for the first adjustment. */
+export async function openTouchHudSettings(page: Page, group = 'Interface') {
+  await page.getByRole('button', { name: 'Open system menu', exact: true }).tap()
+  await page.getByRole('tab', { name: 'System', exact: true }).tap()
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+  await page.locator('.settings-groups').getByRole('button', { name: group, exact: true }).tap()
+}
