@@ -1,7 +1,7 @@
 .touchbar.spellbar {
-  display: flex;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
   gap: 2px;
   right: auto;
   bottom: auto;
@@ -11,8 +11,9 @@
   touch-action: auto;
 }
 .touchbar.spellbar[hidden] { display: none; }
-.touchbar.spellbar.beside { justify-content: start; }
-.touchbar.spellbar.mobile-spells { justify-content: start; padding: 0; }
+.touchbar.spellbar.mobile-spells { padding: 0; }
+.spellbar > .spell-track { max-width: 100%; justify-self: center; }
+.spellbar:is(.beside, .mobile-spells) > .spell-track { justify-self: start; }
 
 .spell-track {
   position: relative;
@@ -67,7 +68,10 @@
   pointer-events: auto;
   cursor: pointer;
 }
-.spellbar .spell-settings { color: var(--gold); }
+.spellbar > .spell-settings {
+  border-inline-start: 1px solid rgb(255 255 255 / 16%);
+  color: var(--gold);
+}
 .spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 

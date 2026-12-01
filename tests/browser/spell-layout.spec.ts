@@ -122,6 +122,7 @@ test.describe('narrow touch spell bar', () => {
     await page.clock.install()
     const rail = await loadSpells(page)
     const track = rail.locator('.spell-track')
+    const settings = rail.getByRole('button', { name: 'Spell layout settings' })
     const before = await sent(page)
     const device = await page.context().newCDPSession(page)
     const fox = await center(rail.getByRole('button', { name: /Foxfire/ }))
@@ -144,7 +145,7 @@ test.describe('narrow touch spell bar', () => {
     await expect(page.locator('.spell-drag-ghost')).toHaveCount(0)
     expect(await sent(page)).toEqual(before)
 
-    await rail.getByRole('button', { name: 'Spell layout settings' }).tap()
+    await settings.tap()
     const editor = page.getByRole('dialog', { name: 'Spell layout' })
     await editor.getByText('Two rows', { exact: true }).tap()
     const preview = editor.getByRole('group', { name: 'Spell order' })
@@ -159,9 +160,11 @@ test.describe('narrow touch spell bar', () => {
     await expect.poll(() => order(preview)).toEqual(edited)
     await editor.getByRole('button', { name: 'Done' }).tap()
     const railBox = (await rail.boundingBox())!
+    const settingsBox = (await settings.boundingBox())!
     const sheet = (await page.locator('.hud .stats').boundingBox())!
     const log = (await page.locator('.hud .messages').boundingBox())!
     expect(railBox.height).toBeGreaterThan(88)
+    expect(settingsBox.x + settingsBox.width).toBeCloseTo(railBox.x + railBox.width)
     expect(log.y + log.height).toBeLessThanOrEqual(railBox.y + 1)
     expect(railBox.y + railBox.height).toBeLessThanOrEqual(sheet.y)
     await expect.poll(() => order(track)).toEqual(edited)
