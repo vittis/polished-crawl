@@ -1634,15 +1634,21 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
         const echo = top.type === 'newgame-choice' && m.from_client === true && !state.watching
         Object.assign(top.state, m)
         if (echo) break
-        if (m.type === 'formatted-scroller' && typeof m.text === 'string') top.data = { ...top.data, text: m.text }
+        if (top.type === 'formatted-scroller' && m.type === 'formatted-scroller') {
+          const textChanged = typeof m.text === 'string' && m.text !== top.data.text
+          const scroll = typeof m.scroll === 'number' ? m.scroll : undefined
+          const scrollEcho = scroll !== undefined && !!m.from_webtiles && !state.watching
+          // An acknowledgement would replace the scrolling element mid-gesture.
+          if (scrollEcho && !textChanged) break
+          if (textChanged) top.data = { ...top.data, text: m.text }
+          if (scroll !== undefined && !scrollEcho) {
+            top.scroll = scroll
+            top.scrollFromWebtiles = !!m.from_webtiles
+            top.scrollSeq = (top.scrollSeq ?? 0) + 1
+          }
+        }
         // describe_item_spell_success: `!` on an item's description turns its body to the spells it would change, and back
         if (m.type === 'describe-spell-success' && typeof m.body === 'string') top.data = { ...top.data, body: m.body }
-        // formatted_scroller_update: the scroller's own scroll line rides on its ui-state
-        if (m.type === 'formatted-scroller' && typeof m.scroll === 'number') {
-          top.scroll = m.scroll
-          top.scrollFromWebtiles = !!m.from_webtiles
-          top.scrollSeq = (top.scrollSeq ?? 0) + 1
-        }
       }
       state.rev.ui++
       break

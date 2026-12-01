@@ -247,6 +247,28 @@ describe('popup scroll lines from the server', () => {
     expect(fs.scrollSeq).toBe(1)
     expect(fs.data.text).toBe('page two')
   })
+
+  it('preserves pending server scrolls through player echoes and applies those echoes for spectators', () => {
+    const st = initialState()
+    reduce(st, { msg: 'ui-push', type: 'formatted-scroller', text: 'page one' })
+    const fs = st.ui[0]
+    reduce(st, { msg: 'ui-state', type: 'formatted-scroller', scroll: 7, from_webtiles: false })
+    const rev = st.rev.ui
+    const echo = { msg: 'ui-state', type: 'formatted-scroller', scroll: 3, from_webtiles: true }
+    reduce(st, echo)
+    expect(st.rev.ui).toBe(rev)
+    expect(fs).toMatchObject({ scroll: 7, scrollFromWebtiles: false, scrollSeq: 1 })
+
+    reduce(st, { ...echo, text: 'page two' })
+    expect(st.rev.ui).toBe(rev + 1)
+    expect(fs.data.text).toBe('page two')
+    expect(fs.scroll).toBe(7)
+
+    reduce(st, { msg: 'watching_started', username: 'player' })
+    reduce(st, echo)
+    expect(st.rev.ui).toBe(rev + 2)
+    expect(fs).toMatchObject({ scroll: 3, scrollFromWebtiles: true, scrollSeq: 2 })
+  })
 })
 
 describe("an item's spells it would change", () => {
