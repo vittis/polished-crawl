@@ -65,7 +65,7 @@ test('flat dungeon terrain and still actors reproduce the source pixels at fract
   expect(samples).toEqual([0.75, 1.25, 3].map(dpr => ({ dpr, still: [true, true, true], asleep: true, animated: true })))
 })
 
-test('spell targeting visibly marks the server’s range boundary and clears it afterward', smoke, async ({ page }) => {
+test('spell targeting dims out-of-range terrain without an outline and clears it afterward', smoke, async ({ page }) => {
   await page.goto('/testbed/dungeon.html')
   await page.waitForFunction(() => '__ready' in window)
   const samples = await page.evaluate(() => {
@@ -108,7 +108,7 @@ test('spell targeting visibly marks the server’s range boundary and clears it 
       return {
         insideUnchanged: inRange === cleared[0],
         dimmed: outside < cleared[2] * 0.5,
-        edgeVisible: boundary > cleared[1] * 3,
+        boundaryDimmed: boundary === outside,
         noInternalLine: seam === outside,
         memoryUnchanged: memoryEdge <= cleared[4] && memory === cleared[5],
         cleared: cleared[0] === cleared[1] && cleared[1] === cleared[2],
@@ -116,7 +116,7 @@ test('spell targeting visibly marks the server’s range boundary and clears it 
     })
   })
   expect(samples).toEqual(Array.from({ length: 3 }, () => ({
-    insideUnchanged: true, dimmed: true, edgeVisible: true, noInternalLine: true, memoryUnchanged: true, cleared: true,
+    insideUnchanged: true, dimmed: true, boundaryDimmed: true, noInternalLine: true, memoryUnchanged: true, cleared: true,
   })))
 })
 
