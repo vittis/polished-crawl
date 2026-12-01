@@ -11,7 +11,7 @@ import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
 import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS } from './touch-shortcuts'
 import { ShortcutDrawerPosition } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
-import { editTouchLayout } from './touch-layout-editor'
+import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
 import { editDrawerShortcut } from './touch-action-picker'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
 import { touchMenuLayout } from './touch-menu-layout'
@@ -325,7 +325,8 @@ export class Hud {
   private drawerEditable = false
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
-    'aria-description': 'Drag to move the shortcut drawer.',
+    'aria-description': 'Hold or press Shift+Enter to edit the shortcut drawer. Drag to move it.',
+    'aria-keyshortcuts': 'Shift+Enter',
     'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {
@@ -337,15 +338,17 @@ export class Hud {
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
-    () => this.setShortcutDrawerOpen(this.drawerPanel.inert))
+    () => this.setShortcutDrawerOpen(this.drawerPanel.inert), undefined, {
+      enabled: () => this.drawerEditable && !this.shortcutDrawer.hidden && !this.editingLayout,
+      activate: () => this.openLayoutEditor('Drawer', undefined, () => this.drawerToggle),
+    })
   private drawerButtons: HTMLButtonElement[] = []
-  private editor?: ReturnType<typeof editTouchLayout>
+  private editor?: ReturnType<typeof editTouchLayout> & { source: TouchLayoutTab | 'settings' }
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
-  get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open || this.spellLayout.editing) }
+  get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
   closeLayoutEditor() {
     this.editor?.close()
     this.shortcutEditor?.dialog.close()
-    this.spellLayout.closeEditor()
   }
 
   floatingInteract = false
@@ -355,12 +358,13 @@ export class Hud {
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
   private touchPointers = new Map<HTMLElement, TouchPress>()
-  get touchPressPending() { return this.touchPointers.size > 0 || this.spellLayout.pressing }
+  get touchPressPending() { return this.touchPointers.size > 0 || this.drawerPosition.pressing || this.spellLayout.pressing }
   spellRow = false
   private spellLayout = new SpellLayout({
     tap: spell => this.hooks.onSpellTap(spell),
-    edit: () => { this.cancelTouchPresses(); this.hooks.onEditLayout() },
+    edit: returnFocus => this.openLayoutEditor('Spells', undefined, returnFocus),
     changed: () => this.hooks.onLayoutSaved(false),
+    bookChanged: () => { if (this.editor?.source === 'Spells') this.editor.close() },
   })
   private spellbar = this.spellLayout.root
   spellHeight(mobile: boolean) { return this.spellLayout.dockedHeight(mobile) }
@@ -404,20 +408,25 @@ export class Hud {
     this.minimapButton.style.setProperty('--minimap-background-opacity', (settings.minimapBackgroundOpacity * 100) + '%')
   }
 
-  private editorFromSettings = false
-  openLayoutEditor(settingsPreview?: ReturnType<typeof shortcutPreview>, spells?: readonly Spell[], gd?: Gamedata | null) {
-    if (this.editingLayout || !(settingsPreview || this.previewShortcut)) return
-    this.editorFromSettings = !!settingsPreview
+  openLayoutEditor(initialTab: TouchLayoutTab = 'Tiles', settings?: {
+    preview: ReturnType<typeof shortcutPreview>
+    spells: readonly Spell[]
+    gd: Gamedata | null
+  }, returnFocus?: () => HTMLElement | undefined) {
+    if (this.editingLayout) return
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
-    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) => (settingsPreview ?? this.previewShortcut ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, settingsChanged) => {
+    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) =>
+      (settings?.preview ?? this.previewShortcut ?? this.drawerPreview ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, settingsChanged) => {
       this.shortcuts = layout
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
-    }, this.spellLayout.editorPanel(spells, gd))
-    this.editor = editor
+    }, { initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd) })
+    this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab })
     editor.dialog.addEventListener('close', () => {
-      if (this.editor === editor) this.editor = undefined
+      if (this.editor !== editor) return
+      this.editor = undefined
+      returnFocus?.()?.focus({ preventScroll: true })
     }, { once: true })
     return editor.dialog
   }
@@ -525,6 +534,7 @@ export class Hud {
       if (!visible) {
         this.drawerPosition.cancel()
         this.shortcutEditor?.dialog.close()
+        if (this.editor?.source === 'Drawer') this.editor.close()
         for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
       }
     }
@@ -534,7 +544,10 @@ export class Hud {
       this.drawerEditable = editable
       this.drawerAdd.disabled = !editable
       for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
-      if (!editable) this.shortcutEditor?.dialog.close()
+      if (!editable) {
+        this.shortcutEditor?.dialog.close()
+        if (this.editor?.source === 'Drawer') this.editor.close()
+      }
     }
     const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.mode, ctx.examining, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
     if (this.drawerKey === key) return
@@ -1858,7 +1871,7 @@ export class Hud {
     const split = mode === 'more' ? null : mode
     const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + '#' + (l.featureTile ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
     const deck = split === 'command' && !!labels?.length
-    if (this.editor?.dialog.open && !this.editorFromSettings && !deck) this.editor.close()
+    if (this.editor?.source === 'Tiles' && !deck) this.editor.close()
     const positions = TILE_POSITIONS[this.shortcuts.arrangement]
     const slots = this.shortcuts.slots
     const hasShortcut = (id: string) => positions.some(p => slots[p.index] === id)
@@ -2005,10 +2018,6 @@ export class Hud {
 
   renderSpellBar(view: SpellBarView | null, gd: Gamedata | null) {
     this.spellLayout.render(view, gd, !!this.mobile)
-  }
-
-  openSpellLayoutSettings(spells: readonly Spell[], gd: Gamedata | null) {
-    if (!this.editingLayout) return this.spellLayout.openSettingsEditor(spells, gd)
   }
 
   /** A touch button's press or release: a pad button's goes to the game as the pad's would, a menu switch sends its key and the bar's own runs as it goes down. */

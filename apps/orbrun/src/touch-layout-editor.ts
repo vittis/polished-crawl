@@ -16,11 +16,13 @@ function tipDismissed() {
   catch { return tipDismissedForPage }
 }
 
+export type TouchLayoutTab = 'Tiles' | 'Size' | 'Drawer' | 'Spells'
+
 /** Keep edits in the dialog until it closes. */
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
-  spells = spellLayoutPanel(),
+  { initialTab = 'Tiles', spells = spellLayoutPanel() }: { initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel> } = {},
 ) {
   const draft = [...current.slots]
   let holds = { ...current.holds }
@@ -321,8 +323,9 @@ export function editTouchLayout(
     const layout = snapshot()
     if (settingsChanged || !sameTouchLayout(layout, current)) save(layout, settingsChanged)
   }
-  function layoutTab(label: string, panel: HTMLElement) {
+  function layoutTab(label: TouchLayoutTab, panel: HTMLElement) {
     const id = panel.id + '-tab'
+    panel.hidden = label !== initialTab
     panel.setAttribute('role', 'tabpanel')
     panel.setAttribute('aria-labelledby', id)
     const tab = h('button', {
@@ -344,12 +347,11 @@ export function editTouchLayout(
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       },
     }, label)
-    return { tab, panel }
+    return { label, tab, panel }
   }
   const tiles = layoutTab('Tiles', workspace)
   const size = layoutTab('Size', sizing.panel)
   spells.panel.id = 'touch-layout-spells'
-  spells.panel.hidden = true
   const tabs = [tiles, size, layoutTab('Drawer', drawer), layoutTab('Spells', spells.panel)]
   const tabList = h('div', { class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
   tabList.addEventListener('keydown', ev => {
@@ -371,7 +373,10 @@ export function editTouchLayout(
     ...tabs.map(({ panel }) => panel),
   )
   refresh()
-  showTouchActionDialog(host, dialog, slotButtons[0])
+  const initialFocus = initialTab === 'Tiles' ? slotButtons[0] : tabs.find(({ label }) => label === initialTab)!.tab
+  showTouchActionDialog(host, dialog, initialFocus)
+  if (initialTab === 'Size') sizing.refresh()
+  if (initialTab !== 'Tiles') initialFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return {
     dialog,
     close,
