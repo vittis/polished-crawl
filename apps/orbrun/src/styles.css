@@ -2685,6 +2685,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-style: dashed;
   color: var(--drawer-control-ink);
 }
+.shortcut-drawer-add:enabled:not(:is(:hover, :focus-visible, :active)) > * {
+  opacity: 0.75;
+}
 .shortcut-drawer .shortcut-drawer-add:not(:disabled):is(:hover, :focus-visible, :active) {
   color: var(--drawer-control-active-ink);
   border-color: currentColor;
