@@ -518,10 +518,12 @@ export class Hud {
 
   private sizeShortcutDrawer() {
     this.drawerFits = this.drawerSpace >= TOUCH_BUTTON_H
+    const showAdd = !this.drawerShortcuts.includes(null)
+    this.drawerAdd.hidden = !showAdd
     const rows = Math.max(0, Math.min(STARTER_DRAWER_SLOTS, Math.floor((this.drawerSpace + MOBILE_GAP) / (TOUCH_BUTTON_H + MOBILE_GAP))))
     const shortcutHeight = rows ? rows * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP : 0
     const withAdd = shortcutHeight + MOBILE_GAP + DRAWER_ADD_HEIGHT
-    const listHeight = rows === this.drawerShortcuts.length && withAdd <= this.drawerSpace ? withAdd : shortcutHeight
+    const listHeight = showAdd && rows === this.drawerShortcuts.length && withAdd <= this.drawerSpace ? withAdd : shortcutHeight
     this.shortcutDrawer.style.setProperty('--drawer-list-height', listHeight + 'px')
   }
 
@@ -541,7 +543,10 @@ export class Hud {
     while (this.drawerButtons.length > this.drawerShortcuts.length) {
       const button = this.drawerButtons.pop()!
       this.releaseTouchButton(button, true)
-      if (button === document.activeElement) this.drawerAdd.focus({ preventScroll: true })
+      if (button === document.activeElement) {
+        const next = this.drawerAdd.hidden ? this.drawerToggle : this.drawerAdd
+        next.focus({ preventScroll: true })
+      }
       button.remove()
     }
     while (this.drawerButtons.length < this.drawerShortcuts.length) {

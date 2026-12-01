@@ -2692,6 +2692,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-style: dashed;
   color: var(--gold);
 }
+.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 .mobile-landscape .shortcut-drawer {
   width: var(--tb-w);
   transform: translateY(-100%);
