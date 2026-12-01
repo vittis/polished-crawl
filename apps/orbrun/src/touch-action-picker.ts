@@ -8,9 +8,19 @@ const commonCommands = new Set([
   'CMD_DISPLAY_OVERMAP', 'CMD_MAP_FIND_UPSTAIR', 'CMD_MAP_FIND_DOWNSTAIR',
   'CMD_REST', 'CMD_WAIT', 'CMD_AUTOFIGHT', 'CMD_AUTOFIRE', 'CMD_PRIMARY_ATTACK', 'CMD_FIRE',
   'CMD_FIRE_ITEM_NO_QUIVER', 'CMD_CLOSE_DOOR', 'CMD_SHOUT', 'CMD_FULL_VIEW', 'CMD_LOOK_AROUND',
-  'CMD_PICKUP', 'CMD_DROP', 'CMD_WEAPON_SWAP', 'CMD_QUAFF', 'CMD_READ', 'CMD_EVOKE',
+  'CMD_PREV_CMD_AGAIN', 'CMD_TOGGLE_AUTOPICKUP',
+  'CMD_DROP', 'CMD_WEAPON_SWAP', 'CMD_EQUIP', 'CMD_UNEQUIP', 'CMD_QUAFF', 'CMD_READ', 'CMD_EVOKE',
+  'CMD_LIST_GOLD', 'CMD_DISPLAY_KNOWN_OBJECTS',
   'CMD_CYCLE_QUIVER_FORWARD', 'CMD_CYCLE_QUIVER_BACKWARD', 'CMD_MEMORISE_SPELL',
-  'CMD_DISPLAY_RELIGION', 'CMD_RESISTS_SCREEN', 'CMD_DISPLAY_SKILLS', 'CMD_READ_MESSAGES',
+  'CMD_DISPLAY_RELIGION', 'CMD_RESISTS_SCREEN', 'CMD_DISPLAY_SKILLS', 'CMD_DISPLAY_MUTATIONS', 'CMD_REPLAY_MESSAGES',
+])
+
+// Keep these IDs usable in saved layouts and presets. Contextual buttons and
+// chat already cover the corresponding actions, and some keys are desktop-only.
+const hiddenChoices = new Set([
+  'interact', 'escape', 'CMD_PICKUP', 'CMD_TARGET_GET',
+  'CMD_MAP_EXIT_MAP', 'CMD_TARGET_CANCEL', 'CMD_MENU_EXIT',
+  'CMD_READ_MESSAGES', 'CMD_SHOW_TERRAIN', 'CMD_EDIT_PLAYER_TILE',
 ])
 
 interface PickerState {
@@ -47,6 +57,7 @@ export function touchActionPicker(state: () => PickerState, quiveredArt: (id: st
     const sections: HTMLElement[] = []
     for (const [group, ids] of groups) {
       const options = ids.flatMap(id => {
+        if (hiddenChoices.has(id)) return []
         const s = SHORTCUTS.get(id)!
         if (query && ![s.label, s.aliases, group, s.key, s.group].some(v => v?.toLowerCase().includes(query))) return []
         const active = id === selected
