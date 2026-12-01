@@ -386,7 +386,9 @@ export class GameScreen {
     this.hud = new Hud(this.root, {
       onBarAction: (a) => this.runner.execute(a),
       onMinimapClick: () => this.minimapTap(),
-      onCharacterTap: () => this.openHudScreen(MUTATIONS_COMMAND, 'mutations'),
+      onCharacterTap: () => {
+        if (this.settings().tapCharacterPanel) this.openHudScreen(MUTATIONS_COMMAND, 'mutations')
+      },
       onMinimapInspect: point => {
         if (!(this.renderer instanceof Render25d)) return
         this.renderer.inspectCenter = point
@@ -1091,7 +1093,8 @@ export class GameScreen {
       this.systemMenu.replaceChildren(id === undefined ? settingsGlyph() : tileCanvas(menuArt, [{ t: id }]))
     }
     for (const lesson of ['map', 'mutations'] as const) {
-      this.hud.showTouchTip(lesson, this.showTouchTip(lesson, settings.hints), this.session.gamedata)
+      this.hud.showTouchTip(lesson, (lesson !== 'mutations' || settings.tapCharacterPanel) &&
+        this.showTouchTip(lesson, settings.hints), this.session.gamedata)
     }
     const book = this.spellBook.spells
     this.hud.renderSpellBar(this.spellsShown() && this.spellsLive() ? {
@@ -2158,7 +2161,7 @@ export class GameScreen {
       return
     }
     if (!this.popupUp(touch)) {
-      // Keep the log transparent to the mouse, but let a finger open its full history.
+      // Reserve a finger tap for the log since it is transparent to pointer events.
       if (touch && ev.isPrimary && (t === this.canvas || t === this.root) &&
           this.hud.messageContains(ev.clientX, ev.clientY) && this.canOpenHudScreen()) {
         this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
@@ -2214,7 +2217,9 @@ export class GameScreen {
       if (ev.type === 'pointerup' && !tap.drag.moved) {
         if (this.drag?.id === ev.pointerId) this.cancelDrag()
         else this.cancelMoveSwipe()
-        if (this.hud.messageContains(ev.clientX, ev.clientY)) this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        if (this.settings().tapMessageLog && this.hud.messageContains(ev.clientX, ev.clientY)) {
+          this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        }
         return
       }
     }

@@ -88,6 +88,8 @@ export interface Settings {
   hints: HintMode
   swipeToMove: boolean
   tapToMove: boolean
+  tapCharacterPanel: boolean
+  tapMessageLog: boolean
 }
 
 const HINT_MODES: readonly string[] = ['adaptive', 'contextual', 'off']
@@ -174,6 +176,8 @@ export const defaultSettings: Settings = {
   hints: 'adaptive',
   swipeToMove: false,
   tapToMove: true,
+  tapCharacterPanel: true,
+  tapMessageLog: true,
 }
 
 /**
