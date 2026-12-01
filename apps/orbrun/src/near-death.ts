@@ -1,4 +1,4 @@
-import type { Scene } from '@orbrun/scene'
+import { hasRedViewFlash, type Scene } from '@orbrun/scene'
 import type { GameState, ServerMessage } from '@orbrun/webtiles'
 import { h } from './dom'
 import { defaultSettings, type Settings } from './settings'
@@ -18,12 +18,7 @@ const snapshot = (state: GameState) => ({
 /** The native low-HP warning washes the whole view red. Local spell flashes
  * retain their tile effects; a view-wide warning belongs on the screen. */
 export function withoutHealthFlash(scene: Scene): Scene {
-  const visible = [...scene.cells.values()].filter(c => c.visibility === 'visible')
-  const flash = visible[0]?.flash
-  if (!scene.playerOnLevel || visible.length < 2 || !flash || flash.a <= 0
-    || flash.r <= flash.g * 1.3 || flash.r <= flash.b * 1.3
-    || !visible.every(c => c.flash?.r === flash.r && c.flash.g === flash.g
-      && c.flash.b === flash.b && c.flash.a === flash.a)) return scene
+  if (!hasRedViewFlash(scene)) return scene
   return { ...scene, cells: new Map([...scene.cells].map(([key, cell]) =>
     [key, cell.visibility === 'visible' ? { ...cell, flash: undefined } : cell])) }
 }
@@ -67,7 +62,7 @@ export class NearDeath {
     }
   }
 
-  /** Filter before receipt-time observations can turn the warning into fire. */
+  /** Clear the native tint when using the critical-health vignette. */
   scene(scene: Scene): Scene {
     if (this.previous.max <= 0 || this.previous.hp / this.previous.max > LOW_HP) return scene
     let filtered = this.filtered.get(scene)

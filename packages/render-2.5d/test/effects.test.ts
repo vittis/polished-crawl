@@ -148,6 +148,21 @@ describe('non-projectile spell histories', () => {
     expect(fx.bursts).toHaveLength(0)
   })
 
+  it('keeps view-wide red warnings out of the fire burst history while retaining local red flashes', () => {
+    const fx = new DungeonEffects(), scene = world()
+    const red = { r: 128, g: 0, b: 0, a: 100 }
+    fx.observe(scene, 0, true)
+    for (const cell of scene.cells.values()) cell.flash = red
+    fx.observe(scene, 1, true)
+    expect(fx.bursts).toEqual([])
+
+    for (const cell of scene.cells.values()) delete cell.flash
+    fx.observe(scene, 1.05, true)
+    scene.cells.get(cellKey(1, 0))!.flash = red
+    fx.observe(scene, 1.06, true)
+    expect(fx.bursts).toMatchObject([{ x: 1, y: 0, kind: 'fire' }])
+  })
+
   it.each(['level', 'remote', 'still', 'visibility'] as const)('clears direct effects for %s', reset => {
     const fx = new DungeonEffects(), scene = world()
     fx.observe(scene, 0, true)
