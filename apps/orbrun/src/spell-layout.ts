@@ -1,7 +1,6 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
 import { editGlyph } from './glyphs'
-import { TOUCH_BUTTON_H } from './grid/console'
 import { commandTileId, tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, defaultSettings, type ShortcutDrawerDirection } from './settings'
 import type { Spell } from './spell-bar'
@@ -11,9 +10,10 @@ import { touchShortcutIcon } from './touch-shortcut-icon'
 
 const STORAGE_KEY = 'orbrun.spell-layout.v1'
 const DRAWER_POSITION_KEY = 'orbrun.spell-drawer-position.v1'
-const DESKTOP_SLOT = 32
+const MOBILE_TILE_SIZE = 30
+const DESKTOP_TILE_SIZE = 32
 const TILE_SCALE = { min: 75, max: 125, step: 5 }
-const TILE_SPACING = { min: 0, max: 8, step: 1 }
+const TILE_SPACING = { min: 0, max: 24, step: 1 }
 type Range = typeof TILE_SCALE
 
 type Preferences = {
@@ -87,11 +87,7 @@ function spellCommandArt(gd: Gamedata | null, size: number) {
 }
 
 function spellSize(prefs: Preferences, mobile: boolean) {
-  const scale = prefs.tileScale / 100
-  return {
-    slot: Math.round((mobile ? TOUCH_BUTTON_H : DESKTOP_SLOT) * scale),
-    art: Math.round((mobile ? 30 : DESKTOP_SLOT) * scale),
-  }
+  return Math.round((mobile ? MOBILE_TILE_SIZE : DESKTOP_TILE_SIZE) * prefs.tileScale / 100)
 }
 
 function setSpellGrid(element: HTMLElement, prefs: Preferences, slot: number) {
@@ -181,7 +177,7 @@ export class SpellLayout {
       this.editArt.replaceChildren(spellCommandArt(gd, 20))
       this.drawerArt.replaceChildren(spellCommandArt(gd, 26))
       const { scrollLeft, scrollTop } = this.track
-      const tileSize = spellSize(this.prefs, mobile).art
+      const tileSize = spellSize(this.prefs, mobile)
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, tileSize, () => this.hooks.tap(spell))]))
       const children = orderedSpells(view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!)
       if (this.launcher.parentElement === this.track) children.push(this.launcher)
@@ -201,14 +197,14 @@ export class SpellLayout {
   }
 
   private height(mobile: boolean) {
-    return this.prefs.rows * spellSize(this.prefs, mobile).slot + (this.prefs.rows - 1) * this.prefs.tileSpacing
+    return this.prefs.rows * spellSize(this.prefs, mobile) + (this.prefs.rows - 1) * this.prefs.tileSpacing
   }
 
   private updateDrawerPosition() {
     if (!this.drawerSpace || !this.prefs.detached) return
     const { bounds, landscape, canvas } = this.drawerSpace
     const { direction, visibleCount, tileSpacing } = this.prefs
-    const { slot } = spellSize(this.prefs, this.mobile)
+    const slot = spellSize(this.prefs, this.mobile)
     this.drawerPosition.place({
       anchorX: direction === 'Left' ? canvas.right - 60 : canvas.left + (canvas.right - canvas.left) * 0.65,
       top: Math.min(canvas.top + 72, canvas.bottom), bottom: canvas.bottom,
@@ -241,7 +237,7 @@ export class SpellLayout {
   private applyPreferences() {
     const { detached, direction, showKeys, holdToEdit } = this.prefs
     const surface = detached ? this.drawer : this.root
-    setSpellGrid(surface, this.prefs, spellSize(this.prefs, this.mobile).slot)
+    setSpellGrid(surface, this.prefs, spellSize(this.prefs, this.mobile))
     surface.style.setProperty('--spell-height', this.height(this.mobile) + 'px')
     surface.classList.toggle('spell-keys', showKeys)
     this.launcher.hidden = detached && holdToEdit
@@ -271,8 +267,8 @@ export class SpellLayout {
     savePreferences(this.prefs, change)
     if (change.tileScale !== undefined && this.view) {
       this.reorder.cancel()
-      const { art } = spellSize(this.prefs, this.mobile)
-      for (const spell of this.view.spells) resizeSpellArt(this.buttons.get(spell.name)!, spell, this.gd, art)
+      const size = spellSize(this.prefs, this.mobile)
+      for (const spell of this.view.spells) resizeSpellArt(this.buttons.get(spell.name)!, spell, this.gd, size)
     }
     this.applyPreferences()
     if (change.order) {
@@ -340,7 +336,7 @@ export function editSpellLayout(host: HTMLElement, {
     preview.append(...orderedSpells(spells, prefs.order).map(spell => tiles.get(spell.name)!))
     updateSelection()
   } }, 'Reset order')
-  const tiles = new Map(orderedSpells(spells, prefs.order).map(spell => [spell.name, spellButton(spell, gd, spellSize(prefs, mobile).art, () => {
+  const tiles = new Map(orderedSpells(spells, prefs.order).map(spell => [spell.name, spellButton(spell, gd, spellSize(prefs, mobile), () => {
     if (picked && picked !== spell.name) reorder.swap(tiles.get(picked)!, tiles.get(spell.name)!)
     else {
       inspected = spell.name
@@ -368,7 +364,7 @@ export function editSpellLayout(host: HTMLElement, {
   const refreshPreview = () => {
     dialog.classList.toggle('spell-keys', prefs.showKeys)
     drawerOptions.disabled = !prefs.detached
-    setSpellGrid(preview, prefs, spellSize(prefs, mobile).slot)
+    setSpellGrid(preview, prefs, spellSize(prefs, mobile))
     visibleLabel.textContent = prefs.direction === 'Up' || prefs.direction === 'Down' ? 'Visible spells per column' : 'Visible spells per row'
     updateSelection()
   }
@@ -384,8 +380,8 @@ export function editSpellLayout(host: HTMLElement, {
       reorder.cancel()
       save({ [field]: slider.valueAsNumber })
       if (field === 'tileScale') {
-        const { art } = spellSize(prefs, mobile)
-        for (const spell of spells) resizeSpellArt(tiles.get(spell.name)!, spell, gd, art)
+        const size = spellSize(prefs, mobile)
+        for (const spell of spells) resizeSpellArt(tiles.get(spell.name)!, spell, gd, size)
       }
       updateValue()
       refreshPreview()

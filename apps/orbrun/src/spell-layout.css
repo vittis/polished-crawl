@@ -127,14 +127,14 @@
 .spell-drawer-panel .spell-settings {
   grid-row: 1 / -1;
   place-self: center start;
-  width: 24px;
+  width: min(24px, var(--spell-slot));
   touch-action: inherit;
   writing-mode: horizontal-tb;
   direction: ltr;
 }
 .spell-drawer:is([data-side='up'], [data-side='down']) .spell-settings {
   width: var(--spell-slot);
-  height: 24px;
+  height: min(24px, var(--spell-slot));
 }
 .spell-drawer-panel .spell-settings-edit { font-size: 11px; }
 .spell-drawer-panel .spell-settings-art > * {
@@ -269,6 +269,7 @@
   display: grid;
   place-items: center;
   position: relative;
+  min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;

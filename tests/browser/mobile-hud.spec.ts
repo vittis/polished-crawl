@@ -1813,6 +1813,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await device.send('Emulation.setSafeAreaInsetsOverride', { insets })
       await page.clock.install()
       if (wide) await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ touchActionsWidth: 64 })))
+      await page.addInitScript(() => localStorage.setItem('orbrun.spell-layout.v1', JSON.stringify({ tileSpacing: 8 })))
       await page.goto('/testbed/map-lifecycle.html?mobile-hud&spells')
       await expect(page.getByText('Loading game data…', { exact: true })).toBeVisible()
       await page.evaluate(() => window.__orbrunMapLifecycle.ready())
@@ -1847,7 +1848,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         const sheet = (await page.locator('.hud .stats').boundingBox())!
         const compass = (await page.locator('.touchbar.split').boundingBox())!
         const map = (await page.locator('.touchbar.split').getByRole('button', { name: 'Map', exact: true }).boundingBox())!
-        expect(shortcuts.height).toBeGreaterThanOrEqual(44)
+        expect(shortcuts.height).toBeCloseTo(30)
         expect(shortcuts.x + shortcuts.width).toBeLessThanOrEqual((await page.viewportSize())!.width - insets.right)
         if (portrait) {
           const log = (await page.locator('.hud .messages').boundingBox())!

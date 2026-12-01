@@ -103,20 +103,25 @@ test.describe('narrow touch spell bar', () => {
       const origin = await center(fox)
       const dart = await center(group.getByRole('button', { name: /Magic Dart/ }))
       const blink = await center(group.getByRole('button', { name: /Blink/ }))
+      const button = (await fox.boundingBox())!
+      const art = (await fox.locator('canvas').boundingBox())!
       return {
-        artWidth: (await fox.locator('canvas').boundingBox())!.width,
+        button: [button.width, button.height],
+        art: [art.width, art.height],
         dart: [dart.x - origin.x, dart.y - origin.y],
         blink: [blink.x - origin.x, blink.y - origin.y],
       }
     }
-    await expect.poll(() => geometry(rail)).toEqual({ artWidth: 30, dart: [46, 0], blink: [92, 0] })
+    await expect.poll(() => geometry(rail)).toEqual({ button: [30, 30], art: [30, 30], dart: [32, 0], blink: [64, 0] })
     await edit.tap()
     const preview = editor.getByRole('group', { name: 'Spell order' })
     await size.press('Home')
+    await spacing.press('Home')
+    await expect.poll(() => geometry(preview)).toEqual({ button: [23, 23], art: [23, 23], dart: [23, 0], blink: [46, 0] })
     await spacing.press('End')
-    await expect.poll(() => geometry(preview)).toEqual({ artWidth: 23, dart: [41, 0], blink: [82, 0] })
+    await expect.poll(() => geometry(preview)).toEqual({ button: [23, 23], art: [23, 23], dart: [47, 0], blink: [94, 0] })
     await editor.getByRole('radio', { name: 'Two rows' }).check()
-    const twoRows = { artWidth: 23, dart: [0, 41], blink: [41, 0] }
+    const twoRows = { button: [23, 23], art: [23, 23], dart: [0, 47], blink: [47, 0] }
     await expect.poll(() => geometry(preview)).toEqual(twoRows)
     await close.tap()
     await expect.poll(() => geometry(rail)).toEqual(twoRows)
@@ -125,7 +130,7 @@ test.describe('narrow touch spell bar', () => {
     await expect.poll(() => geometry(rail)).toEqual(twoRows)
     await edit.tap()
     await expect(size).toHaveValue('75')
-    await expect(spacing).toHaveValue('8')
+    await expect(spacing).toHaveValue('24')
     await editor.getByRole('checkbox', { name: 'Detach spell bar' }).check()
     await close.tap()
     await expect(page.getByRole('button', { name: 'Spell drawer', exact: true })).toHaveAttribute('aria-expanded', 'true')
@@ -246,7 +251,7 @@ test.describe('narrow touch spell bar', () => {
     const settingsBox = (await settings.boundingBox())!
     const sheet = (await page.locator('.hud .stats').boundingBox())!
     const log = (await page.locator('.hud .messages').boundingBox())!
-    expect(railBox.height).toBeGreaterThan(88)
+    expect(railBox.height).toBeCloseTo(62)
     expect(settingsBox.x + settingsBox.width).toBeCloseTo(railBox.x + railBox.width)
     expect(log.y + log.height).toBeLessThanOrEqual(railBox.y + 1)
     expect(railBox.y + railBox.height).toBeLessThanOrEqual(sheet.y)
