@@ -6,6 +6,7 @@ import { PHONE_COLS, PHONE_ROWS, fitPx } from '../src/grid/host'
 import { autofightRefused, type Context, type MenuContext } from '../src/context'
 import { STAT_WIDTH, TOUCH_SIDE_PX, fitGrid, gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn } from '../src/grid/console'
 import { GamepadInput, isPadActivity, type PadEvent } from '../src/gamepad'
+import touchShortcutAtlas from '../data/touch-shortcut-icons.json'
 
 const ctx = (over: Partial<Context>): Context => ({
   mode: 'command',
@@ -121,12 +122,12 @@ describe('the screens drawn cell by cell', () => {
     const map = ctx({ mode: 'levelmap' })
     expect(drawn(map)).toEqual([
       ['LB', 'do:exclude', 'RB', 'X', 'L3'],
-      ['·', 'RT', 'DU', 'LT', 'Y'],
+      ['·', 'do:forget-map', 'DU', 'do:unforget-map', 'Y'],
       ['B', 'DL', 'DD', 'DR', 'A'],
     ])
     expect(words(map)[0]).toEqual(['Find up', 'Exclude', 'Find down', 'Describe', 'Find…'])
     expect(words(map)[2][4]).toBe('Travel here')
-    expect(words(map)[1].slice(1)).toEqual(['Zoom in', '↑', 'Zoom out', 'Find you'])
+    expect(words(map)[1].slice(1)).toEqual(['Forget map', '↑', 'Unforget map', 'Find you'])
     // on you there is nowhere to travel to here, and the overview, which travels further, stands where Y would
     const home = ctx({ mode: 'levelmap', mapCursorHome: true })
     expect(drawn(home)[2][4]).toBe('·')
@@ -384,9 +385,10 @@ describe('every touch button has a picture: crawl’s art where it has one, a gl
     it(name + ': a picture on every button but the arrows, which the bar draws, and one this version of crawl has', () => {
       for (const l of touchLabels(barLabels(c), c)) {
         if (l.button.startsWith('D')) continue
-        expect(l.icon ?? l.glyph ?? l.item, `${l.button} (${l.label})`).toBeDefined()
+        expect(l.icon ?? l.glyph ?? l.item ?? l.shortcutIcon, `${l.button} (${l.label})`).toBeDefined()
         if (l.icon) expect(inAtlas(l.icon), l.icon).toBe(true)
         if (l.glyph) expect(TOUCH_GLYPHS).toContain(l.glyph)
+        if (l.shortcutIcon) expect(Object.hasOwn(touchShortcutAtlas.icons, l.shortcutIcon), l.shortcutIcon).toBe(true)
       }
     })
   }
@@ -434,8 +436,8 @@ describe('every touch button has a picture: crawl’s art where it has one, a gl
     const shop = menu({ shop: { canBuy: true, anyMarked: true, anyListed: false, mode: 'buy' } } as unknown as Partial<MenuContext>, 'shop')
     expect(touchLabels(barLabels({ ...shop, exploreDone: true }), { ...shop, exploreDone: true }).some((l) => l.refused)).toBe(false)
   })
-  it('on the level map: the stairs, finding yourself, travel, search and zoom', () => {
-    expect(icons(ctx({ mode: 'levelmap', mapCursorHome: true }))).toMatchObject({ LB: 'CMD_MAP_FIND_UPSTAIR', RB: 'CMD_MAP_FIND_DOWNSTAIR', R3: 'CMD_DISPLAY_OVERMAP', L3: 'CMD_SEARCH_STASHES', LT: 'zoom-out', RT: 'zoom-in' })
+  it('on the level map: the stairs, finding yourself, travel and search', () => {
+    expect(icons(ctx({ mode: 'levelmap', mapCursorHome: true }))).toMatchObject({ LB: 'CMD_MAP_FIND_UPSTAIR', RB: 'CMD_MAP_FIND_DOWNSTAIR', R3: 'CMD_DISPLAY_OVERMAP', L3: 'CMD_SEARCH_STASHES' })
     expect(icons(ctx({ mode: 'levelmap' }))).toMatchObject({ A: 'CMD_MAP_GOTO_TARGET', Y: 'CMD_MAP_FIND_YOU' })
   })
   it('a key that means another thing on another screen wears that screen’s picture', () => {

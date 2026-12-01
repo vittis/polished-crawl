@@ -607,7 +607,7 @@ for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape'
       await hud.getByRole('button', { name: 'Dungeon minimap, open level map' }).tap()
       const showMap = (state: number) => page.evaluate(state => window.__orbrunMapLifecycle.receive({ msg: 'ui_state', state }), state)
       await showMap(UiState.VIEW_MAP)
-      await expect(hud.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible()
+      await expect(hud.getByRole('button', { name: 'Forget map', exact: true })).toBeVisible()
       expect(await positions()).toEqual(dungeon)
       await page.evaluate(() => window.__orbrunMapLifecycle.receive({
         msg: 'options', options: { tile_level_map_hide_messages: true },

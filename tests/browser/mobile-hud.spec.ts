@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test'
-import { Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { cm, Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
 import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
 import { androidUserAgent, openHudSettings, openTouchHudSettings, result, smoke, test } from './fixtures'
@@ -120,7 +120,7 @@ for (const { name, viewport, swapped } of [
       const [center, nw, se] = await Promise.all([exclude.boundingBox(), button('Northwest').boundingBox(), button('Southeast').boundingBox()])
       expect(center!.x).toBeCloseTo((nw!.x + se!.x) / 2)
       expect(center!.y).toBeCloseTo((nw!.y + se!.y) / 2)
-      for (const [first, second] of [['Find up', 'Find down'], ['Zoom in', 'Zoom out']]) {
+      for (const [first, second] of [['Find up', 'Find down'], ['Forget map', 'Unforget map']]) {
         const a = (await button(first).boundingBox())!
         const b = (await button(second).boundingBox())!
         expect(a.y).toBeCloseTo(b.y)
@@ -128,8 +128,10 @@ for (const { name, viewport, swapped } of [
         expect(b.x).toBeGreaterThan(a.x)
       }
       await exclude.tap()
-      const excluded = [{ msg: 'input', text: 'e' }]
-      await expect.poll(sent).toEqual(excluded)
+      await button('Forget map').tap()
+      await button('Unforget map').tap()
+      const mapActions = [{ msg: 'input', text: 'e' }, cm.key(6), cm.key(21)]
+      await expect.poll(sent).toEqual(mapActions)
       await find.tap()
       const levelItems = page.getByRole('button', { name: 'Items on this level', exact: true })
       await expect(levelItems).toBeVisible()
@@ -139,9 +141,9 @@ for (const { name, viewport, swapped } of [
       const { x, y, width, height } = (await find.boundingBox())!
       const device = await page.context().newCDPSession(page)
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
-      expect(await sent()).toEqual(excluded)
+      expect(await sent()).toEqual(mapActions)
       await page.clock.runFor(450)
-      const search = [...excluded, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
+      const search = [...mapActions, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
       await expect.poll(sent).toEqual(search)
       await expect(levelItems).toBeHidden()
       await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -743,7 +745,7 @@ test.describe('touch layout editor', () => {
     await page.clock.runFor(500)
     expect(await sent()).toEqual([autoExplore, map])
     await mapState(UiState.VIEW_MAP)
-    await expect(page.locator('.touchbar.split').getByRole('button', { name: 'Zoom in' })).toBeVisible()
+    await expect(page.locator('.touchbar.split').getByRole('button', { name: 'Forget map', exact: true })).toBeVisible()
     await release()
     expect(await sent()).toEqual([autoExplore, map])
     await mapState(UiState.NORMAL)
@@ -1720,7 +1722,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await expect.poll(sent).toContainEqual({ msg: 'input', text: 'X' })
         await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
         await receive({ msg: 'cursor', id: 2, loc: { x: 10, y: 4 } })
-        for (const name of ['Northwest', 'Find…', 'Find down', 'Zoom in', 'Zoom out']) await expect(button(name)).toBeVisible()
+        for (const name of ['Northwest', 'Find…', 'Find down', 'Forget map', 'Unforget map']) await expect(button(name)).toBeVisible()
         await expect(button('Travel here')).toBeInViewport({ ratio: 1 })
         await expect(button('Descend')).toHaveCount(0)
         await receive({ msg: 'cursor', id: 2 })

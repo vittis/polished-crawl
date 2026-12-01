@@ -736,7 +736,7 @@ export function isSwitchButton(b: string): b is SwitchButton {
  * own where a finger wants it at once (`TOUCH_EXTRAS`). The bar runs its
  * action as it goes down (hud.ts, game.ts `touchExtra`).
  */
-type ShortcutExtra = 'inview' | 'descend' | 'exclude' | 'skills'
+type ShortcutExtra = 'inview' | 'descend' | 'exclude' | 'forget-map' | 'unforget-map' | 'skills'
 export type TouchExtra = ShortcutExtra | 'map-feature' | 'map-item'
 export type ExtraButton = `do:${TouchExtra}`
 
@@ -766,6 +766,8 @@ const TOUCH_EXTRAS: Record<ShortcutExtra, TouchIcon & { label: string; seq: KeyO
   descend: { label: 'Descend', icon: 'CMD_MAP_NEXT_LEVEL', seq: travelLevel('>') },
   // `e` at the map's cursor, an exclusion as wide as sight (CMD_MAP_EXCLUDE_AREA); `touchExtraFace` turns it to Unexclude on one's centre
   exclude: { label: 'Exclude', icon: 'CMD_MAP_EXCLUDE_AREA', seq: [{ text: 'e' }], inMap: true },
+  'forget-map': { label: 'Forget map', shortcutIcon: 'CMD_MAP_FORGET', seq: [{ key: 6 }], inMap: true },
+  'unforget-map': { label: 'Unforget map', shortcutIcon: 'CMD_MAP_UNFORGET', seq: [{ key: 21 }], inMap: true },
   // `m`, the skills screen, which a pad reaches from the Start menu's Character tab
   skills: { label: 'Skills', icon: 'CMD_DISPLAY_SKILLS', seq: [{ text: 'm' }] },
 }
@@ -826,12 +828,12 @@ const LOOK_LAYOUT: TouchLayout = [
 ]
 
 /**
- * The level map pairs the stair finders and zoom controls in the action
+ * The level map pairs the stair finders and map memory controls in the action
  * bank, with Exclude in the compass center.
  */
 const LEVELMAP_LAYOUT: TouchLayout = [
   ['LB', 'exclude', 'RB', 'X', 'L3'],
-  [null, 'RT', 'DU', 'LT', 'Y'],
+  [null, 'forget-map', 'DU', 'unforget-map', 'Y'],
   ['B', 'DL', 'DD', 'DR', 'A'],
 ]
 
@@ -914,8 +916,8 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
       row.forEach((b, c) => {
         if (b && b in TOUCH_EXTRAS) {
           const extra = b as ShortcutExtra
-          const { label, icon, featureTile } = touchExtraFace(extra, ctx)
-          out.push({ button: `do:${extra}`, label, action: touchExtraAction(extra, ctx), contextual: false, icon, featureTile, cell: TOUCH_CELLS[r][c] })
+          const { label, icon, shortcutIcon, featureTile } = touchExtraFace(extra, ctx)
+          out.push({ button: `do:${extra}`, label, action: touchExtraAction(extra, ctx), contextual: false, icon, shortcutIcon, featureTile, cell: TOUCH_CELLS[r][c] })
           return
         }
         const l = b && has.get(touchStandIn(b as Button, ctx))

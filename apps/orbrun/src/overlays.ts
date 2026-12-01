@@ -97,6 +97,7 @@ export interface OverlayHooks {
   swipe?(step: 1 | -1): void
   /** a letter went into a field typed in the message log (`typedInLog`), which the pane shows */
   typed?(): void
+  onItemSearchSubmitted?(query: string): void
 }
 
 export interface TileRef {
@@ -617,6 +618,7 @@ const histories: Record<string, string[]> = {}
 // ------------------------------------------------------------------ overlays
 
 type ClientOverlayKind = 'choices' | 'palette' | 'system' | 'bindings' | 'settings' | 'actions'
+type Choice = { label: string; key?: string; sub?: string; tile?: string; icon?: SVGElement; sep?: boolean; run(): void }
 
 /** Categories of one key-table section, catalogue order, 'all' first. */
 function categoriesFor(mode: string): string[] {
@@ -743,6 +745,7 @@ export class Overlays {
   /** the seed-selection popup's field, wired when the matching init_input is up */
   private seedInput: HTMLInputElement | null = null
   private textPrompt: { state: TextInputState; el: HTMLElement; target: OskTarget } | null = null
+  private submittedSearchPrompt?: TextInputState
   private actions: PopupAction[] = []
   private gen = 0
   /** the focus layer's cursor over the top server overlay, or over the prompt strip */
@@ -833,6 +836,10 @@ export class Overlays {
     if (prompt?.state.tag !== 'stash_search' && prompt?.state.tag !== 'travel_depth') return false
     prompt.target.submit()
     return true
+  }
+
+  markSearchSubmitted(prompt: TextInputState) {
+    this.submittedSearchPrompt = prompt
   }
 
   get sectionedSettingsOpen(): boolean {
@@ -3119,11 +3126,14 @@ export class Overlays {
         ev.preventDefault()
       } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && special(ev.key)) ev.preventDefault()
     })
-    setTimeout(() => {
-      input.focus()
-      input.setSelectionRange(input.value.length, input.value.length)
-      if (ti.select_prefill || ti.select) input.select()
-    }, 20)
+    // An automatic reply is already on its way. Leave the phone keyboard closed while Crawl processes it.
+    if (ti !== this.submittedSearchPrompt) {
+      setTimeout(() => {
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+        if (ti.select_prefill || ti.select) input.select()
+      }, 20)
+    }
     return target
   }
 
@@ -3154,6 +3164,7 @@ export class Overlays {
       this.hooks.send(cm.key(11))
     }
     this.hooks.send(cm.textInput(text + String.fromCharCode(finalChar)))
+    if (tag === 'stash_search' && finalChar === 13) this.hooks.onItemSearchSubmitted?.(text)
   }
 
   /**
@@ -3194,7 +3205,7 @@ export class Overlays {
     this.hooks.onClientOverlayChange()
   }
 
-  private openClientOverlay(kind: ClientOverlayKind, el: HTMLElement, items: HTMLElement[], back?: () => void) {
+  private openClientOverlay(kind: ClientOverlayKind, el: HTMLElement, items: HTMLElement[], back?: () => void, directTap: readonly HTMLElement[] = []) {
     this.closeClientOverlay()
     el.dataset.client = '1'
     this.root.append(el)
@@ -3205,7 +3216,9 @@ export class Overlays {
     // a finger lights a row of the command lists first, since a row can spend a turn; Polished Crawl's
     // menus (system, settings, the shortcuts sheet) take a tap at once, as the front end's do
     if (kind === 'choices' || kind === 'palette') {
-      items.forEach((it, i) => tapLights(it, () => this.clientOverlay?.items === items && this.clientOverlay.focus === i, () => this.setClientFocus(i, false)))
+      items.forEach((it, i) => {
+        if (!directTap.includes(it)) tapLights(it, () => this.clientOverlay?.items === items && this.clientOverlay.focus === i, () => this.setClientFocus(i, false))
+      })
     }
     this.setClientFocus(0)
     this.hooks.onClientOverlayChange()
@@ -3400,10 +3413,9 @@ export class Overlays {
 
   /**
    * Small controller menus. Opening, highlighting and backing out never send a
-   * game key. `remember` names the cursor memory (the title by default), so
-   * screens that share a title can still each keep their own row.
+   * game key. Clicking a row runs its action and saves its position in the menu.
    */
-  private choiceRows(choices: { label: string; key?: string; sub?: string; tile?: string; icon?: SVGElement; sep?: boolean; run(): void }[]): HTMLElement[] {
+  private choiceRows(choices: readonly Choice[]): HTMLElement[] {
     const gd = this.hooks.gamedata()
     const pictures = choices.map(choice => {
       if (choice.icon) return h('span', { class: 'tile menu-glyph', 'aria-hidden': 'true' }, choice.icon)
@@ -3499,15 +3511,19 @@ export class Overlays {
     return device === 'pad' || (device === 'touch' && !!t.numpad)
   }
 
-  showChoices(title: string, choices: { label: string; key?: string; sub?: string; tile?: string; sep?: boolean; run(): void }[], back?: () => void, remember = title) {
-    const el = h('div', { class: 'popup menu game command-menu', dataset: { remember } })
-    const items = this.choiceRows(choices)
-    el.append(h('div', { class: 'title' }, title), h('div', { class: 'body' }, h('ol', null, ...items)))
+  showChoices(title: string, choices: readonly Choice[], back?: () => void, recent?: { title: string; choices: readonly Choice[] }) {
+    const el = h('div', { class: 'popup menu game command-menu', dataset: recent ? {} : { remember: title } })
+    const primary = this.choiceRows(choices)
+    const history = recent ? this.choiceRows(recent.choices) : []
+    const items = [...primary, ...history]
+    const body = h('div', { class: 'body' }, h('ol', null, ...primary))
+    if (recent) body.append(h('h2', { class: 'choice-section-title' }, recent.title), h('ol', { class: 'choice-history', 'aria-label': recent.title }, ...history))
+    el.append(h('div', { class: 'title' }, title), body)
     const hint = this.clientHint(items)
     if (hint) el.append(hint)
     el.append(this.clientFooter(false))
-    this.openClientOverlay('choices', el, items, back)
-    this.setClientFocus(this.choiceAt.get(remember) ?? 0)
+    this.openClientOverlay('choices', el, items, back, history)
+    if (!recent) this.setClientFocus(this.choiceAt.get(title) ?? 0)
   }
 
   private commandChoices(entries: CommandEntry[], run: (action: Action) => void) {
