@@ -2590,20 +2590,18 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
-  --drawer-slide-x: 0px;
-  --drawer-slide-y: 0px;
   width: 0;
   height: 0;
-  z-index: 3;
   pointer-events: none;
 }
-.shortcut-drawer[data-side="left"] { --drawer-arrow: 45deg; --drawer-slide-x: 8px; }
-.shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; --drawer-slide-x: -8px; }
-.shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; --drawer-slide-y: 8px; }
-.shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; --drawer-slide-y: -8px; }
+.shortcut-drawer[data-side="left"] { --drawer-arrow: 45deg; }
+.shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; }
+.shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; }
+.shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; }
 .shortcut-drawer-toggle {
   position: absolute;
-  z-index: 1;
+  /* Keep a dragged toggle reachable even over the system menu button. */
+  z-index: 42;
   transform: translate(-50%, -50%);
   width: var(--drawer-toggle-size);
   height: var(--drawer-toggle-size);
@@ -2619,6 +2617,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  transition: transform var(--drawer-duration) ease;
+}
+.shortcut-drawer-toggle[aria-expanded="true"] {
+  transform: translate(calc(-50% + var(--drawer-travel-x)), calc(-50% + var(--drawer-travel-y)));
 }
 .shortcut-drawer-toggle[data-moving] {
   border-color: var(--gold);
@@ -2642,6 +2644,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-panel {
   position: absolute;
+  z-index: 3;
   left: var(--drawer-panel-x);
   top: var(--drawer-panel-y);
   width: var(--tb-w);
@@ -2649,7 +2652,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-panel[inert] {
   opacity: 0;
-  transform: translate(var(--drawer-slide-x), var(--drawer-slide-y));
+  transform: translate(calc(0px - var(--drawer-travel-x)), calc(0px - var(--drawer-travel-y)));
   visibility: hidden;
   transition: opacity var(--drawer-duration) ease, transform var(--drawer-duration) ease, visibility 0s var(--drawer-duration);
 }

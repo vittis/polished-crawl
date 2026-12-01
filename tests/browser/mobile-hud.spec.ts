@@ -417,6 +417,7 @@ test.describe('touch layout editor', () => {
   })
 
   test('keeps assigned and added shortcuts in place and scrolls without firing a command', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.install()
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
@@ -454,9 +455,11 @@ test.describe('touch layout editor', () => {
     await expect(list.getByRole('button')).toHaveCount(3)
     for (const slot of [1, 2, 3]) await expect(empty(slot)).toBeInViewport({ ratio: 1 })
     await expect(add).toBeHidden()
-    expect(await toggle.boundingBox()).toEqual(closed)
+    const open = (await toggle.boundingBox())!
+    expect(open.x).toBeLessThan(closed.x)
+    expect(open.y).toBeCloseTo(closed.y)
     const [firstBounds, secondBounds, thirdBounds] = await Promise.all([1, 2, 3].map(slot => empty(slot).boundingBox()))
-    expect(thirdBounds!.x + thirdBounds!.width + 4).toBeCloseTo(closed.x)
+    expect(open.x + open.width + 4).toBeCloseTo(thirdBounds!.x)
     await empty(1).tap()
     await expect(dialog).toHaveAccessibleName('Configure shortcut 1')
     await choose('rest', /^Rest 5$/)
@@ -550,8 +553,8 @@ test.describe('touch layout editor', () => {
     expect(landscapeToggle!.x + landscapeToggle!.width / 2).toBeCloseTo(landscapeSlots!.x + landscapeSlots!.width / 2)
     expect(landscapeToggle!.width).toBe(closed.width)
     expect(landscapeToggle!.height).toBe(closed.height)
-    expect(landscapeSlots!.y + landscapeSlots!.height + 4).toBeCloseTo(landscapeToggle!.y)
-    expect(landscapeToggle!.y + landscapeToggle!.height).toBeCloseTo(movement!.y + movement!.height)
+    expect(landscapeToggle!.y + landscapeToggle!.height + 4).toBeCloseTo(landscapeSlots!.y)
+    expect(landscapeSlots!.y + landscapeSlots!.height + 4).toBeCloseTo(movement!.y + movement!.height)
     expect((await list.boundingBox())!.height).toBeLessThan(100)
     await page.setViewportSize({ width: 320, height: 560 })
     await expect(gold).toBeInViewport({ ratio: 1 })
@@ -562,6 +565,7 @@ test.describe('touch layout editor', () => {
   })
 
   test('drags the circular toggle while closed or open and remembers the drop', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
     const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
@@ -579,12 +583,23 @@ test.describe('touch layout editor', () => {
     }
 
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const systemMenu = page.getByRole('button', { name: 'Open system menu', exact: true })
+    await expect(systemMenu).toBeVisible()
+    const corner = (await systemMenu.boundingBox())!
+    await dragToggle({ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 })
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const closed = await dragToggle({ x: 300, y: 200 })
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(slots).toHaveCSS('transform', 'none')
     await expect(first).toBeInViewport({ ratio: 1 })
-    expect(await toggle.boundingBox()).toEqual(closed)
+    const opened = (await toggle.boundingBox())!
+    const slide = opened.x - closed.x
+    expect(slide).toBeLessThan(0)
 
     const moved = await dragToggle({ x: 22, y: 170 })
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -595,9 +610,67 @@ test.describe('touch layout editor', () => {
 
     await page.reload()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(await toggle.boundingBox()).toEqual(moved)
+    expect(await toggle.boundingBox()).toEqual({ ...moved, x: moved.x - slide })
     await toggle.tap()
+    await expect(slots).toHaveCSS('transform', 'none')
     await expect(first).toBeInViewport({ ratio: 1 })
+    expect(await toggle.boundingBox()).toEqual(moved)
+  })
+
+  test('shares the drawer direction across settings and slides the toggle in all four directions', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const edit = page.locator('.touchbar').getByRole('button', { name: 'Edit touch layout' })
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const drawerTab = editor.getByRole('tab', { name: 'Drawer', exact: true })
+    const select = editor.getByRole('combobox', { name: 'Shortcut drawer direction' })
+    const save = editor.getByRole('button', { name: 'Save layout' })
+    const testOpening = async (axis: 'x' | 'y', sign: number) => {
+      const closed = (await toggle.boundingBox())!
+      await toggle.tap()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(slots.getByRole('button', { name: 'Assign shortcut 1' })).toBeInViewport({ ratio: 1 })
+      const open = (await toggle.boundingBox())!
+      expect((open[axis] - closed[axis]) * sign).toBeGreaterThan(0)
+      const cross = axis === 'x' ? 'y' : 'x'
+      expect(open[cross]).toBeCloseTo(closed[cross])
+      const panel = (await slots.boundingBox())!
+      const size = axis === 'x' ? 'width' : 'height'
+      if (sign < 0) expect(open[axis] + open[size] + 4).toBeCloseTo(panel[axis])
+      else expect(panel[axis] + panel[size] + 4).toBeCloseTo(open[axis])
+      await toggle.tap()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(await toggle.boundingBox()).toEqual(closed)
+    }
+
+    await expect(toggle).toBeVisible()
+    await openHudSettings(page)
+    const settings = page.getByRole('dialog', { name: 'Interface settings' })
+    const next = settings.getByRole('button', { name: 'Shortcut drawer direction next', exact: true })
+    await next.tap()
+    await settings.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
+    await editor.getByRole('tab', { name: 'Edit tiles', exact: true }).press('End')
+    await expect(drawerTab).toBeFocused()
+    await expect(select).toHaveValue('Left')
+    await select.selectOption('Right')
+    await save.tap()
+    await expect(settings.getByRole('button', { name: 'Shortcut drawer direction: Right. Advance value' })).toBeVisible()
+    await page.reload()
+    await testOpening('x', 1)
+    for (const [value, axis, sign] of [['Left', 'x', -1], ['Up', 'y', -1], ['Down', 'y', 1]] as const) {
+      await edit.tap()
+      await drawerTab.tap()
+      await select.selectOption(value)
+      await save.tap()
+      await testOpening(axis, sign)
+    }
+    await edit.tap()
+    await drawerTab.tap()
+    await select.selectOption('Auto')
+    await editor.getByRole('button', { name: 'Cancel changes', exact: true }).tap()
+    await testOpening('y', 1)
   })
 
   test('keeps the action list scroll position when assigning actions and switching tiles', smoke, async ({ page }) => {

@@ -55,13 +55,18 @@
 }
 .touch-layout-editor .layout-close { flex: 0 0 44px; font-size: 23px; background: transparent; border: 0; }
 .layout-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
 }
 .touch-layout-editor .layout-tabs button {
-  padding: 0 14px;
-  font-size: 13px;
+  flex: 1 0 auto;
+  padding: 0 8px;
+  font-size: 12px;
   color: var(--ink-dim);
   background: transparent;
   border: 0;
@@ -170,9 +175,6 @@
   .touch-layout-editor footer { padding-block: 1px; }
   .layout-workspace { padding-top: 6px; gap: 8px; }
 }
-@media (max-width: 540px) {
-  .layout-tabs { flex: 1; }
-}
 .layout-preview button.drop-target { outline: 2px dashed var(--gold-bright); outline-offset: -3px; }
 .touch-layout-editor.typing .layout-preview, .touch-layout-editor.typing .layout-help { display: none; }
 .touch-layout-editor.typing .layout-workspace { display: flex; flex-direction: column; }
@@ -233,7 +235,22 @@
   .layout-slots .preset-status { position: absolute; clip-path: inset(50%); }
 }
 .touch-layout-editor [hidden] { display: none !important; }
-.layout-sizing { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+:is(.layout-sizing, .layout-drawer-options) { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.layout-drawer-options label {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.layout-drawer-options select {
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--tile-face);
+  color: inherit;
+  font: inherit;
+}
 .size-diagram { display: grid; container-type: inline-size; row-gap: 8px; margin-bottom: 18px; padding: 12px; border: 1px solid var(--edge); background: var(--inset-grid); }
 .size-diagram { grid-template-areas: "movement-label . actions-label" "movement . actions"; }
 .size-diagram.swapped { grid-template-areas: "actions-label . movement-label" "actions . movement"; }

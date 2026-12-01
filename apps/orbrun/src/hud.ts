@@ -24,7 +24,7 @@ export interface HoldProgress {
   fraction: number
 }
 import { glyph, glyphName } from './glyphs'
-import { defaultSettings, type Settings } from './settings'
+import { defaultSettings, type Settings, type ShortcutDrawerDirection } from './settings'
 import type { Context } from './context'
 import type { Button, DiagonalButton, PadKind, VirtualButton } from './gamepad'
 import type { InputDevice } from './game'
@@ -62,7 +62,7 @@ export interface HudHooks {
   onTouchInteract(): ((examine: boolean) => void) | undefined
   /** a touch button for a menu's more-line switch or a popup's verb was tapped: send its key (Overlays.sendSwitch) */
   onTouchSwitch(key: string): void
-  onLayoutSaved(sizingChanged: boolean): void
+  onLayoutSaved(settingsChanged: boolean): void
   onEditLayout(): void
   onShortcut(id: string): void
   /** A contextual button of the bar's own (bindings.ts `TouchExtra`). */
@@ -409,10 +409,10 @@ export class Hud {
     this.editorFromSettings = !!settingsPreview
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
-    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) => (settingsPreview ?? this.previewShortcut ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, sizingChanged) => {
+    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) => (settingsPreview ?? this.previewShortcut ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, settingsChanged) => {
       this.shortcuts = layout
       saveShortcuts(layout)
-      this.hooks.onLayoutSaved(sizingChanged)
+      this.hooks.onLayoutSaved(settingsChanged)
     })
     this.editor = editor
     editor.dialog.addEventListener('close', () => {
@@ -499,11 +499,11 @@ export class Hud {
     return true
   }
 
-  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait?: boolean) {
+  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, direction: ShortcutDrawerDirection) {
     const { left, right, top, bottom } = grid.insets
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
-    }, portrait === false)
+    }, portrait === false, direction)
   }
 
   renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
