@@ -359,6 +359,10 @@ describe('the front end: the home screen', () => {
     pick(screen, 'Play')
     expect(labels(screen).slice(1, 3)).toEqual(['Play DCSS 0.34', 'Continue DCSS trunk'])
     expect(sub(screen, 'Continue DCSS trunk')).toBe('Orbrun the Chiller, VSIE XL2')
+    s.state.lobby.games[1].save = 'orbrun, a level 1 Vine Stalker Ice Elementalist'
+    screen.refresh()
+    expect(sub(screen, 'Continue DCSS trunk')).toBe('Orbrun the Chiller, VSIE XL2')
+    delete s.state.lobby.games[1].save
     // Play on such a server is not surely a new game, and its hint does not promise one
     expect(focused(screen)).toBe('play:dcss-0.34')
     press(screen, 'ArrowDown')
