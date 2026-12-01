@@ -138,9 +138,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
   const statsFont = text.fs * characterScale
   const statsRow = text.ch * characterScale
-  // Leave room beside the portrait character sheet for the layout editor.
-  const sheetWidth = statWidth - (portrait && touch && !options.hideEditTouchLayout && !editInGap ? TOUCH_BUTTON_H + MOBILE_GAP : 0)
-  const statsCols = Math.floor(sheetWidth / text.cw)
+  const statsCols = Math.floor(statWidth / text.cw)
   // In landscape the map and list share one row below the scrollable character sheet.
   const sidebarHeight = minimap ? Math.min(mapHeight, (contentBottom - top) / 2) : monsters ? MONSTER_ROW : 0
   const statsRoom = portrait ? usableHeight * 0.22 : contentBottom - top - (sidebarHeight ? sidebarHeight + MOBILE_GAP : 0)
@@ -198,7 +196,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
     band: rect(0, 0, 0, 0),
     clear: portrait ? view : rect(0, top, dungeonRight, height - top),
     messages: rect(left - messageGutter, logTop, messageWidth + messageGutter, messageHeight),
-    stats: rect(statLeft, sheetTop, sheetWidth, statsHeight),
+    stats: rect(statLeft, sheetTop, statWidth, statsHeight),
     sidebar: portrait
       ? rect(left, portraitSidebarTop, Math.min(panelWidth, 180, usableWidth / 2), Math.min(portraitSidebarRoom, portraitMapHeight + portraitListRoom))
       : rect(statLeft, top + statsHeight, statWidth, contentBottom - top - statsHeight - MOBILE_GAP),

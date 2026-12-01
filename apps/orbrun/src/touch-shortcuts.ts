@@ -62,23 +62,15 @@ export function shortcutAvailableWhileTargeting(shortcut: Shortcut, examining?: 
 
 // Keep the original key so the two portrait shortcut assignments carry over.
 const DRAWER_SHORTCUTS_KEY = 'orbrun.portrait-shortcuts.v1'
-export const STARTER_DRAWER_SLOTS = 3
-
-export function loadDrawerShortcuts(): (string | null)[] {
-  let slots: unknown[] = []
+export function loadDrawerShortcuts(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(DRAWER_SHORTCUTS_KEY) ?? 'null')
-    if (Array.isArray(saved)) slots = saved
-  } catch { /* Use the empty starter slots if storage is unavailable. */ }
-  const isShortcut = (id: unknown): id is string => typeof id === 'string' && SHORTCUTS.has(id)
-  const starter = Array.from({ length: STARTER_DRAWER_SLOTS }, (_, index) => {
-    const id = slots[index]
-    return isShortcut(id) ? id : null
-  })
-  return [...starter, ...slots.slice(STARTER_DRAWER_SLOTS).filter(isShortcut)]
+    if (Array.isArray(saved)) return saved.filter((id): id is string => typeof id === 'string' && SHORTCUTS.has(id))
+  } catch { /* Start with no assignments if storage is unavailable. */ }
+  return []
 }
 
-export function saveDrawerShortcuts(shortcuts: (string | null)[]) {
+export function saveDrawerShortcuts(shortcuts: string[]) {
   try { localStorage.setItem(DRAWER_SHORTCUTS_KEY, JSON.stringify(shortcuts)) } catch { /* Keep the in-game assignments. */ }
 }
 
@@ -114,6 +106,7 @@ function pairedLayout(slots: readonly string[]): TouchLayout {
   return { arrangement: 'pair', slots: [...new Set([...slots, ...extras])].slice(0, SLOT_CELLS.length) }
 }
 export const BUILTIN_PRESETS: readonly TouchPreset[] = [
+  { name: 'Default', ...defaultTouchLayout() },
   {
     name: 'Melee',
     ...pairedLayout(['CMD_DISPLAY_SKILLS', 'gear', 'abilities', 'CMD_EVOKE', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']),

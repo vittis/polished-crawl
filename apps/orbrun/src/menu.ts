@@ -237,7 +237,7 @@ export class FrontEnd {
   /** pad-driven keyboard for the login, register and add-server fields */
   private osk = new Osk(oskPrompts('Submit'), () => this.hooks.padKind?.() ?? 'generic')
   /** the silent recording behind the screens */
-  private touchLayoutEditor?: HTMLDialogElement
+  private touchLayoutEditor?: ReturnType<typeof editTouchLayout>
   private media: MenuBackdrop
   private home: HomeView
   private modal: MenuModal | null = null
@@ -422,7 +422,7 @@ export class FrontEnd {
    * Start confirms like Enter.
    */
   pad(ev: PadEvent) {
-    if (this.touchLayoutEditor?.open) {
+    if (this.touchLayoutEditor?.dialog.open) {
       if (ev.type === 'press' && ev.button === 'B') this.touchLayoutEditor.close()
       return
     }
@@ -515,7 +515,7 @@ export class FrontEnd {
 
   /** Keyboard. Returns true when the key was taken. */
   key(ev: KeyboardEvent): boolean {
-    if (this.touchLayoutEditor?.open) return false
+    if (this.touchLayoutEditor?.dialog.open) return false
     this.root.removeAttribute('data-pad-focus')
     if (this.modal) return this.modal.key(ev)
     if (this.osk.visible) {
@@ -1603,13 +1603,13 @@ export class FrontEnd {
   }
 
   private editTouchLayout() {
-    if (this.touchLayoutEditor?.open) return this.touchLayoutEditor
+    if (this.touchLayoutEditor?.dialog.open) return this.touchLayoutEditor.dialog
     const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts)
     window.addEventListener('resize', editor.refreshSize)
-    this.touchLayoutEditor = editor.dialog
+    this.touchLayoutEditor = editor
     editor.dialog.addEventListener('close', () => {
       window.removeEventListener('resize', editor.refreshSize)
-      if (this.touchLayoutEditor === editor.dialog) this.touchLayoutEditor = undefined
+      if (this.touchLayoutEditor === editor) this.touchLayoutEditor = undefined
     }, { once: true })
     return editor.dialog
   }

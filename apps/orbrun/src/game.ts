@@ -418,8 +418,9 @@ export class GameScreen {
         this.inputFrom('touch')
         this.overlays.sendSwitch(key)
       },
-      onLayoutSaved: sizingChanged => {
-        if (sizingChanged) this.applySettings()
+      onLayoutSaved: settingsChanged => {
+        if (this.destroyed) return
+        if (settingsChanged) this.applySettings()
         this.wake()
       },
       onEditLayout: () => {
@@ -812,13 +813,15 @@ export class GameScreen {
     const free = map ?? cells.clear
     const desktopMenuTop = this.grid.px(free).top
     const insets = this.grid.insets
-    // Keep the centered rail clear of the fullscreen control above it and any floor action below it.
+    // Keep the default rail clear of the corner controls and any floor action.
     const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
+    const verticalDrawer = settings.shortcutDrawerDirection === 'Up' || settings.shortcutDrawerDirection === 'Down'
+    const drawerTopInset = verticalDrawer ? Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP) : drawerInset
     this.hud.placeShortcutDrawer(phone?.portrait ? {
       left: Math.min(px.left + px.width, this.grid.width - insets.right),
-      top: Math.max(px.top, insets.top) + drawerInset,
+      top: Math.max(px.top, insets.top) + drawerTopInset,
       bottom: px.top + px.height - drawerInset,
-    } : phone?.landscapeShortcuts, !!phone && !phone.portrait)
+    } : phone?.landscapeShortcuts, this.grid, phone?.portrait, settings)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
     this.hud.spellRow = spells
     this.hud.layout(this.grid, cells, free, {
