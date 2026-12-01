@@ -510,7 +510,7 @@ export class Hud {
       const { left, top, bottom } = bounds
       this.shortcutDrawer.style.left = left + 'px'
       this.shortcutDrawer.style.top = (landscape ? bottom : (top + bottom) / 2) + 'px'
-      this.drawerSpace = bottom - top - 2 * MOBILE_GAP - (landscape ? DRAWER_TAB_SIZE : 0)
+      this.drawerSpace = bottom - top - 2 * MOBILE_GAP - (landscape ? DRAWER_TAB_SIZE + MOBILE_GAP : 0)
     }
     this.sizeShortcutDrawer()
   }

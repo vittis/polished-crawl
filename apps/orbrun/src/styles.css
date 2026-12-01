@@ -2591,8 +2591,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --drawer-duration: 180ms;
   --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
   --drawer-tab-span: 34px;
-  --drawer-surface: rgb(31 28 36 / 92%);
-  width: calc(var(--drawer-tab) + var(--drawer-panel-width));
+  --drawer-travel: calc(var(--drawer-panel-width) + var(--drawer-gap));
+  width: calc(var(--drawer-tab) + var(--drawer-travel));
   transform: translate(-100%, -50%);
   overflow: clip;
   z-index: 3;
@@ -2601,11 +2601,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-body {
   display: flex;
   align-items: center;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 50%));
+  gap: var(--drawer-gap);
   transition: transform var(--drawer-duration) ease;
 }
 .shortcut-drawer:not([data-open]) .shortcut-drawer-body {
-  transform: translateX(var(--drawer-panel-width));
+  transform: translateX(var(--drawer-travel));
 }
 .shortcut-drawer-toggle {
   flex: none;
@@ -2614,9 +2614,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: grid;
   place-items: center;
   padding: 0;
-  border: 0;
-  border-radius: 6px 0 0 6px;
-  background: var(--drawer-surface);
+  border: 1px solid rgb(233 226 208 / 22%);
+  border-radius: 999px;
+  background: rgb(29 24 33 / 88%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 38%);
   color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
   cursor: pointer;
   pointer-events: auto;
@@ -2647,8 +2648,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   flex: none;
   width: var(--drawer-panel-width);
   padding: var(--drawer-gap);
-  border-radius: 9px 0 0 9px;
-  background: var(--drawer-surface);
 }
 .shortcut-drawer-panel[inert] {
   visibility: hidden;
@@ -2697,14 +2696,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .mobile-landscape .shortcut-drawer-toggle {
   width: var(--drawer-tab-span);
   height: var(--drawer-tab);
-  border-radius: 6px 6px 0 0;
 }
 .mobile-landscape .shortcut-drawer-toggle::after { transform: translateY(1px) rotate(135deg); }
 .mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: translateY(-1px) rotate(315deg); }
 .mobile-landscape .shortcut-drawer-panel {
   width: var(--tb-w);
   padding: var(--drawer-gap) 0;
-  border-radius: 0;
 }
 .mobile-landscape .shortcut-drawer-list {
   flex-direction: column-reverse;
