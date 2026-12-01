@@ -26,6 +26,7 @@ const shortcuts: Shortcut[] = [
   { id: 'level-items', label: 'Items on this level', group: 'Quick actions' },
   { id: 'interact', label: 'Interact', group: 'Quick actions', source: 'select' },
   { id: 'descend', label: 'Descend', group: 'Quick actions' },
+  { id: 'force-attack', label: 'Force attack', group: 'Quick actions', aliases: 'melee swing without moving' },
   ...ACTION_TABS.map(t => ({ id: t.id, label: t.label, group: 'Quick actions', tab: t.id })),
 ]
 const overrides: Record<string, Partial<Shortcut>> = {
@@ -217,7 +218,8 @@ export function showsQuiveredArt(id: string | null): boolean {
 export function shortcutLabel(id: string, cell: TouchCell, labels?: ReadonlyMap<TouchCell, TouchLabel>, hold?: string | null): TouchLabel {
   const s = SHORTCUTS.get(id)!
   const live = s.source && labels?.get(s.source)
-  const face: TouchLabel = live ? { ...live, cell, label: id === 'interact' ? live.label : s.label } : {
+  const contextual = id === 'interact' || id === 'CMD_AUTOFIGHT' && live?.action.kind === 'ui' && live.action.op === 'forceAttack'
+  const face: TouchLabel = live ? { ...live, cell, label: contextual ? live.label : s.label } : {
     cell, button: `shortcut:${id}`, label: s.label,
     contextual: false, idle: !!labels && !!s.source, action: { kind: 'keys', label: s.label, seq: [] },
   }
