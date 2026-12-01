@@ -243,9 +243,12 @@ describe('the front end: the home screen', () => {
     pad(screen, 'B')
     expect(screen.view).toBe('home')
     expect(focused(screen)).toBe('play')
-    s.state.lobby.games.push({ id: 'dcss-web-0.33', label: 'DCSS 0.33', save: 'orbrun, a level 12 Djinni Necromancer' })
+    s.state.lobby.games[0].save = 'orbrun, a level 12 Djinni Conjurer'
     screen.refresh()
-    expect(sub(screen, 'Play')).toBe('2 games in progress')
+    expect(sub(screen, 'Play')).toBe('Continue DCSS 0.34 · XL12 DjCj\nContinue DCSS trunk · XL9 MiBe')
+    delete s.state.lobby.games[1].save
+    screen.refresh()
+    expect(sub(screen, 'Play')).toBe('Continue DCSS 0.34 · XL12 DjCj')
   })
 
   it('shows how the last game ended in a dialog over the front, as the official lobby’s exit dialog, until closed', () => {
@@ -376,7 +379,11 @@ describe('the front end: the home screen', () => {
     const where =
       'v=0.35-a0:vlong=0.35-a0-1015-gbe08bfc2e8:tiles=1:name=orbrun:race=Minotaur:cls=Fighter:char=MiFi:xl=3:' +
       'title=Covered:place=D::2:br=D:lvl=2:hp=30:mhp=33:turn=1084:status=saved\n'
-    const fetched = vi.fn(async (url: string) => new Response(url.endsWith('/crawl/morgue/orbrun/orbrun.where') ? where : '', { status: url.endsWith('/crawl/morgue/orbrun/orbrun.where') ? 200 : 404 }))
+    let hasSave = false
+    const fetched = vi.fn(async (url: string) => {
+      const found = hasSave && url.endsWith('/crawl/morgue/orbrun/orbrun.where')
+      return new Response(found ? where : '', { status: found ? 200 : 404 })
+    })
     vi.stubGlobal('fetch', fetched)
     const s = fakeSession(cdi, 'orbrun', {
       username: 'orbrun',
@@ -390,6 +397,9 @@ describe('the front end: the home screen', () => {
     const { screen } = make(() => s)
     // drawn before the file lands, and redrawn when it does
     expect(sub(screen, 'Play')).toBeNull()
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(3))
+    hasSave = true
+    screen.attach(s, true, 'home')
     await vi.waitFor(() => expect(sub(screen, 'Play')).toBe('Continue DCSS trunk · XL3 MiFi'))
     pick(screen, 'Play')
     expect(labels(screen).slice(1, 3)).toEqual(['Play DCSS 0.34', 'Continue DCSS trunk'])

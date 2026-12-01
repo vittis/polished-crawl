@@ -432,6 +432,74 @@ for (const touch of [false, true]) {
 for (const touch of [false, true]) {
   test.describe(touch ? 'Polished menu touch' : 'Polished menu desktop', () => {
     test.use({ viewport: touch ? { width: 320, height: 960 } : { width: 1016, height: 780 }, hasTouch: touch })
+    test('shows each confirmed online and device save in the main menu', touch ? {} : smoke, async ({ page }) => {
+      await page.route('**/morgue-proxy/**', route => route.fulfill({ status: 404, body: '' }))
+      const stable = '<span>DCSS 0.34 <span><a href="#play-dcss-0.34">[menu-test, a level 12 Djinni Conjurer]</a></span></span>'
+      const trunk = '<span>DCSS trunk <span><a href="#play-dcss-git">[menu-test, a level 9 Minotaur Berserker of Trog]</a></span></span>'
+      const links = (withTrunk: boolean) => ({ msg: 'set_game_links', content: stable + (withTrunk ? trunk : '<span><a href="#play-dcss-git">DCSS trunk</a></span>') })
+      let lobby: WebSocketRoute | undefined
+      await page.routeWebSocket('wss://crawl.dcss.io/socket', socket => {
+        socket.onMessage(raw => {
+          if (JSON.parse(String(raw)).msg !== 'login') return
+          lobby = socket
+          socket.send(JSON.stringify({ msgs: [{ msg: 'login_success', username: 'menu-test' }, links(true)] }))
+        })
+      })
+      await page.goto('/')
+      await page.getByLabel('Username', { exact: true }).fill('menu-test')
+      await page.getByLabel('Password', { exact: true }).fill('fixture-password')
+      await page.getByRole('button', { name: 'Log in', exact: true }).click()
+
+      const online = page.locator('[data-focus="play"] .sub')
+      const offline = page.locator('[data-focus="offline"] .sub')
+      const stableSummary = 'Continue DCSS 0.34 · XL12 DjCj'
+      const trunkSummary = 'Continue DCSS trunk · XL9 MiBe'
+      await expect(online).toHaveText(`${stableSummary} ${trunkSummary}`)
+
+      // A device save can outlive its engine's installation record. Seed
+      // the IDBFS layout and leave the engine catalog empty.
+      await page.evaluate(async () => {
+        await Promise.all([
+          ['/crawl-0.34', 'Player, a level 12 Djinni Conjurer'],
+          ['/crawl-trunk', 'Player, a level 9 Minotaur Berserker of Trog'],
+          ['/crawl-trunk~other', 'Other, a level 3 Human Fighter'],
+        ].map(([dir, character]) => new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open(dir, 1)
+          request.onupgradeneeded = () => request.result.createObjectStore('FILE_DATA')
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            const db = request.result
+            const write = db.transaction('FILE_DATA', 'readwrite')
+            write.objectStore('FILE_DATA').put({}, dir + '/saves/character.cs')
+            write.oncomplete = () => {
+              db.close()
+              localStorage.setItem('orbrun.offline.save:' + dir, character)
+              resolve()
+            }
+            write.onerror = () => reject(write.error)
+          }
+        })))
+        window.dispatchEvent(new Event('focus'))
+      })
+      await expect(offline).toHaveText(`${stableSummary} ${trunkSummary}`)
+      for (const summary of [online, offline]) {
+        await expect(summary).toBeInViewport({ ratio: 1 })
+        expect(await summary.evaluate(el => el.clientHeight)).toBeGreaterThan(25)
+      }
+
+      lobby!.send(JSON.stringify({ msgs: [links(false)] }))
+      await expect(online).toHaveText(stableSummary)
+      await page.evaluate(async () => {
+        await new Promise<void>((resolve, reject) => {
+          const remove = indexedDB.deleteDatabase('/crawl-trunk')
+          remove.onsuccess = () => resolve()
+          remove.onerror = () => reject(remove.error)
+        })
+        window.dispatchEvent(new Event('focus'))
+      })
+      await expect(offline).toHaveText(stableSummary)
+    })
+
     test('keeps inline auth, keyed rows and modal focus stable as the lobby changes', touch ? {} : smoke, async ({ page }) => {
       const sockets: import('@playwright/test').WebSocketRoute[] = []
       const sent: { msg: string; username?: string; password?: string }[] = []
