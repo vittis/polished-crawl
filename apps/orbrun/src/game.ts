@@ -15,7 +15,7 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { CORNER_CONTROL_SIZE, MOBILE_GAP, MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -48,8 +48,6 @@ import { LevelUp } from './level-up'
 const IDLE_TICK_MS = 250
 /** how long crawl and we must have said nothing before the spell bar looks its list up (spell-bar.ts) */
 const SPELL_LOOK_STILL_MS = 500
-/** what the spell bar takes from the log's last row down, in css px: a spell's art (hud.ts SPELL_SLOT) and a gap under it */
-const SPELL_ROW_PX = 32 + 6
 /** how long after the last thing that wanted a frame the loop keeps the display's rate before it parks (`awake`) */
 const ACTIVE_MS = 500
 
@@ -413,7 +411,7 @@ export class GameScreen {
       },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
-      onSpellMore: (describe) => this.spellMore(describe),
+      onSpellbook: () => this.openSpellbook(),
       onTouchSwitch: (key) => {
         this.inputFrom('touch')
         this.overlays.sendSwitch(key)
@@ -722,9 +720,10 @@ export class GameScreen {
     setAutoMessageLines(st.messages.paneHeight)
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
     const minimap = characterReady && !this.session.loading && this.session.scene.cells.size > 0 && settings.showMinimap
-    // Reserve the spell row while the level map hides its buttons.
+    // Reserve the spell bar's height while the level map hides its buttons.
     const spells = this.spellsShown()
-    const spellRows = spells ? Math.max(0, Math.ceil(SPELL_ROW_PX / g.ch) - 1) : 0
+    const spellHeight = spells ? this.hud.spellHeight(mobile) + (mobile ? MOBILE_GAP : 6) : 0
+    const spellRows = Math.max(0, Math.ceil(spellHeight / g.ch) - 1)
     const touch = this.touchControls && (characterReady || barRows > 0)
     const watching = this.session.watching
     const panelCell = mobile && settings.showActionPanel && characterReady && !this.session.loading && !watching && o.action_panel_disabled !== true
@@ -732,14 +731,14 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spells, settings.characterPanelScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, settings.characterPanelScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
     const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
       stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight: spells ? MOBILE_SPELL_HEIGHT : 0, characterScale: settings.characterPanelScale,
+      spellHeight, characterScale: settings.characterPanelScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
@@ -1680,13 +1679,12 @@ export class GameScreen {
     this.needsRender = true
   }
 
-  private spellMore(describe: boolean) {
+  private openSpellbook() {
     this.inputFrom('touch')
     this.prepareInput()
     this.inputActed()
     if (this.ctx.mode !== 'command' || this.spellBook.busy) return
-    if (describe) this.runner.send(cm.input('I'))
-    else this.openActionTab('spells')
+    this.runner.send(cm.input('I'))
   }
 
   private inputActed(disarmSpell = true) {

@@ -32,6 +32,7 @@ import { chatCaptionHeight, PORTRAIT_MAP_COLS, TOUCH_BUTTON_H, TOUCH_BUTTON_W, i
 import type { GridHost } from './grid/host'
 import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon } from './grid/mobile'
 import type { Spell } from './spell-bar'
+import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
@@ -69,8 +70,7 @@ export interface HudHooks {
   onTouchExtra(id: TouchExtra): void
   /** a spell on the spell bar was tapped (spell-bar.ts SpellBar) */
   onSpellTap(spell: Spell): void
-  /** The spellbook, or the non-phone bar's More button. */
-  onSpellMore(describe: boolean): void
+  onSpellbook(): void
 }
 
 export interface MonsterHoverPreview {
@@ -78,7 +78,6 @@ export interface MonsterHoverPreview {
   show(description: string): void
 }
 
-type SpellBarView = { spells: Spell[]; lit: string | null; short: string[]; commands: boolean }
 type TouchPress = {
   pointer: number
   hold?: { tap: () => void; run: () => void; deadline: number; timer: ReturnType<typeof setTimeout>; fired: boolean }
@@ -343,10 +342,11 @@ export class Hud {
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout>
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
-  get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
+  get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open || this.spellLayout.editing) }
   closeLayoutEditor() {
     this.editor?.close()
     this.shortcutEditor?.dialog.close()
+    this.spellLayout.closeEditor()
   }
 
   floatingInteract = false
@@ -356,13 +356,16 @@ export class Hud {
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
   private touchPointers = new Map<HTMLElement, TouchPress>()
-  get touchPressPending() { return this.touchPointers.size > 0 }
-  /** the spell bar (renderSpellBar): the touch bar's buttons, one row of them, under the messages */
-  /** the layout keeps the spell bar's row under the messages (game.ts relayout) */
+  get touchPressPending() { return this.touchPointers.size > 0 || this.spellLayout.pressing }
   spellRow = false
-  private spellbar = h('div', { class: 'touchbar spellbar', hidden: true, style: { '--sb': SPELL_SLOT + 'px', '--sb-gap': SPELL_GAP + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
-  private spellTrack = h('div', { class: 'spell-track' })
-  private spellTrackKey = ''
+  private spellLayout = new SpellLayout({
+    tap: spell => this.hooks.onSpellTap(spell),
+    book: () => this.hooks.onSpellbook(),
+    edit: () => { this.cancelTouchPresses(); this.hooks.onEditLayout() },
+    changed: () => this.hooks.onLayoutSaved(false),
+  })
+  private spellbar = this.spellLayout.root
+  spellHeight(mobile: boolean) { return this.spellLayout.height(mobile) }
   /** the touch bar stands at the right column's foot, under the minimap, not along the view's (console.ts touchBeside) */
   touchBeside = false
   private mobile: MobileDungeon | null = null
@@ -647,7 +650,6 @@ export class Hud {
       cells = { ...cells, sidebar: { ...cells.sidebar, x: host.grid.cols - width, w: width } }
     }
     this.cells = cells
-    this.spellbarW = null
     this.touchbarH = null
     const statsOnRight = cells.stats.x > cells.view.x
     const statsWidth = cells.stats.w * characterPanelScale
@@ -783,13 +785,12 @@ export class Hud {
     } else {
       this.spellbar.style.left = ''
       const barPad = Number.parseFloat(getComputedStyle(this.touchbar).paddingBottom) || 0
-      const foot = (this.touchbar.hidden ? bottom - SPELL_FOOT_GAP : this.touchBeside ? bottom - Math.max(SPELL_FOOT_GAP, barPad) : bottom - this.touchbar.offsetHeight) - SPELL_SLOT
+      const foot = (this.touchbar.hidden ? bottom - SPELL_FOOT_GAP : this.touchBeside ? bottom - Math.max(SPELL_FOOT_GAP, barPad) : bottom - this.touchbar.offsetHeight) - this.spellHeight(false)
       this.spellbar.style.top = foot + 'px'
       this.spellbar.style.width = (this.touchBeside ? sidePx.left : across) + 'px'
       this.logPlace = this.spellRow ? { cellsFoot: msgPx.top + msgPx.height, logFoot: foot - SPELL_LOG_GAP, row: host.grid.ch } : null
     }
     this.placeLog()
-    this.spellKey = null
     // the action panel stands in the strip along the top between the stats pane and the minimap (grid/panel.ts), each a
     // cell's gutter away; the minimap's left edge is where it hangs from the column's right edge, not the column's own
     const minimapLeft = this.sidebar.hidden || w === 0 ? null : sidePx.left + mapOffset
@@ -1982,84 +1983,8 @@ export class Hud {
     }
   }
 
-  /** what the spell bar last drew, '' for nothing; null draws it again, shown or not (`layout`) */
-  private spellKey: string | null = ''
-  /** the spell bar's width as last measured, null when its place or its showing has changed since (`renderSpellBar`) */
-  private spellbarW: number | null = null
-
-  /**
-   * The spell bar (spell-bar.ts): one row of small buttons under the
-   * messages, a spell each in crawl's letter order, its art alone, the lit
-   * one (armed, or being aimed) marked. It stands centred across its
-   * width, upright and on its side alike. Too
-   * many for the row: the last button is More, every spell in crawl's cast
-   * list. Null leaves the row bare (its rows stay, so the messages hold still).
-   */
   renderSpellBar(view: SpellBarView | null, gd: Gamedata | null) {
-    this.spellbar.classList.toggle('mobile-spells', !!this.mobile)
-    if (this.mobile) {
-      this.renderMobileSpells(view, gd)
-      return
-    }
-    // measured once a change (`spellbarW`), not once a frame: the read forces the frame's layout
-    const width = (this.spellbarW ??= this.spellbar.clientWidth)
-    const key = view ? view.spells.map((s) => s.letter + s.name + JSON.stringify(s.tile)).join(',') + '|' + view.lit + '|' + view.short.join('') + '|' + width + '|' + (window.devicePixelRatio || 1) + (gd ? '#' + gd.version : '') : ''
-    if (key === this.spellKey) return
-    this.spellKey = key
-    // a bar shown again has its width again
-    if (this.spellbar.hidden !== !view) this.spellbarW = null
-    this.spellbar.hidden = !view
-    if (!view) return clear(this.spellbar)
-    const css = getComputedStyle(this.spellbar)
-    const pad = (Number.parseFloat(css.paddingLeft) || 0) + (Number.parseFloat(css.paddingRight) || 0)
-    const fit = Math.max(1, Math.floor((width - pad + SPELL_GAP) / (SPELL_SLOT + SPELL_GAP)))
-    const more = view.spells.length > fit
-    const shown = more ? view.spells.slice(0, fit - 1) : view.spells
-    const buttons = shown.map((s) => this.spellButton(s, s.letter === view.lit, gd, view.short.includes(s.letter)))
-    if (more) buttons.push(this.spellButton(null, false, gd))
-    this.spellbar.replaceChildren(...buttons)
-  }
-
-  private renderMobileSpells(view: SpellBarView | null, gd: Gamedata | null) {
-    this.spellbar.hidden = !view
-    if (!view) return
-    const { spells, lit, short } = view
-    const key = JSON.stringify(spells) + '@' + window.devicePixelRatio + '#' + gd?.version
-    if (this.spellTrackKey !== key) {
-      this.spellTrackKey = key
-      const scroll = this.spellTrack.scrollLeft
-      this.spellTrack.replaceChildren(...spells.map(spell => this.spellButton(spell, false, gd, false, true)))
-      this.spellTrack.scrollLeft = scroll
-    }
-    if (this.spellTrack.parentElement !== this.spellbar) {
-      this.spellbar.replaceChildren(this.spellTrack, this.spellButton(null, false, gd, false, true))
-      this.spellbar.setAttribute('role', 'group')
-      this.spellbar.setAttribute('aria-label', 'Spell shortcuts')
-    }
-    for (const [i, button] of Array.from(this.spellTrack.children).entries()) {
-      const active = spells[i].letter === lit
-      button.classList.toggle('lit', active)
-      button.classList.toggle('short', short.includes(spells[i].letter))
-      if (active) button.setAttribute('aria-current', 'true')
-      else button.removeAttribute('aria-current')
-    }
-    const book = this.spellTrack.nextElementSibling as HTMLButtonElement
-    book.disabled = !view.commands
-  }
-
-  private spellButton(spell: Spell | null, lit: boolean, gd: Gamedata | null, short = false, mobile = false): HTMLElement {
-    // the spell's own art, whole (crawl's GUI tile, 32px); More is crawl's icon for casting with an ellipsis' dots
-    const more = gd ? commandTileId(gd, 'CMD_CAST_SPELL') : undefined
-    const size = mobile ? 30 : SPELL_SLOT
-    const icon = spell ? tileCanvas(gd, spell.tile, 1, size) : more === undefined ? touchGlyph('action') : tileCanvas(gd, [{ t: more }], 1, size)
-    const label = spell?.name ?? (mobile ? 'Spellbook' : 'More spells')
-    const name = spell?.fail ? label + ', ' + spell.fail + ' fail' : label
-    const btn = h('button', { type: 'button', class: 'tb' + (lit ? ' lit' : '') + (short ? ' short' : '') + (spell ? '' : ' more'), title: name, 'aria-label': name }, icon)
-    btn.addEventListener('pointerdown', () => btn.classList.add('down'))
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => btn.classList.remove('down'))
-    btn.addEventListener('click', () => (spell ? this.hooks.onSpellTap(spell) : this.hooks.onSpellMore(mobile)))
-    btn.addEventListener('contextmenu', (ev) => ev.preventDefault())
-    return btn
+    this.spellLayout.render(view, gd, !!this.mobile)
   }
 
   /** A touch button's press or release: a pad button's goes to the game as the pad's would, a menu switch sends its key and the bar's own runs as it goes down. */
@@ -2074,6 +1999,7 @@ export class Hud {
   }
 
   cancelTouchPresses() {
+    this.spellLayout.cancelDrag()
     this.drawerPosition.cancel()
     for (const btn of this.touchPointers.keys()) this.releaseTouchButton(btn, true)
   }
@@ -2365,10 +2291,6 @@ function touchArt(gd: Gamedata | null, icon: string | undefined, item: TouchLabe
 /** each touch picture as `touchArt` drew it, by gamedata, then by scale and art (`touchArt`) */
 const touchArtDrawn = new WeakMap<Gamedata, Map<string, HTMLCanvasElement>>()
 
-/** a spell bar button, in css px: a spell's 32px art alone, which wears crawl's own frame, small so a row holds many */
-const SPELL_SLOT = 32
-/** the gap between the spell bar's buttons, in css px */
-const SPELL_GAP = 4
 /** between the log's last line and the spell bar, and between the bar and the screen's foot on its side, in css px */
 const SPELL_LOG_GAP = 4
 const SPELL_FOOT_GAP = 6

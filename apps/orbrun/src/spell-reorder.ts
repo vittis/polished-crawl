@@ -1,0 +1,186 @@
+const DRAG_DISTANCE = 6
+const TOUCH_HOLD_MS = 250
+const EDGE_SCROLL_PX = 24
+
+type Drag = {
+  pointer: number
+  item: HTMLElement
+  startX: number
+  startY: number
+  x: number
+  y: number
+  hold?: number
+  original?: HTMLElement[]
+  rect?: DOMRect
+  ghost?: HTMLElement
+}
+
+/** A horizontally scrollable list that picks up a spell with a mouse drag or a touch hold. */
+export class SpellReorder {
+  enabled = true
+  private drag?: Drag
+  private suppressClick = false
+  private scrollFrame = 0
+  private motion = new Map<HTMLElement, Animation>()
+
+  constructor(private track: HTMLElement, private onDrop: (names: string[], moved: string) => void) {
+    track.addEventListener('pointerdown', ev => this.start(ev))
+    track.addEventListener('pointermove', ev => this.update(ev))
+    track.addEventListener('pointerup', ev => {
+      if (ev.pointerId !== this.drag?.pointer) return
+      const rect = track.getBoundingClientRect()
+      this.finish(ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom)
+    })
+    for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+      track.addEventListener(type, ev => {
+        if (ev.pointerId === this.drag?.pointer && (type === 'pointercancel' || ev.target === track)) this.cancel()
+      })
+    }
+    track.addEventListener('pointerleave', () => { if (!this.drag?.ghost) this.cancel() })
+    // A swipe starts native scrolling. Only a hold that already picked up a tile consumes the touchmove.
+    track.addEventListener('touchmove', ev => {
+      if (this.drag?.ghost && ev.touches.length === 1 && ev.cancelable) ev.preventDefault()
+    }, { passive: false })
+    track.addEventListener('contextmenu', ev => ev.preventDefault())
+    track.addEventListener('click', ev => {
+      if (this.suppressClick && ev.detail) {
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+      }
+    }, true)
+  }
+
+  get pending() { return this.drag !== undefined }
+
+  cancel() { this.finish(false) }
+
+  move(item: HTMLElement, index: number) {
+    const items = this.items()
+    const from = items.indexOf(item)
+    if (from === -1 || from === index || !items[index]) return
+    this.animate(() => this.track.insertBefore(item, index < from ? items[index] : items[index].nextSibling))
+  }
+
+  private items() { return Array.from(this.track.children) as HTMLElement[] }
+
+  private start(ev: PointerEvent) {
+    if (!ev.isPrimary || ev.button !== 0) return
+    this.suppressClick = false
+    if (!this.enabled || this.drag || this.track.childElementCount < 2) return
+    const item = (ev.target as Element).closest<HTMLElement>('[data-spell]')
+    if (item?.parentElement !== this.track) return
+    const drag: Drag = { pointer: ev.pointerId, item, startX: ev.clientX, startY: ev.clientY, x: ev.clientX, y: ev.clientY }
+    this.drag = drag
+    if (ev.pointerType === 'touch') drag.hold = window.setTimeout(() => this.pickUp(drag), TOUCH_HOLD_MS)
+  }
+
+  private update(ev: PointerEvent) {
+    const drag = this.drag
+    if (!drag || ev.pointerId !== drag.pointer) return
+    drag.x = ev.clientX
+    drag.y = ev.clientY
+    if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= DRAG_DISTANCE) {
+      if (ev.pointerType === 'touch') { this.cancel(); return }
+      this.pickUp(drag)
+    }
+    if (drag.ghost) this.place(drag)
+  }
+
+  private pickUp(drag: Drag) {
+    try { this.track.setPointerCapture(drag.pointer) } catch { this.cancel(); return }
+    drag.original = this.items()
+    const rect = drag.rect = drag.item.getBoundingClientRect()
+    const ghost = drag.ghost = drag.item.cloneNode(true) as HTMLElement
+    const art = drag.item.querySelector('canvas')
+    if (art) ghost.querySelector('canvas')?.getContext('2d')?.drawImage(art, 0, 0)
+    ghost.removeAttribute('data-spell')
+    ghost.classList.add('spell-drag-ghost')
+    ghost.classList.toggle('spell-keys', !!this.track.closest('.spell-keys'))
+    ghost.classList.remove('down')
+    ghost.inert = true
+    ghost.setAttribute('aria-hidden', 'true')
+    Object.assign(ghost.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' })
+    const layer = this.track.closest('dialog') ?? document.body
+    layer.append(ghost)
+    drag.item.classList.add('spell-drag-origin')
+    this.suppressClick = true
+    this.place(drag)
+  }
+
+  private place(drag: Drag) {
+    if (!drag.ghost || !drag.rect) return
+    drag.ghost.style.transform = `translate3d(${drag.x - drag.startX}px, ${drag.y - drag.startY}px, 0)`
+    const bounds = this.track.getBoundingClientRect()
+    if (drag.y < bounds.top || drag.y > bounds.bottom || drag.x < bounds.left || drag.x > bounds.right) return
+    // Read the grid positions underneath the running animations.
+    let distance = Infinity
+    let nearest = 0
+    const x = drag.x - bounds.left + this.track.scrollLeft
+    const y = drag.y - bounds.top
+    for (const [index, item] of this.items().entries()) {
+      const d = Math.hypot(x - item.offsetLeft - item.offsetWidth / 2, y - item.offsetTop - item.offsetHeight / 2)
+      if (d < distance) { distance = d; nearest = index }
+    }
+    this.move(drag.item, nearest)
+    const gutter = Math.min(EDGE_SCROLL_PX, bounds.width / 4)
+    const left = drag.x - bounds.left < gutter && this.track.scrollLeft > 0
+    const right = bounds.right - drag.x < gutter && this.track.scrollLeft + this.track.clientWidth < this.track.scrollWidth
+    if (!this.scrollFrame && (left || right)) {
+      this.scrollFrame = requestAnimationFrame(() => {
+        this.scrollFrame = 0
+        this.track.scrollLeft += left ? -6 : 6
+        this.place(drag)
+      })
+    }
+  }
+
+  private finish(commit: boolean) {
+    const drag = this.drag
+    if (!drag) return
+    this.drag = undefined
+    clearTimeout(drag.hold)
+    cancelAnimationFrame(this.scrollFrame)
+    this.scrollFrame = 0
+    const { ghost, original } = drag
+    if (!ghost || !original) return
+    if (this.track.hasPointerCapture(drag.pointer)) this.track.releasePointerCapture(drag.pointer)
+    drag.item.classList.remove('spell-drag-origin', 'down')
+    const items = this.items()
+    const changed = items.some((item, index) => item !== original[index])
+    if (commit) {
+      const from = ghost.getBoundingClientRect()
+      if (changed) this.onDrop(items.map(item => item.dataset.spell!), drag.item.dataset.spell!)
+      const to = drag.item.getBoundingClientRect()
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.slide(drag.item, from.left - to.left, from.top - to.top)
+    } else if (changed) {
+      this.animate(() => this.track.append(...original))
+    }
+    ghost.remove()
+  }
+
+  private animate(change: () => void) {
+    const items = this.items()
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const before = reduceMotion ? [] : items.map(item => item.getBoundingClientRect())
+    for (const animation of this.motion.values()) animation.cancel()
+    this.motion.clear()
+    change()
+    if (reduceMotion) return
+    items.forEach((item, index) => {
+      if (item === this.drag?.item) return
+      const after = item.getBoundingClientRect()
+      const x = before[index].left - after.left
+      const y = before[index].top - after.top
+      this.slide(item, x, y)
+    })
+  }
+
+  private slide(item: HTMLElement, x: number, y: number) {
+    if (!x && !y) return
+    this.motion.get(item)?.cancel()
+    const animation = item.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
+      { duration: 150, easing: 'ease-out' })
+    this.motion.set(item, animation)
+    animation.onfinish = () => this.motion.delete(item)
+  }
+}

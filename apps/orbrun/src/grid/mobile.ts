@@ -124,6 +124,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const gapLeft = left + leftBankWidth + GUTTER
   const gapWidth = bankGap - 2 * GUTTER
   const spellsInGap = !portrait && spellHeight > 0 && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
+    && spellHeight <= barHeight - (editInGap ? TOUCH_BUTTON_H : 0)
   const dockLeft = !portrait && touch ? rightBankLeft : statLeft
   const spellLeft = spellsInGap ? gapLeft : dockLeft
   const spellWidth = spellsInGap ? gapWidth : right - dockLeft
@@ -183,7 +184,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   // Fit zoom against a stable viewport with room for the full touch HUD.
   const referenceHeight = Math.min(height, host.smallViewportHeight || height)
   const referenceUsable = referenceHeight - GUTTER
-  const fitHeight = portrait ? Math.max(1, referenceUsable - barHeight - MOBILE_SPELL_HEIGHT
+  const fitHeight = portrait ? Math.max(1, referenceUsable - barHeight - Math.max(MOBILE_SPELL_HEIGHT, spellHeight)
     - Math.min(referenceUsable * 0.22, PORTRAIT_STATS_ROWS * statsRow + MOBILE_GAP)
     - portraitMessageRows(referenceUsable) * text.ch - 2 * MOBILE_GAP) : referenceHeight
   const logTop = portrait ? viewHeight : panelTop + (landscapePanelHeight > 0 && !panelBesideLog ? landscapePanelHeight + MOBILE_GAP : 0)
