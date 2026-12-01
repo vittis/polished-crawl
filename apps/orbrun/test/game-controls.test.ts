@@ -20,6 +20,21 @@ const command = { msg: 'input_mode', mode: MouseMode.COMMAND }
 describe('touch interactions', () => {
   const floorItem = { msg: 'msgs', messages: [{ text: 'You see here a dagger.', channel: MSGCH.FLOOR_ITEMS }] }
 
+  it('drops a pending compass run when Crawl enters targeting between frames', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const north = game.element('button[data-cell="up"]')
+    game.pointer('pointerdown', north, { pointerType: 'touch' })
+    game.receive(target)
+    game.advance(HOLD_MS)
+    game.pointer('pointerup', north, { pointerType: 'touch' })
+    expect(game.sent).toEqual([])
+
+    game.frame()
+    game.pointer('pointerdown', north, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input('k')])
+    game.pointer('pointerup', north, { pointerType: 'touch' })
+  })
+
   it('holds to examine the item underfoot through Crawl’s cell description', () => {
     const game = mountGame({ initialInput: 'touch' })
     game.receive(floorItem)

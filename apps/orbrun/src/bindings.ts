@@ -24,12 +24,10 @@ export type KeyOrText = ({ key: number } | { text: string }) & { await?: 'prompt
 export const HOLD_MS = 400
 
 /**
- * A held direction is a typewriter of single steps, never a run: a run
- * (Shift+dir) keeps going until the server decides to stop, so a stick held a
- * moment too long would carry the player across the level. Every repeat tick
- * offers one `held` step at the gamepad's repeat cadence. The runner sends
- * it immediately, without waiting for an echo or an animation; only
- * confirmed position updates move the displayed eye.
+ * A held controller direction offers one `held` step per repeat tick.
+ * A held touch compass button in command mode sends Shift+dir once and
+ * Crawl decides when to stop running. Confirmed position updates move the
+ * displayed eye.
  */
 
 export type Action =

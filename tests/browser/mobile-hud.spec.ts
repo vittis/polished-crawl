@@ -1788,9 +1788,12 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await expect.poll(sent).toContainEqual({ msg: 'key', keycode: 27 })
         return
       }
-      const hold = async (name: string, ms: number, end: 'touchEnd' | 'touchCancel' = 'touchEnd') => {
+      const press = async (name: string) => {
         const box = (await button(name).boundingBox())!
         await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
+      }
+      const hold = async (name: string, ms: number, end: 'touchEnd' | 'touchCancel' = 'touchEnd') => {
+        await press(name)
         await page.clock.runFor(ms)
         await device.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] })
       }
@@ -1802,11 +1805,16 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await hold('Wait', 500)
       await expect.poll(sent).toContainEqual({ msg: 'key', keycode: Keys.CK_SHIFT_CLEAR })
       expect((await sent()).slice(beforeWait.length)).toEqual([{ msg: 'input', text: '.' }, { msg: 'key', keycode: Keys.CK_SHIFT_CLEAR }])
-      const beforeHold = (await sent()).length
-      await hold('Southeast', 650)
-      const afterHold = await sent()
-      expect(afterHold.length - beforeHold).toBeGreaterThan(1)
-      expect(afterHold.slice(beforeHold)).toEqual(Array.from({ length: afterHold.length - beforeHold }, () => ({ msg: 'input', text: 'n' })))
+      const beforeHold = await sent()
+      await hold('Southeast', 150, 'touchCancel')
+      expect(await sent()).toEqual(beforeHold)
+      await press('Southeast')
+      await page.clock.runFor(150)
+      expect(await sent()).toEqual(beforeHold)
+      await page.clock.runFor(500)
+      const afterHold = [...beforeHold, { msg: 'input', text: 'N' }]
+      expect(await sent()).toEqual(afterHold)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await page.clock.runFor(450)
       expect(await sent()).toEqual(afterHold)
     })
