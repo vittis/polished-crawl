@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { MouseMode, UiState, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
@@ -473,6 +473,49 @@ test.describe('touch HUD shortcuts', () => {
     await tapLog()
     await expect.poll(sent).toEqual([historyKey, step, historyKey, { msg: 'key', keycode: 32 }])
   })
+
+  for (const [tag, title, startLine, direction] of [
+    ['message_history', 'Message History', 2147483647, 1],
+    ['dump', 'Character Dump', 0, -1],
+  ] as const) {
+    test(`keeps one finger drag scrolling ${title} through a server echo`, smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await expect(page.locator('.touchbar').getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, text: 'A line to read.\n'.repeat(200) })
+      await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: startLine })
+      const body = page.locator('.popup.type-formatted-scroller > .body')
+      const readTop = () => body.evaluate(el => el.scrollTop)
+      await expect(body).toBeVisible()
+      if (startLine) await expect.poll(readTop).toBeGreaterThan(1000)
+      const { x, y, width, height } = (await body.boundingBox())!
+      const start = { x: x + width / 2, y: y + height / 2 }
+      const initialTop = await readTop()
+      const reports = () => page.evaluate(() => (window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
+        .filter(m => m.msg === 'formatted_scroller_scroll'))
+      const initialReports = (await reports()).length
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+      try {
+        const drag = (offset: number) => device.send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ ...start, y: start.y + direction * offset }],
+        })
+        await drag(24)
+        await drag(64)
+        await expect.poll(async () => (initialTop - await readTop()) * direction).toBeGreaterThan(20)
+        await expect.poll(async () => (await reports()).length).toBeGreaterThan(initialReports)
+        const firstTop = await readTop()
+        await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: (await reports()).at(-1)!.scroll, from_webtiles: true })
+        // Let the client process the echo before moving the same finger again.
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+        await drag(100)
+        await drag(160)
+        await expect.poll(async () => (firstTop - await readTop()) * direction).toBeGreaterThan(50)
+      } finally {
+        await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+    })
+  }
 })
 
 for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]] as const) {
