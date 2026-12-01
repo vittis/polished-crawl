@@ -130,7 +130,7 @@ describe('settings storage boundary', () => {
   })
 })
 
-const numericKeys = ['combatVfxVariation', 'meleeBumpSpeed', 'hitSprayOutward', 'deathSprayOutward', 'hitSprayReach', 'deathSprayReach', 'deathEffectDuration', 'hitGore', 'deathGore', 'meleeBumpStrength', 'meleeBumpSnap', 'depthTilt', 'depthZoom', 'depthMovementDuration', 'depthMovementHopHeight', 'depthMovementSquash', 'depthMovementSway', 'uiScale', 'characterPanelScale', 'messageHistoryTextScale', 'touchControlHeight', 'touchMovementWidth', 'touchActionsWidth', 'minimapBackgroundOpacity', 'messageLines'] as const
+const numericKeys = ['lowHealthVignetteIntensity', 'lowHealthVignetteDuration', 'combatVfxVariation', 'meleeBumpSpeed', 'hitSprayOutward', 'deathSprayOutward', 'hitSprayReach', 'deathSprayReach', 'deathEffectDuration', 'hitGore', 'deathGore', 'meleeBumpStrength', 'meleeBumpSnap', 'depthTilt', 'depthZoom', 'depthMovementDuration', 'depthMovementHopHeight', 'depthMovementSquash', 'depthMovementSway', 'uiScale', 'characterPanelScale', 'messageHistoryTextScale', 'touchControlHeight', 'touchMovementWidth', 'touchActionsWidth', 'minimapBackgroundOpacity', 'messageLines'] as const
 describe('numeric preference validation', () => {
   it.each(numericKeys)('rejects invalid %s values on read and write', name => {
     for (const value of [null, true, '12', {}, [], NaN, Infinity, -Infinity]) {
@@ -155,6 +155,8 @@ describe('numeric preference validation', () => {
     ['depthTilt', -10, 20], ['depthTilt', 100, 90],
     ['depthZoom', 0, 0.5], ['depthZoom', 4, 2],
     ['depthLightIntensity', 0, 0.1], ['depthLightIntensity', 3, 2],
+    ['lowHealthVignetteIntensity', -1, 0], ['lowHealthVignetteIntensity', 2, 1.5],
+    ['lowHealthVignetteDuration', 0, 1], ['lowHealthVignetteDuration', 30, 10],
     ['depthLosFadeDuration', 0, 0.04], ['depthLosFadeDuration', 1, 0.4],
     ['depthMovementDuration', 0, 0.04], ['depthMovementDuration', 1, 0.25],
     ['depthMovementHopHeight', -1, 0], ['depthMovementHopHeight', 3, 2],

@@ -7,5 +7,7 @@
   opacity: 0;
   /* Keep the centre clear while the critical-health warning fills the corners. */
   background: radial-gradient(ellipse at center,
-    transparent 48%, rgb(145 12 18 / 0.16) 70%, rgb(155 10 18 / 0.6) 100%);
+    transparent 48%,
+    rgb(145 12 18 / calc(0.16 * var(--low-health-vignette-intensity, 1))) 70%,
+    rgb(155 10 18 / calc(0.6 * var(--low-health-vignette-intensity, 1))) 100%);
 }

@@ -10,6 +10,8 @@ export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as con
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
+export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
+export const LOW_HEALTH_VIGNETTE_DURATION = { min: 1, max: 10, default: 5.6 }
 export type ShortcutDrawerDirection = typeof SHORTCUT_DRAWER_DIRECTIONS[number]
 
 export interface Settings {
@@ -43,6 +45,9 @@ export interface Settings {
   minibarPosition: MinibarPosition
   showMoreCue: boolean
   showLevelUpAnimation: boolean
+  lowHealthVignetteIntensity: number
+  /** Total duration of the low-health vignette in seconds. */
+  lowHealthVignetteDuration: number
   meleeBumpStrength: number
   meleeBumpSpeed: number
   meleeBumpSnap: number
@@ -128,6 +133,8 @@ export const defaultSettings: Settings = {
   ...DEFAULT_MINIBAR_APPEARANCE,
   showMoreCue: true,
   showLevelUpAnimation: true,
+  lowHealthVignetteIntensity: LOW_HEALTH_VIGNETTE_INTENSITY.default,
+  lowHealthVignetteDuration: LOW_HEALTH_VIGNETTE_DURATION.default,
   meleeBumpStrength: 1.75,
   meleeBumpSpeed: bumpTiming().duration / 0.21,
   meleeBumpSnap: 0.7,
@@ -190,6 +197,8 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   depthFoliageSway: { min: 0, max: 2 },
   liquidMotion: { min: 0, max: 2 },
   depthMovementSway: { min: 0, max: 2 },
+  lowHealthVignetteIntensity: LOW_HEALTH_VIGNETTE_INTENSITY,
+  lowHealthVignetteDuration: LOW_HEALTH_VIGNETTE_DURATION,
   meleeBumpStrength: BUMP_STRENGTH,
   meleeBumpSpeed: BUMP_SPEED,
   meleeBumpSnap: { min: 0, max: 1 },
