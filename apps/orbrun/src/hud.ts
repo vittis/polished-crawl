@@ -327,14 +327,14 @@ export class Hud {
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
     'aria-description': 'Drag to move the shortcut drawer.',
-    'aria-expanded': 'false', 'aria-controls': 'canvas-shortcuts',
+    'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {
     type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled: true,
   }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
   private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
   private drawerPanel = h('div', {
-    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts', inert: true,
+    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true, style: {
     '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px',
