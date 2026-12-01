@@ -15,7 +15,7 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -810,7 +810,7 @@ export class GameScreen {
     const desktopMenuTop = this.grid.px(free).top
     const insets = this.grid.insets
     // Keep the centered rail clear of the fullscreen control above it and any floor action below it.
-    const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? TOUCH_BUTTON_H : 0
+    const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
     this.hud.placeShortcutDrawer(phone?.portrait ? {
       left: Math.min(px.left + px.width, this.grid.width - insets.right),
       top: Math.max(px.top, insets.top) + drawerInset,

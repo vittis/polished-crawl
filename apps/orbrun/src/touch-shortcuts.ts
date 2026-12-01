@@ -56,18 +56,23 @@ export const SHORTCUTS = new Map(shortcuts.map(s => [s.id, s]))
 
 // Keep the original key so the two portrait shortcut assignments carry over.
 const DRAWER_SHORTCUTS_KEY = 'orbrun.portrait-shortcuts.v1'
+export const STARTER_DRAWER_SLOTS = 3
 
-export function loadDrawerShortcuts(): string[] {
+export function loadDrawerShortcuts(): (string | null)[] {
+  let slots: unknown[] = []
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(DRAWER_SHORTCUTS_KEY) ?? 'null')
-    if (Array.isArray(saved)) {
-      return saved.filter((id): id is string => typeof id === 'string' && SHORTCUTS.has(id))
-    }
-  } catch { /* Start with an empty drawer if storage is unavailable. */ }
-  return []
+    if (Array.isArray(saved)) slots = saved
+  } catch { /* Use the empty starter slots if storage is unavailable. */ }
+  const isShortcut = (id: unknown): id is string => typeof id === 'string' && SHORTCUTS.has(id)
+  const starter = Array.from({ length: STARTER_DRAWER_SLOTS }, (_, index) => {
+    const id = slots[index]
+    return isShortcut(id) ? id : null
+  })
+  return [...starter, ...slots.slice(STARTER_DRAWER_SLOTS).filter(isShortcut)]
 }
 
-export function saveDrawerShortcuts(shortcuts: string[]) {
+export function saveDrawerShortcuts(shortcuts: (string | null)[]) {
   try { localStorage.setItem(DRAWER_SHORTCUTS_KEY, JSON.stringify(shortcuts)) } catch { /* Keep the in-game assignments. */ }
 }
 

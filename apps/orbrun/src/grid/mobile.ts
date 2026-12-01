@@ -9,7 +9,7 @@ export const PORTRAIT_MONSTER_CELL = 24
 export const PORTRAIT_MONSTER_LIST_HEIGHT = 2 * PORTRAIT_MONSTER_CELL
 const GUTTER = 8
 const MONSTER_ROW = 32
-const CORNER_CONTROL_SIZE = 32
+export const CORNER_CONTROL_SIZE = 32
 /** Folded button's line, padding, border, and outer margins. */
 const FOLDED_PANEL_HEIGHT = 37
 const PORTRAIT_STATS_ROWS = 7
