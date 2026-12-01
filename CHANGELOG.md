@@ -2,7 +2,7 @@
 
 ## 0.1.5 — 2026-12-01
 
-- **Make the spell bar your own.** Reorder spells, move them between the bar and drawer, or detach the bar into a movable drawer. Open the layout editor from the spell bar or Settings → Interface.
+- **Make the spell bar your own.** Reorder spells, choose one or two rows, or detach the bar into a movable drawer. Open the layout editor from the spell bar or Settings → Interface.
 - **Put touch shortcuts within reach.** Move the shortcut drawer, choose which actions it holds, and assign two extra shortcuts to the portrait HUD. Tall portrait screens get taller controls by default.
 - **Find your way on the map.** Highlight a tile for context actions, toggle remembered terrain, and reopen recent item searches. The touch HUD also opens character abilities and message history.
 - Pinch the character stats or message history to resize its text. Touch scrolling stays responsive when WebTiles refreshes a menu, and command names are clearer in menus and shortcut settings.
