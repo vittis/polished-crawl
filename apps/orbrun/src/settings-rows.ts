@@ -207,7 +207,7 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
     Desktop: 'A keyboard and controller layout with the classic corner panels and no touch compass.',
   })[s.layoutPreset], String),
   interfaceRow('Layout & scale', 'UI scale', 'uiScale', [1, 1.15, 1.3, 1.5, 0.85], 'The size of the HUD, menus and messages.', percent),
-  interfaceRow('Layout & scale', 'Pinch to resize text', 'pinchPanelText', [true, false], 'Use two fingers to resize the character panel or the text in Message History.', v => v ? 'On' : 'Off'),
+  interfaceRow('Layout & scale', 'Pinch zoom for character and Message History', 'pinchPanelText', [true, false], 'Use two fingers on the character panel or in Message History to change and save its text size.', v => v ? 'On' : 'Off'),
   interfaceRow('Layout & scale', 'Keyboard letter shortcuts', 'keyboardHints', VISIBILITY_MODES,
     'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.', String),
   interfaceRow('Layout & scale', 'Menu footers', 'menuFooters', VISIBILITY_MODES,
