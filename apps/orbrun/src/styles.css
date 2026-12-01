@@ -2619,7 +2619,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border: 1px solid var(--drawer-toggle-border);
   border-right-color: transparent;
   border-radius: 6px 0 0 6px;
-  background: rgb(29 24 33 / 88%);
+  background: rgb(29 24 33 / 80%);
   color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
   cursor: pointer;
   pointer-events: auto;
@@ -2672,9 +2672,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
-.shortcut-drawer-panel button {
+.shortcut-drawer-panel .tb {
   flex: none;
   height: var(--tb-w);
+  background-color: rgb(10 10 14 / 80%);
   cursor: pointer;
   touch-action: manipulation;
 }
