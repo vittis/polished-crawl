@@ -2743,6 +2743,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   font-size: max(var(--caption-min, 9px), min(10px, calc(100cqi / var(--chars, 1) / 0.61)));
 }
 .touchbar.split .tb[data-b="do:exclude"] { --caption-min: 7px; }
+.touchbar.split .tb:is([data-b="do:forget-map"], [data-b="do:unforget-map"]) .label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-wrap: balance;
+}
 .touchbar.context-controls .tb .label {
   color: var(--ink);
   font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);
@@ -5064,6 +5070,19 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .command-menu li.row .label {
   flex: 0 1 auto;
   min-width: 0;
+}
+.command-menu .choice-section-title {
+  margin: 0.55em 0 0;
+  padding: 0.55em 0.7em 0.3em;
+  border-top: 1px solid #333;
+  color: var(--ink-dim);
+  font-size: 0.9em;
+}
+.command-menu .choice-history li.row {
+  min-height: 32px;
+}
+.command-menu .choice-history li.row .label {
+  overflow-wrap: anywhere;
 }
 /* `.menu.game` is two classes in one compound, so it outweighs `.command-menu` on its own: these
    carry it too, or the key keeps the settings row's `width: 1.2em` (.menu.game li.row .hotkey). */

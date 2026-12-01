@@ -1,4 +1,4 @@
-import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage } from '@orbrun/webtiles'
+import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage, type TextInputState } from '@orbrun/webtiles'
 import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
 import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
@@ -36,6 +36,7 @@ export interface RunnerHooks {
   now(): number
   /** Keys that leave the level map for another screen went out: keep the map drawn till it is up (map-hold.ts). */
   keepMap?(): void
+  onItemSearchSubmitted?(query: string, prompt: TextInputState): void
 }
 
 /**
@@ -148,12 +149,12 @@ export class Runner {
   /** Leave the level map before Ctrl-F (which would forget the map there).
    * The shortcut answers only Crawl's stash-search field, never a generic prompt.
    */
-  findItems(onLevel: boolean) {
+  findItems(query?: string) {
     const map = this.session.state.uiState === UiState.VIEW_MAP
     if (this.session.watching || (!map && this.hooks.context().mode !== 'command')) return
     this.abortSequence()
     if (map) this.hooks.keepMap?.()
-    if (onLevel) {
+    if (query !== undefined) {
       let done = false
       const finish = () => {
         done = true
@@ -174,18 +175,24 @@ export class Runner {
         if (st.messages.more || st.menus.length || st.ui.length || (st.textInput && st.textInput.tag !== 'stash_search')) {
           finish()
         } else if (st.textInput?.tag === 'stash_search') {
+          const prompt = st.textInput
           finish()
+          if (prompt.maxlen && query.length > prompt.maxlen) {
+            this.hooks.status('Recent search is too long for this game')
+            return
+          }
           // Match the ordinary text field's submission, including clearing RC/history prefill.
           this.send(cm.key(21))
           this.send(cm.key(11))
-          this.send(cm.textInput('.\r'))
+          this.send(cm.textInput(query + '\r'))
+          this.hooks.onItemSearchSubmitted?.(query, prompt)
         }
       })
       this.sequence = { steps: [], abort: finish }
     }
     if (map) this.send(cm.key(Keys.ESC))
     this.send(cm.key(6))
-    this.cancelOnInput = onLevel && this.sequence !== null
+    this.cancelOnInput = query !== undefined && this.sequence !== null
   }
 
   /**

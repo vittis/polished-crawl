@@ -43,6 +43,7 @@ import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
 import { NearDeath } from './near-death'
 import { LevelUp } from './level-up'
+import { ItemSearchHistory } from './item-search-history'
 
 /** at rest the frame loop sleeps, waking to run its body this often, so nothing that changed without waking it waits longer */
 const IDLE_TICK_MS = 250
@@ -150,6 +151,7 @@ export class GameScreen {
   private get mapShown(): boolean { return this.presentation === 'flat-map' }
   private mapHold = new MapHold()
   private mapFloatingInteract = false
+  private itemSearchHistory = new ItemSearchHistory()
   private session: Session
 
   private heading: import("@orbrun/scene").Dir8 = 0
@@ -450,7 +452,7 @@ export class GameScreen {
         } else if (shortcut.tab) this.openActionTab(shortcut.tab)
         else if (id === 'find') this.uiOp('findItems')
         else if (id === 'force-attack') this.runner.execute(FORCE_ATTACK)
-        else if (id === 'level-items') this.runner.findItems(true)
+        else if (id === 'level-items') this.runner.findItems('.')
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
           if (shortcut.mode === 'command' || shortcut.mode === mode) this.runner.send(shortcut.message)
@@ -461,6 +463,7 @@ export class GameScreen {
         this.inputFrom('touch')
         this.prepareInput()
         if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.overlays.hasClientOverlay) return
+        if ((id === 'forget-map' || id === 'unforget-map') && deriveMode(this.session.state) !== 'levelmap') return
         this.inputActed()
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
@@ -500,6 +503,9 @@ export class GameScreen {
       actionTab: (to) => this.openActionTab(to),
       swipe: (step) => this.touchPress(step > 0 ? 'DR' : 'DL'),
       typed: () => this.wake(),
+      onItemSearchSubmitted: query => {
+        if (this.hasTouchInput || this.touchControls) this.itemSearchHistory.record(query)
+      },
     })
     this.runner = new Runner(session, {
       context: () => this.ctx,
@@ -520,6 +526,10 @@ export class GameScreen {
         this.mapHold.begin(performance.now())
         // a frame after the wait, so a hold nothing came for is let go even on a still screen
         setTimeout(() => this.wake(), 1600)
+      },
+      onItemSearchSubmitted: (query, prompt) => {
+        this.overlays.markSearchSubmitted(prompt)
+        this.itemSearchHistory.record(query)
       },
     })
     this.ctx = deriveContext(session.state, session.scene, this.heading, 'micro')
@@ -2602,13 +2612,21 @@ export class GameScreen {
         })))
         break
       }
-      case 'findItems':
+      case 'findItems': {
         if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
+        const recent = this.touchControls ? this.itemSearchHistory.recent() : []
         this.overlays.showChoices('Find items', [
-          { label: 'Items on this level', sub: 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems(true) },
-          { label: 'Search items…', sub: 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems(false) },
-        ])
+          { label: 'Items on this level', sub: 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems('.') },
+          { label: 'Search items…', sub: 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
+        ], undefined, recent.length ? {
+          title: 'Recent searches',
+          choices: recent.map(query => ({
+            label: query,
+            run: () => this.runner.findItems(query),
+          })),
+        } : undefined)
         break
+      }
       case 'scrollLog':
         if (arg) this.hud.scrollLog(arg)
         break
