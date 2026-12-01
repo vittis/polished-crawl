@@ -460,7 +460,7 @@ test.describe('touch layout editor', () => {
     ])
   })
 
-  test('starts with one empty shortcut and appends without shifting the other buttons', smoke, async ({ page }) => {
+  test('starts expanded with one empty shortcut and appends without shifting the other buttons', smoke, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.install()
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
@@ -490,14 +490,13 @@ test.describe('touch layout editor', () => {
     const fourth = slots.getByRole('button', { name: 'Shortcut 4: Rest', exact: true })
 
     await expect(toggle).toBeVisible()
-    const closed = (await toggle.boundingBox())!
-    await expect(slots).toBeHidden()
-    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const handle = (await toggle.boundingBox())!
+    expect(page.viewportSize()!.width - (handle.x + handle.width)).toBeGreaterThanOrEqual(24)
     await expect(add).toBeInViewport({ ratio: 1 })
-    expect(await toggle.boundingBox()).toEqual(closed)
     await expect(list.getByRole('button')).toHaveCount(1)
     const firstBounds = (await add.boundingBox())!
-    expect(firstBounds.y).toBeCloseTo(closed.y + closed.height + 4)
+    expect(firstBounds.y).toBeCloseTo(handle.y + handle.height + 4)
     await add.tap()
     await choose('rest', /^Rest 5$/)
     await expect(list.getByRole('button')).toHaveCount(2)
@@ -554,8 +553,6 @@ test.describe('touch layout editor', () => {
     expect(await sent()).toEqual([restKey])
 
     await page.reload()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await toggle.tap()
     const saved = slots.getByRole('button', { name: 'Shortcut 1: Shopping list & gold' })
     await expect(saved).toBeInViewport({ ratio: 1 })
     await saved.tap()
@@ -584,13 +581,12 @@ test.describe('touch layout editor', () => {
       return moved
     }
 
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const originalScroll = await pageScroll()
     const systemMenu = page.getByRole('button', { name: 'Open system menu', exact: true })
     await expect(systemMenu).toBeVisible()
     const corner = (await systemMenu.boundingBox())!
     await dragToggle({ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 })
-    await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -617,11 +613,10 @@ test.describe('touch layout editor', () => {
     expect(await pageScroll()).toEqual(originalScroll)
     expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([])
 
-    await page.reload()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(await toggle.boundingBox()).toEqual(moved)
     await toggle.tap()
-    await expect(slots).toHaveCSS('transform', 'none')
+    await expect(slots).toBeHidden()
+    await page.reload()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(add).toBeInViewport({ ratio: 1 })
     expect(await toggle.boundingBox()).toEqual(moved)
   })
@@ -642,7 +637,11 @@ test.describe('touch layout editor', () => {
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     const arrow = () => toggle.evaluate(button => Number.parseFloat(getComputedStyle(button, '::after').rotate) % 360)
     const testOpening = async (axis: 'x' | 'y', sign: number, angle: number, count: number) => {
-      const closed = (await toggle.boundingBox())!
+      await expect(toggle).toBeVisible()
+      const handle = (await toggle.boundingBox())!
+      await toggle.tap()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(await toggle.boundingBox()).toEqual(handle)
       expect(await arrow()).toBe(angle)
       await toggle.tap()
       await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -650,20 +649,16 @@ test.describe('touch layout editor', () => {
       for (let index = 0; index < count; index++) await expect(buttons.nth(index)).toBeInViewport({ ratio: 1 })
       await expect(buttons.nth(count)).not.toBeInViewport()
       expect(await arrow()).toBe((angle + 180) % 360)
-      expect(await toggle.boundingBox()).toEqual(closed)
+      expect(await toggle.boundingBox()).toEqual(handle)
       const first = (await buttons.first().boundingBox())!
       const second = (await buttons.nth(1).boundingBox())!
       expect((second[axis] - first[axis]) * sign).toBeGreaterThan(0)
       const panel = (await slots.boundingBox())!
       const size = axis === 'x' ? 'width' : 'height'
-      if (sign > 0) expect(closed[axis] + closed[size] + 4).toBeCloseTo(panel[axis])
-      else expect(panel[axis] + panel[size] + 4).toBeCloseTo(closed[axis])
-      await toggle.tap()
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(await toggle.boundingBox()).toEqual(closed)
+      if (sign > 0) expect(handle[axis] + handle[size] + 4).toBeCloseTo(panel[axis])
+      else expect(panel[axis] + panel[size] + 4).toBeCloseTo(handle[axis])
     }
 
-    await expect(toggle).toBeVisible()
     await testOpening('y', 1, 315, 3)
     await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
@@ -1261,6 +1256,9 @@ test('puts the drawer beside swapped movement controls and restores existing ass
   const [handle, movement] = await Promise.all([toggle.boundingBox(), dpad.boundingBox()])
   await toggle.focus()
   await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(slots).toBeHidden()
+  await page.keyboard.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(slots).toHaveCSS('transform', 'none')
   const drawer = (await slots.boundingBox())!
@@ -1298,7 +1296,6 @@ test.describe('shortcut drawer targeting', () => {
     const fireKey = { msg: 'input', text: 'f' }
     const lookKey = { msg: 'input', text: 'x' }
 
-    await toggle.tap()
     await fire.tap()
     await expect.poll(sent).toEqual([fireKey])
     await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
@@ -1925,7 +1922,6 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const dart = rail.getByRole('button', { name: /Magic Dart/ })
       const drawerToggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
       const firstShortcut = page.getByRole('group', { name: 'Canvas shortcuts' }).getByRole('button', { name: 'Add shortcut' })
-      if (portrait) await drawerToggle.tap()
       await dart.tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'z' })
       await receive({ msg: 'msgs', messages: [{ text: 'Cast which spell? (? or * to list)', channel: MSGCH.PROMPT }] })

@@ -61,6 +61,7 @@ const MAP_PAN_RATE = 0.12
 const MAP_SCALE_STEP = 10
 const MAP_SCALE_MIN = 20
 const MAP_SCALE_MAX = 300
+const PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET = 24
 /** DCSS `LOS_DEFAULT_RANGE` is 7. WebTiles `show_diameter` includes the maximum radius of 8. */
 const STANDARD_SIGHT_SPAN = 15
 const SHOW_DIAMETER = 17
@@ -839,7 +840,7 @@ export class GameScreen {
     const verticalDrawer = settings.shortcutDrawerDirection === 'Up' || settings.shortcutDrawerDirection === 'Down'
     const drawerTopInset = verticalDrawer ? Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP) : drawerInset
     this.hud.placeShortcutDrawer(phone?.portrait ? {
-      left: Math.min(px.left + px.width, this.grid.width - insets.right),
+      left: Math.min(px.left + px.width, this.grid.width - insets.right) - PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET,
       top: Math.max(px.top, insets.top) + drawerTopInset,
       bottom: px.top + px.height - drawerInset,
     } : phone?.landscapeShortcuts, this.grid, phone?.portrait, settings)
