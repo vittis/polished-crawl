@@ -1,6 +1,6 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
-import { settingsGlyph, spellbookLayoutGlyph } from './glyphs'
+import { spellbookGlyph } from './glyphs'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, defaultSettings, type ShortcutDrawerDirection } from './settings'
@@ -74,12 +74,12 @@ export class SpellLayout {
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
     onclick: () => this.edit(),
-  }, spellbookLayoutGlyph())
+  }, spellbookGlyph('edit'))
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
     'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
-  }, spellbookLayoutGlyph())
+  }, spellbookGlyph('drawer'))
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
   })
@@ -194,12 +194,10 @@ export class SpellLayout {
     surface.style.setProperty('--spell-height', this.height(this.mobile) + 'px')
     surface.classList.toggle('spell-keys', showKeys)
     if (detached && this.track.parentElement !== this.drawerPanel) {
-      this.launcher.replaceChildren(settingsGlyph())
       this.track.append(this.launcher)
       this.drawerPanel.append(this.track)
     } else if (!detached && this.track.parentElement !== this.root) {
       this.closeDrawer()
-      this.launcher.replaceChildren(spellbookLayoutGlyph())
       this.root.append(this.track, this.launcher)
     }
     const trackDirection = detached ? direction : 'Right'

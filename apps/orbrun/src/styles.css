@@ -2570,6 +2570,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
+  --drawer-control-ink: #a2a2a7;
+  --drawer-control-active-ink: #c6c6cb;
   --drawer-slide-x: 0px;
   --drawer-slide-y: 0px;
   --drawer-pan: pan-y;
@@ -2596,7 +2598,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   background: var(--drawer-button-bg);
-  color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
+  color: var(--drawer-control-ink);
   cursor: grab;
   pointer-events: auto;
   touch-action: none;
@@ -2604,8 +2606,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   -webkit-tap-highlight-color: transparent;
 }
 .shortcut-drawer-toggle[data-moving] {
-  border-color: var(--gold);
-  color: var(--gold-bright);
+  border-color: currentColor;
   cursor: grabbing;
 }
 .shortcut-drawer-toggle::after {
@@ -2620,8 +2621,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-toggle[aria-expanded="true"]::after {
   rotate: calc(var(--drawer-arrow) + 180deg);
 }
-.shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
-  color: var(--gold-bright);
+.shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"], [data-moving]) {
+  color: var(--drawer-control-active-ink);
 }
 .shortcut-drawer-panel {
   position: absolute;
@@ -2682,7 +2683,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel button:disabled > * { opacity: 0.55; }
 .shortcut-drawer .shortcut-drawer-add {
   border-style: dashed;
-  color: var(--gold);
+  color: var(--drawer-control-ink);
+}
+.shortcut-drawer .shortcut-drawer-add:not(:disabled):is(:hover, :focus-visible, :active) {
+  color: var(--drawer-control-active-ink);
+  border-color: currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
   .hud > .shortcut-drawer { --drawer-duration: 0ms; }

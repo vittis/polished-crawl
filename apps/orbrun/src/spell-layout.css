@@ -54,6 +54,10 @@
   outline: 1px solid var(--accent);
   outline-offset: -2px;
 }
+.spellbar, .spell-drawer {
+  --spell-icon: #b9a8dc;
+  --spell-icon-active: #e3d5ff;
+}
 .spell-settings {
   width: 24px;
   height: var(--spell-slot);
@@ -62,20 +66,23 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink-dim);
-  font-size: 15px;
+  color: var(--spell-icon);
+  font-size: 22px;
   pointer-events: auto;
   cursor: pointer;
 }
 .spellbar > .spell-settings {
   border-inline-start: 1px solid rgb(255 255 255 / 16%);
-  color: var(--gold);
 }
-.spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
+.spell-settings:is(:hover, :focus-visible) { color: var(--spell-icon-active); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 
 .hud > .shortcut-drawer.spell-drawer { --drawer-button-bg: rgb(10 10 14 / 82%); }
-.spell-drawer .spell-drawer-toggle { color: var(--gold); font-size: 17px; }
+.spell-drawer-toggle {
+  --drawer-control-ink: var(--spell-icon);
+  --drawer-control-active-ink: var(--spell-icon-active);
+  font-size: 21px;
+}
 .spell-drawer .spell-drawer-toggle::after { content: none; }
 .spell-drawer .spell-drawer-panel {
   display: flex;
