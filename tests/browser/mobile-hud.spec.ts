@@ -395,7 +395,7 @@ test.describe('touch layout editor', () => {
     const showAll = editor.getByRole('checkbox', { name: 'Show all actions' })
     const search = editor.getByRole('searchbox')
     const actions = editor.getByRole('group', { name: 'Available actions' })
-    const gold = actions.getByRole('button', { name: /^Show gold\b/ })
+    const gold = actions.getByRole('button', { name: /^Shopping list & gold\b/ })
     await expect(showAll).not.toBeChecked()
     await search.fill('rest')
     await expect(actions.getByRole('button', { name: /^Rest\b/ })).toBeVisible()
@@ -403,6 +403,8 @@ test.describe('touch layout editor', () => {
     await expect(actions.getByText('No matching actions.')).toBeVisible()
     await showAll.check()
     await expect(search).toHaveValue('gold')
+    await expect(gold).toBeVisible()
+    await search.fill('shopping list')
     await expect(gold).toBeVisible()
 
     await editor.getByRole('button', { name: 'Hold action', exact: true }).tap()
@@ -441,7 +443,7 @@ test.describe('touch layout editor', () => {
       await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     const rest = slots.getByRole('button', { name: 'Shortcut 1: Rest', exact: true })
-    const gold = slots.getByRole('button', { name: 'Shortcut 2: Show gold', exact: true })
+    const gold = slots.getByRole('button', { name: 'Shortcut 2: Shopping list & gold', exact: true })
     const third = slots.getByRole('button', { name: 'Shortcut 3: Quaff', exact: true })
     const fourth = slots.getByRole('button', { name: 'Shortcut 4: Rest', exact: true })
 
@@ -468,7 +470,7 @@ test.describe('touch layout editor', () => {
     await search.fill('gold')
     await expect(dialog.getByText('No matching actions.')).toBeVisible()
     await dialog.getByRole('checkbox', { name: 'Show all actions' }).check()
-    await choose('gold', /^Show gold\b/)
+    await choose('gold', /^Shopping list & gold\b/)
     expect(await gold.boundingBox()).toEqual(secondBounds)
     const thirdBounds = await add.boundingBox()
     await add.tap()
@@ -514,7 +516,7 @@ test.describe('touch layout editor', () => {
     await page.reload()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.tap()
-    const saved = slots.getByRole('button', { name: 'Shortcut 1: Show gold' })
+    const saved = slots.getByRole('button', { name: 'Shortcut 1: Shopping list & gold' })
     await expect(saved).toBeInViewport({ ratio: 1 })
     await saved.tap()
     await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
@@ -1033,14 +1035,14 @@ test.describe('touch layout editor', () => {
     const button = (name: string) => dialog.getByRole('button', { name, exact: true })
     const preview = dialog.getByRole('group', { name: 'Button positions' })
     await edit.tap()
-    await expect(button('Top left, Show gold')).toBeVisible()
+    await expect(button('Top left, Shopping list & gold')).toBeVisible()
     const showAll = dialog.getByRole('checkbox', { name: 'Show all actions' })
     await expect(showAll).not.toBeChecked()
-    await expect(button('Show gold Selected')).toBeVisible()
+    await expect(button('Shopping list & gold Selected')).toBeVisible()
     await expect(select.locator('optgroup[label="Built-in"] option')).toHaveText(['Default', 'Melee', 'Caster', 'Ranged'])
     for (const [name, actions, holds] of [
       ['Melee', ['Skills', 'Gear', 'Abilities', 'Evoke', 'Explore', 'Fight'], ['Hold Map']],
-      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Memorise spell', 'Hold Map']],
+      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Spell library', 'Hold Map']],
       ['Ranged', ['Skills', 'Gear', 'Quiver', 'Fire', 'Explore', 'Autofire'], ['Hold Throw item', 'Hold Map']],
     ] as const) {
       await select.selectOption(name)
@@ -1052,9 +1054,9 @@ test.describe('touch layout editor', () => {
     }
     await dialog.getByRole('searchbox').fill('gold')
     await showAll.check()
-    await dialog.getByRole('button', { name: /^Show gold/ }).tap()
-    await expect(button('Top left, Show gold')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Show gold Selected' })).toBeDisabled()
+    await dialog.getByRole('button', { name: /^Shopping list & gold/ }).tap()
+    await expect(button('Top left, Shopping list & gold')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Shopping list & gold Selected' })).toBeDisabled()
     await button('Top middle left, Gear').tap()
     await dialog.getByRole('searchbox').fill('find down')
     await button('Find down >').tap()
@@ -1074,7 +1076,7 @@ test.describe('touch layout editor', () => {
     await expect(select).toHaveValue('personal:Javelins')
     await expect(button('Save as preset…')).toBeHidden()
     await button('Close layout editor').tap()
-    await expect(hud.getByRole('button', { name: 'Show gold' })).toBeVisible()
+    await expect(hud.getByRole('button', { name: 'Shopping list & gold' })).toBeVisible()
     await page.reload()
     await edit.tap()
     await select.selectOption({ label: 'Javelins' })
@@ -1209,7 +1211,7 @@ test('puts the drawer beside swapped movement controls and restores existing ass
   await page.goto('/testbed/map-lifecycle.html')
   const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
   const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
-  const gold = slots.getByRole('button', { name: 'Shortcut 1: Show gold' })
+  const gold = slots.getByRole('button', { name: 'Shortcut 1: Shopping list & gold' })
   const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
   await expect(page.locator('canvas.view')).toBeVisible()
   await expect(toggle).toBeHidden()

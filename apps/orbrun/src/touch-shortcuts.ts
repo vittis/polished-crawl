@@ -34,7 +34,7 @@ const overrides: Record<string, Partial<Shortcut>> = {
   CMD_DISPLAY_MAP: { label: 'Map', source: 'map' },
   CMD_EXPLORE: { label: 'Explore', source: 'explore' },
   CMD_AUTOFIGHT: { label: 'Fight', source: 'fight' },
-  CMD_AUTOFIRE: { label: 'Autofire', group: 'Quick actions', key: 'Shift+Tab', message: cm.key(Keys.CK_SHIFT_TAB) },
+  CMD_AUTOFIRE: { group: 'Quick actions', key: 'Shift+Tab', message: cm.key(Keys.CK_SHIFT_TAB) },
   CMD_FIRE: { label: 'Fire', source: 'quiver' },
   CMD_FIRE_ITEM_NO_QUIVER: { label: 'Throw item', aliases: 'fire throw missile without changing quiver' },
   CMD_LOOK_AROUND: { label: 'Examine', source: 'examine' },
@@ -42,7 +42,7 @@ const overrides: Record<string, Partial<Shortcut>> = {
   CMD_MAP_FIND_DOWNSTAIR: { label: 'Find down' },
   CMD_MAP_FIND_UPSTAIR: { label: 'Find up' },
   CMD_SEARCH_STASHES: { label: 'Search items…' },
-  CMD_REST: { label: 'Rest', message: cm.key(Keys.CK_SHIFT_CLEAR) },
+  CMD_REST: { message: cm.key(Keys.CK_SHIFT_CLEAR) },
   CMD_PRIMARY_ATTACK: { label: 'Reach' },
 }
 for (const c of CATALOGUE) {
