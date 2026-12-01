@@ -45,22 +45,11 @@ export function settingsGlyph(): SVGSVGElement {
     n('circle', { cx: 12, cy: 12, r: 3.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }))
 }
 
-export function spellbookGlyph(purpose: 'edit' | 'drawer'): SVGSVGElement {
-  return svg(24, 24,
-    n('path', {
-      d: 'M2 6.5C5.5 5 9 5.5 12 8c3-2.5 6.5-3 10-1.5V20c-3.5-1.5-7-1-10 1.5C9 19 5.5 18.5 2 20ZM12 8v13.5',
-      fill: 'currentColor', 'fill-opacity': 0.2, stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linejoin': 'round',
-    }),
-    n('path', {
-      d: 'M5.5 10c1.2-.2 2.4 0 3.5.6m-3.5 3c1.2-.2 2.4 0 3.5.6',
-      fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round',
-    }),
-    purpose === 'edit'
-      ? n('path', {
-        d: 'M12 18l2.4-6.6Q16.5 5.5 23 3q0 6-4.2 9.9l-3.1.8L13 18.5Z',
-        fill: '#eadcff', stroke: '#18141f', 'stroke-width': 1.2, 'stroke-linejoin': 'round',
-      })
-      : n('path', { d: 'm17 8.5 1.1 3.4 3 1.1-3 1.1-1.1 3.4-1.1-3.4-3-1.1 3-1.1Z', fill: 'currentColor' }))
+export function editGlyph(): SVGSVGElement {
+  return svg(24, 24, n('path', {
+    d: 'm3 21 1.7-6.2L16.5 3 21 7.5 9.2 19.3ZM15 4.5 19.5 9',
+    fill: 'currentColor', stroke: '#18141f', 'stroke-width': 2, 'stroke-linejoin': 'round',
+  }))
 }
 
 function text(x: number, y: number, s: string, size = 12, weight = 700): SVGElement {

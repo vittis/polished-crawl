@@ -1,12 +1,13 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
-import { spellbookGlyph } from './glyphs'
+import { editGlyph, settingsGlyph } from './glyphs'
 import { TOUCH_BUTTON_H } from './grid/console'
-import { tileCanvas } from './overlays'
+import { commandTileId, tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, defaultSettings, type ShortcutDrawerDirection } from './settings'
 import type { Spell } from './spell-bar'
 import { SpellReorder } from './spell-reorder'
 import { ShortcutDrawerPosition, type DrawerBounds } from './touch-shortcut-drawer'
+import { touchShortcutIcon } from './touch-shortcut-icon'
 
 const STORAGE_KEY = 'orbrun.spell-layout.v1'
 const DRAWER_POSITION_KEY = 'orbrun.spell-drawer-position.v1'
@@ -68,18 +69,25 @@ function spellButton(spell: Spell, gd: Gamedata | null, size: number, action: ()
   return button
 }
 
+function spellCommandArt(gd: Gamedata | null, size: number) {
+  const id = commandTileId(gd, 'CMD_CAST_SPELL')
+  return id === undefined ? touchShortcutIcon('CMD_CAST_SPELL') : tileCanvas(gd, [{ t: id }], 1, size)
+}
+
 export class SpellLayout {
   private prefs = load()
   private track = h('div', { class: 'spell-track' })
+  private editArt = h('span', { class: 'spell-settings-art', 'aria-hidden': 'true' })
+  private editBadge = editGlyph()
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
     onclick: () => this.edit(),
-  }, spellbookGlyph('edit'))
+  }, h('span', { class: 'spell-settings-edit', 'aria-hidden': 'true' }, this.editArt, this.editBadge), settingsGlyph())
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
     'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
-  }, spellbookGlyph('drawer'))
+  })
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
   })
@@ -136,6 +144,8 @@ export class SpellLayout {
       this.key = key
       this.reorder.cancel()
       this.closeBarEditor()
+      this.editArt.replaceChildren(spellCommandArt(gd, 20))
+      this.drawerToggle.replaceChildren(spellCommandArt(gd, 18))
       const { scrollLeft, scrollTop } = this.track
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, mobile ? 30 : DESKTOP_SLOT, () => this.hooks.tap(spell))]))
       const children = orderedSpells(view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!)
