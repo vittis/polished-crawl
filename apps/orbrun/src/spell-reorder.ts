@@ -16,8 +16,6 @@ type Drag = {
   rect?: DOMRect
   ghost?: HTMLElement
 }
-type DragOptions = { touch?: 'direct'; scrollParent?: HTMLElement }
-
 /** Pick up a spell with a mouse drag or a touch hold in any scroll direction. */
 export class SpellReorder {
   enabled = true
@@ -27,7 +25,7 @@ export class SpellReorder {
   private scrollFrame = 0
   private motion = new Map<HTMLElement, Animation>()
 
-  constructor(private track: HTMLElement, private onDrop: (names: string[], moved: string) => void, private options: DragOptions = {}) {
+  constructor(private track: HTMLElement, private onDrop: (names: string[], moved: string) => void, private clipParent?: HTMLElement) {
     track.addEventListener('pointerdown', ev => this.start(ev))
     track.addEventListener('pointermove', ev => this.update(ev))
     track.addEventListener('pointerup', ev => {
@@ -92,7 +90,7 @@ export class SpellReorder {
     if (item?.parentElement !== this.track || this.items().length < 2) return
     const drag: Drag = { pointer: ev.pointerId, item, startX: ev.clientX, startY: ev.clientY, x: ev.clientX, y: ev.clientY }
     this.drag = drag
-    if (ev.pointerType === 'touch' && this.options.touch !== 'direct') {
+    if (ev.pointerType === 'touch') {
       drag.hold = window.setTimeout(() => this.pickUp(drag), TOUCH_HOLD_MS)
     }
   }
@@ -103,7 +101,7 @@ export class SpellReorder {
     drag.x = ev.clientX
     drag.y = ev.clientY
     if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= DRAG_DISTANCE) {
-      if (ev.pointerType === 'touch' && this.options.touch !== 'direct') { this.cancel(); return }
+      if (ev.pointerType === 'touch') { this.cancel(); return }
       this.pickUp(drag)
     }
     if (drag.ghost) this.place(drag)
@@ -131,7 +129,7 @@ export class SpellReorder {
   }
 
   private visibleBounds(track = this.track.getBoundingClientRect()) {
-    const parent = this.options.scrollParent?.getBoundingClientRect()
+    const parent = this.clipParent?.getBoundingClientRect()
     return parent ? {
       top: Math.max(track.top, parent.top), bottom: Math.min(track.bottom, parent.bottom),
       left: Math.max(track.left, parent.left), right: Math.min(track.right, parent.right),
@@ -158,8 +156,8 @@ export class SpellReorder {
       if (d < distance) { distance = d; nearest = index }
     }
     this.move(drag.item, nearest)
-    const scroller = this.options.scrollParent ?? this.track
-    const vertical = scroller !== this.track || this.direction === 'Up' || this.direction === 'Down'
+    const scroller = this.track
+    const vertical = this.direction === 'Up' || this.direction === 'Down'
     const reverse = this.direction === 'Up' || this.direction === 'Left'
     const size = vertical ? visible.bottom - visible.top : visible.right - visible.left
     const position = vertical ? drag.y - visible.top : drag.x - visible.left

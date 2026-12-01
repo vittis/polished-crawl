@@ -59,6 +59,14 @@ describe('settings storage boundary', () => {
     expect(JSON.parse(store.get(key)!)).toEqual({ touchMovementWidth: 45, touchActionsWidth: 57 })
   })
 
+  it('converts the combined drawer fade to independent opacities', () => {
+    store.set(key, JSON.stringify({ shortcutDrawerTransparency: 35, shortcutDrawerContentOpacity: 80 }))
+    const settings = getSettings()
+    expect(settings).toMatchObject({ shortcutDrawerBackgroundOpacity: 42, shortcutDrawerContentOpacity: 80 })
+    saveSettings(settings)
+    expect(JSON.parse(store.get(key)!)).toEqual({ shortcutDrawerBackgroundOpacity: 42, shortcutDrawerContentOpacity: 80 })
+  })
+
   it('handles unavailable storage and returns independent defaults', () => {
     vi.stubGlobal('localStorage', {
       getItem() { throw new Error('blocked') },

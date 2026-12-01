@@ -1,3 +1,4 @@
+import { HOLD_MS } from './bindings'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
 import type { ShortcutDrawerDirection } from './settings'
@@ -6,7 +7,8 @@ type Point = { x: number; y: number }
 export type DrawerBounds = { left: number; right: number; top: number; bottom: number }
 type DefaultPlacement = Pick<DrawerBounds, 'top' | 'bottom'> & ({ left: number } | { anchorX: number })
 type Orientation = 'portrait' | 'landscape'
-type Press = { pointer: number; start: Point; center: Point; moved: boolean }
+type Press = { pointer: number; start: Point; center: Point; moved: boolean; timer?: number }
+type HoldAction = { enabled: () => boolean; activate: () => void }
 type DrawerGeometry = { direction: ShortcutDrawerDirection; span: number; thickness: number }
 
 const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
@@ -40,14 +42,33 @@ export class ShortcutDrawerPosition {
   private press?: Press
   placed = false
 
-  constructor(private drawer: HTMLElement, private toggle: HTMLButtonElement, activate: () => void, private positionKey = POSITION_KEY) {
+  constructor(
+    private drawer: HTMLElement, private toggle: HTMLButtonElement, activate: () => void,
+    private positionKey = POSITION_KEY, hold?: HoldAction,
+  ) {
     this.positions = loadPositions(positionKey)
     drawer.style.setProperty('--drawer-toggle-size', TOGGLE_SIZE + 'px')
     toggle.addEventListener('click', ev => { if (!ev.detail) activate() })
+    if (hold) {
+      toggle.addEventListener('keydown', ev => {
+        if (ev.key !== 'Enter' || !ev.shiftKey || !hold.enabled()) return
+        ev.preventDefault()
+        if (!ev.repeat) hold.activate()
+      })
+      // A held touch can open the dialog before release, so suppress its compatibility click.
+      toggle.addEventListener('touchstart', ev => {
+        if (hold.enabled()) ev.preventDefault()
+      }, { passive: false })
+    }
     toggle.addEventListener('contextmenu', ev => ev.preventDefault())
     toggle.addEventListener('pointerdown', ev => {
       if (ev.button !== 0 || !ev.isPrimary || this.press) return
       this.press = { pointer: ev.pointerId, start: { x: ev.clientX, y: ev.clientY }, center: this.center, moved: false }
+      if (hold?.enabled()) this.press.timer = window.setTimeout(() => {
+        if (!hold.enabled()) return
+        this.cancel(false)
+        hold.activate()
+      }, HOLD_MS)
       toggle.setPointerCapture(ev.pointerId)
     })
     toggle.addEventListener('pointermove', ev => {
@@ -56,6 +77,7 @@ export class ShortcutDrawerPosition {
       const dx = ev.clientX - press.start.x, dy = ev.clientY - press.start.y
       if (!press.moved) {
         if (Math.hypot(dx, dy) < DRAG_SLOP) return
+        window.clearTimeout(press.timer)
         press.moved = true
         toggle.setAttribute('data-moving', '')
       }
@@ -85,6 +107,7 @@ export class ShortcutDrawerPosition {
   cancel(releaseCapture = true) {
     const press = this.press
     if (!press) return
+    window.clearTimeout(press.timer)
     this.press = undefined
     if (releaseCapture && this.toggle.hasPointerCapture(press.pointer)) this.toggle.releasePointerCapture(press.pointer)
     this.toggle.removeAttribute('data-moving')

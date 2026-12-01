@@ -71,7 +71,6 @@ export interface HudHooks {
   onTouchExtra(id: TouchExtra): void
   /** a spell on the spell bar was tapped (spell-bar.ts SpellBar) */
   onSpellTap(spell: Spell): void
-  onSpellbook(): void
 }
 
 export interface MonsterHoverPreview {
@@ -336,9 +335,7 @@ export class Hud {
   private drawerPanel = h('div', {
     id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
   }, this.drawerList)
-  private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true, style: {
-    '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px',
-  } }, this.drawerToggle, this.drawerPanel)
+  private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
     () => this.setShortcutDrawerOpen(this.drawerPanel.inert))
   private drawerButtons: HTMLButtonElement[] = []
@@ -362,7 +359,6 @@ export class Hud {
   spellRow = false
   private spellLayout = new SpellLayout({
     tap: spell => this.hooks.onSpellTap(spell),
-    book: () => this.hooks.onSpellbook(),
     edit: () => { this.cancelTouchPresses(); this.hooks.onEditLayout() },
     changed: () => this.hooks.onLayoutSaved(false),
   })
@@ -409,7 +405,7 @@ export class Hud {
   }
 
   private editorFromSettings = false
-  openLayoutEditor(settingsPreview?: ReturnType<typeof shortcutPreview>) {
+  openLayoutEditor(settingsPreview?: ReturnType<typeof shortcutPreview>, spells?: readonly Spell[], gd?: Gamedata | null) {
     if (this.editingLayout || !(settingsPreview || this.previewShortcut)) return
     this.editorFromSettings = !!settingsPreview
     this.cancelTouchPresses()
@@ -418,7 +414,7 @@ export class Hud {
       this.shortcuts = layout
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
-    })
+    }, this.spellLayout.editorPanel(spells, gd))
     this.editor = editor
     editor.dialog.addEventListener('close', () => {
       if (this.editor === editor) this.editor = undefined
@@ -507,12 +503,18 @@ export class Hud {
 
   placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, settings: Settings) {
     const { left, right, top, bottom } = grid.insets
+    const buttonSize = Math.round(TOUCH_BUTTON_H * settings.shortcutDrawerSize / 100)
+    const gap = settings.shortcutDrawerSpacing
+    this.shortcutDrawer.style.setProperty('--tb-w', buttonSize + 'px')
+    this.shortcutDrawer.style.setProperty('--drawer-gap', gap + 'px')
+    this.shortcutDrawer.style.setProperty('--drawer-background-opacity', String(settings.shortcutDrawerBackgroundOpacity / 100))
+    this.shortcutDrawer.style.setProperty('--drawer-content-opacity', String(settings.shortcutDrawerContentOpacity / 100))
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
     }, portrait === false, {
       direction: settings.shortcutDrawerDirection,
-      span: settings.shortcutDrawerVisibleCount * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP,
-      thickness: TOUCH_BUTTON_H,
+      span: settings.shortcutDrawerVisibleCount * (buttonSize + gap) - gap,
+      thickness: buttonSize,
     })
   }
 
@@ -777,6 +779,7 @@ export class Hud {
       bottom: mobile && !portrait ? mobile.barTop : viewPx.top + viewPx.height,
     })
     this.spellbar.classList.toggle('beside', this.touchBeside)
+    this.spellLayout.limitDockedHeight(mobile?.spellHeightLimit === undefined ? undefined : mobile.spellHeightLimit - MOBILE_GAP)
     if (mobile) {
       this.touchbar.classList.toggle('dock-interact', mobile.dockInteract)
       this.touchbar.classList.toggle('edit-in-gap', mobile.editInGap)
