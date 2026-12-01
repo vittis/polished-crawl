@@ -1957,6 +1957,7 @@ a.item.beside {
 /* The WebTiles stats pane (player.js / game.html). Its text widths are in grid/stats.ts. */
 .stats {
   overflow: hidden;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -2408,7 +2409,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  touch-action: pan-y;
   box-shadow: 0 -1px rgb(255 255 255 / 12%);
 }
 .hud.mobile-landscape > .stats {
@@ -3543,6 +3543,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   margin: 0 0 0.6em;
   font: inherit;
   white-space: pre-wrap;
+}
+
+.popup .body.message-history {
+  touch-action: pan-x pan-y;
 }
 
 .popup .footer,

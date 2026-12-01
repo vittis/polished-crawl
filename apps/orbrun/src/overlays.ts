@@ -2070,7 +2070,10 @@ export class Overlays {
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
         const body = h('div', { class: 'body', html: tag === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) })
         el.append(body)
-        if (tag === 'message_history' || (!tag && formattedStringToText(title) === 'Message History')) {
+        const plainTitle = formattedStringToText(title)
+        // Crawl's message replay opens an untitled, untagged scroller at the end.
+        if (tag === 'message_history' || (!tag && (plainTitle === 'Message History' || (!plainTitle && d.start_at_end === true)))) {
+          body.classList.add('message-history')
           body.style.fontSize = `${getSettings().messageHistoryTextScale * 100}%`
           if (top) this.attachHistoryPinch(body)
         }
