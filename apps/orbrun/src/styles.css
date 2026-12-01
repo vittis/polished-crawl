@@ -2590,7 +2590,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
-  --drawer-surface: rgb(13 12 17 / 58%);
+  --drawer-surface: #17151b;
+  --drawer-border: rgb(255 255 255 / 18%);
   width: calc(var(--drawer-tab) + var(--drawer-panel-width));
   transform: translate(-100%, -50%);
   overflow: clip;
@@ -2606,16 +2607,19 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   transform: translateX(var(--drawer-panel-width));
 }
 .shortcut-drawer-toggle {
+  position: relative;
+  z-index: 1;
   flex: none;
   width: var(--drawer-tab);
   height: var(--tb-w);
   display: grid;
   place-items: center;
   padding: 0 6px 0 10px;
-  border: 0;
+  border: 1px solid var(--drawer-border);
+  border-right: 0;
   border-radius: 8px 0 0 8px;
   background: var(--drawer-surface);
-  color: rgb(239 225 184 / 67%);
+  color: var(--ink-dim);
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
@@ -2623,10 +2627,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-toggle::after {
   content: '';
-  width: 6px;
-  height: 6px;
-  border-left: 1.5px solid;
-  border-bottom: 1.5px solid;
+  width: 7px;
+  height: 7px;
+  border-left: 2px solid;
+  border-bottom: 2px solid;
   transform: rotate(45deg);
   transition: transform var(--drawer-duration) ease;
 }
@@ -2636,7 +2640,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-toggle[aria-expanded="true"]::after {
   transform: rotate(225deg);
 }
-.shortcut-drawer-toggle:focus-visible {
+.shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
   color: var(--gold-bright);
 }
 .shortcut-drawer-list {
@@ -2646,10 +2650,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-panel {
   flex: none;
-  width: var(--drawer-panel-width);
+  width: calc(var(--drawer-panel-width) + 1px);
+  margin-inline-start: -1px;
   padding: var(--drawer-gap);
+  padding-inline-start: calc(var(--drawer-gap) + 1px);
   border-radius: 9px 0 0 9px;
   background: var(--drawer-surface);
+  box-shadow: inset 0 0 0 1px var(--drawer-border);
 }
 .shortcut-drawer-panel[inert] {
   visibility: hidden;
@@ -2675,29 +2682,15 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   touch-action: pan-y;
 }
 .drawer-shortcut > * { pointer-events: none; }
-.shortcut-drawer-panel .tb {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-}
-.shortcut-drawer-panel .drawer-shortcut-empty {
-  background: rgb(255 255 255 / 5%);
-  color: rgb(239 225 184 / 55%);
-}
-.drawer-shortcut-empty .shortcut-plus {
-  width: 10px;
-  height: 10px;
+.shortcut-drawer-panel button:hover { border-color: var(--gold); }
+.shortcut-drawer .drawer-shortcut-empty {
+  border-style: dashed;
+  color: var(--ink-dim);
 }
 .shortcut-drawer .shortcut-drawer-add {
   height: var(--drawer-add);
+  border-style: dashed;
   color: var(--gold);
-}
-@media (hover: hover) {
-  .shortcut-drawer-toggle:hover { color: var(--gold-bright); }
-  .shortcut-drawer-panel .tb:hover { background: rgb(255 255 255 / 9%); }
-}
-.shortcut-drawer-panel .tb:is(:active, .down) {
-  background: rgb(255 212 92 / 15%);
 }
 .mobile-landscape .shortcut-drawer {
   width: var(--tb-w);
@@ -2713,6 +2706,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   width: var(--tb-w);
   height: var(--drawer-tab);
   padding: 10px 0 6px;
+  border-right: 1px solid var(--drawer-border);
+  border-bottom: 0;
   border-radius: 8px 8px 0 0;
 }
 .mobile-landscape .shortcut-drawer-toggle::after { transform: rotate(135deg); }
@@ -2720,7 +2715,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: rotate(315deg); }
 .mobile-landscape .shortcut-drawer-panel {
   width: var(--tb-w);
-  padding: var(--drawer-gap) 0;
+  margin-inline-start: 0;
+  margin-block-start: -1px;
+  padding: calc(var(--drawer-gap) + 1px) 0 var(--drawer-gap);
   border-radius: 0;
 }
 .mobile-landscape .shortcut-drawer-list {
