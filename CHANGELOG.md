@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.5-hotfix.2 — 2026-12-01
+
+- The main menu shows separate character summaries for confirmed ongoing runs, including when you have both a Stable and a Trunk run. Play Offline checks the saves on your device even when an engine installation record is missing.
+
 ## 0.1.5-hotfix.1 — 2026-12-01
 
 - **Customize your spell bar.** The touch layout editor has a Spells tab with tile size and spacing sliders and a matching preview. Detached spell drawers open when first detached and remember whether they were open. You can hold the toggle to open the editor in place of the edit button at the end of the drawer.
