@@ -1,6 +1,8 @@
+import type { ShortcutDrawerDirection } from './settings'
+
 const DRAG_DISTANCE = 6
 const TOUCH_HOLD_MS = 250
-const EDGE_SCROLL_PX = 24
+const EDGE_SCROLL_PX = 16
 
 type Drag = {
   pointer: number
@@ -15,9 +17,10 @@ type Drag = {
   ghost?: HTMLElement
 }
 
-/** A horizontally scrollable list that picks up a spell with a mouse drag or a touch hold. */
+/** Pick up a spell with a mouse drag or a touch hold in any scroll direction. */
 export class SpellReorder {
   enabled = true
+  direction: ShortcutDrawerDirection = 'Right'
   private drag?: Drag
   private suppressClick = false
   private scrollFrame = 0
@@ -116,19 +119,27 @@ export class SpellReorder {
     let distance = Infinity
     let nearest = 0
     const x = drag.x - bounds.left + this.track.scrollLeft
-    const y = drag.y - bounds.top
+    const y = drag.y - bounds.top + this.track.scrollTop
     for (const [index, item] of this.items().entries()) {
       const d = Math.hypot(x - item.offsetLeft - item.offsetWidth / 2, y - item.offsetTop - item.offsetHeight / 2)
       if (d < distance) { distance = d; nearest = index }
     }
     this.move(drag.item, nearest)
-    const gutter = Math.min(EDGE_SCROLL_PX, bounds.width / 4)
-    const left = drag.x - bounds.left < gutter && this.track.scrollLeft > 0
-    const right = bounds.right - drag.x < gutter && this.track.scrollLeft + this.track.clientWidth < this.track.scrollWidth
-    if (!this.scrollFrame && (left || right)) {
+    const vertical = this.direction === 'Up' || this.direction === 'Down'
+    const reverse = this.direction === 'Up' || this.direction === 'Left'
+    const size = vertical ? bounds.height : bounds.width
+    const position = vertical ? drag.y - bounds.top : drag.x - bounds.left
+    const scroll = vertical ? this.track.scrollTop : this.track.scrollLeft
+    const range = vertical ? this.track.scrollHeight - this.track.clientHeight : this.track.scrollWidth - this.track.clientWidth
+    const gutter = Math.min(EDGE_SCROLL_PX, size / 4)
+    const towardStart = position < gutter && scroll > (reverse ? -range : 0)
+    const towardEnd = size - position < gutter && scroll < (reverse ? 0 : range)
+    if (!this.scrollFrame && (towardStart || towardEnd)) {
+      const delta = towardStart ? -6 : 6
       this.scrollFrame = requestAnimationFrame(() => {
         this.scrollFrame = 0
-        this.track.scrollLeft += left ? -6 : 6
+        if (vertical) this.track.scrollTop += delta
+        else this.track.scrollLeft += delta
         this.place(drag)
       })
     }

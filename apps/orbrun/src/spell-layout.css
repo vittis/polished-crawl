@@ -50,7 +50,7 @@
   border: 1px solid var(--accent);
   pointer-events: none;
 }
-.spellbar :is(.spell-tile, .spell-settings):focus-visible {
+:is(.spellbar, .spell-drawer) :is(.spell-tile, .spell-settings):focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -2px;
 }
@@ -70,6 +70,51 @@
 .spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 
+.hud > .shortcut-drawer.spell-drawer { --drawer-button-bg: rgb(10 10 14 / 82%); }
+.spell-drawer .spell-drawer-toggle { color: var(--gold); font-size: 15px; }
+.spell-drawer .spell-drawer-toggle::after { content: none; }
+.spell-drawer .spell-drawer-panel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: var(--drawer-list-span);
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--drawer-button-bg);
+}
+.spell-drawer:is([data-side='up'], [data-side='down']) .spell-drawer-panel {
+  flex-direction: column;
+  width: var(--spell-height);
+  max-width: none;
+  max-height: var(--drawer-list-span);
+}
+.spell-drawer[data-side='up'] .spell-drawer-panel { flex-direction: column-reverse; }
+.spell-drawer[data-side='left'] .spell-drawer-panel { flex-direction: row-reverse; }
+.spell-drawer-panel .spell-track { flex: 0 1 auto; min-height: 0; }
+.spell-drawer:is([data-side='up'], [data-side='down']) .spell-track {
+  width: var(--spell-height);
+  overflow: hidden auto;
+  touch-action: pan-y;
+  writing-mode: vertical-lr;
+}
+.spell-drawer:is([data-side='left'], [data-side='up']) .spell-track { direction: rtl; }
+.spell-drawer-panel .spell-track .spell-tile {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: var(--spell-slot);
+  height: var(--spell-slot);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: inherit;
+  writing-mode: horizontal-tb;
+  direction: ltr;
+}
+.spell-drawer-panel .spell-tile.down { filter: brightness(1.4); }
+.spell-drawer-panel .spell-tile.short { opacity: 0.4; }
+.spell-drawer-panel .spell-tile.lit { box-shadow: inset 0 0 0 1px var(--accent); }
+
 .spell-key { display: none; }
 .spell-keys .spell-key, .spell-keys.spell-drag-ghost .spell-key {
   display: block;
@@ -84,7 +129,7 @@
   font: 10px/12px var(--mono);
   pointer-events: none;
 }
-.spellbar .spell-tile.spell-drag-origin, .spell-layout-editor .spell-tile.spell-drag-origin { opacity: 0.2; }
+:is(.spellbar, .spell-drawer-panel, .spell-layout-editor) .spell-tile.spell-drag-origin { opacity: 0.2; }
 .spell-sortable .spell-tile:active { cursor: grabbing; }
 .spell-tile.spell-drag-ghost {
   position: fixed;
@@ -115,6 +160,7 @@
 .spell-layout-editor header, .spell-layout-editor footer { flex: none; }
 .spell-layout-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 12px 14px;
   overflow: auto;
@@ -135,7 +181,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-.spell-row-choices label, .spell-layout-options label {
+.spell-row-choices label, .spell-layout-options label, .spell-placement label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -180,7 +226,17 @@
 .spell-position span, .spell-order-help { color: var(--ink-dim); font-size: 12px; }
 .spell-order-help { margin: 6px 0 0; }
 .spell-layout-options { border-top: 1px solid var(--edge); }
-.spell-layout-options label { padding: 0; }
+.spell-layout-options label, .spell-placement > label { padding: 0; }
+.spell-drawer-options { padding: 0 8px; border-left: 1px solid var(--brass-edge); }
+.spell-drawer-options label { justify-content: space-between; font-size: 12px; }
+.spell-drawer-options select {
+  min-height: 32px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: #10150f;
+  color: inherit;
+  font: inherit;
+}
 .spell-layout-editor footer { padding: 8px 14px; border-top: 1px solid var(--edge); }
 .spell-layout-editor footer button { padding: 0 14px; }
 .spell-layout-editor .spell-done { border-color: var(--brass-edge); color: var(--gold-bright); }
@@ -191,7 +247,7 @@
   .spell-row-choices label { padding-inline: 5px; font-size: 12px; white-space: nowrap; }
   .spell-layout-body section {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 94px;
     gap: 0 8px;

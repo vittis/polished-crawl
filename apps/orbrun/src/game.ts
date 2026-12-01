@@ -721,8 +721,8 @@ export class GameScreen {
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
     const minimap = characterReady && !this.session.loading && this.session.scene.cells.size > 0 && settings.showMinimap
     // Reserve the spell bar's height while the level map hides its buttons.
-    const spells = this.spellsShown()
-    const spellHeight = spells ? this.hud.spellHeight(mobile) + (mobile ? MOBILE_GAP : 6) : 0
+    const dockedSpellHeight = this.spellsShown() ? this.hud.spellHeight(mobile) : 0
+    const spellHeight = dockedSpellHeight ? dockedSpellHeight + (mobile ? MOBILE_GAP : 6) : 0
     const spellRows = Math.max(0, Math.ceil(spellHeight / g.ch) - 1)
     const touch = this.touchControls && (characterReady || barRows > 0)
     const watching = this.session.watching
@@ -822,7 +822,7 @@ export class GameScreen {
       bottom: px.top + px.height - drawerInset,
     } : phone?.landscapeShortcuts, this.grid, phone?.portrait, settings)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
-    this.hud.spellRow = spells
+    this.hud.spellRow = dockedSpellHeight > 0
     this.hud.layout(this.grid, cells, free, {
       stats: hideStats, sidebar: hideSidebar, messages: hideMessages, levelMap: mapView,
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
@@ -1703,7 +1703,7 @@ export class GameScreen {
     if (this.hud?.editingLayout) return
     const target = ev.target as HTMLElement | null
     if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
-    if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer()) {
+    if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer(target)) {
       ev.preventDefault()
       return
     }

@@ -365,7 +365,7 @@ export class Hud {
     changed: () => this.hooks.onLayoutSaved(false),
   })
   private spellbar = this.spellLayout.root
-  spellHeight(mobile: boolean) { return this.spellLayout.height(mobile) }
+  spellHeight(mobile: boolean) { return this.spellLayout.dockedHeight(mobile) }
   /** the touch bar stands at the right column's foot, under the minimap, not along the view's (console.ts touchBeside) */
   touchBeside = false
   private mobile: MobileDungeon | null = null
@@ -496,7 +496,8 @@ export class Hud {
     this.drawerPanel.inert = !open
   }
 
-  closeShortcutDrawer() {
+  closeShortcutDrawer(target: HTMLElement) {
+    if (this.spellLayout.drawer.contains(target)) return this.spellLayout.closeDrawer()
     if (this.drawerPanel.inert) return false
     this.setShortcutDrawerOpen(false)
     return true
@@ -506,7 +507,11 @@ export class Hud {
     const { left, right, top, bottom } = grid.insets
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
-    }, portrait === false, settings)
+    }, portrait === false, {
+      direction: settings.shortcutDrawerDirection,
+      span: settings.shortcutDrawerVisibleCount * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP,
+      thickness: TOUCH_BUTTON_H,
+    })
   }
 
   renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
@@ -563,7 +568,7 @@ export class Hud {
     this.root = h('div', { class: 'hud' })
     this.editLayout.addEventListener('click', () => this.openLayoutEditor())
     this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
-    this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer)
+    this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer, this.spellLayout.drawer)
     this.minimapButton.append(this.minimapCanvas, this.minimapWindow)
     this.sidebar.append(this.minimapButton, this.monsters, this.sidebarFoot)
     // Layout changes can fire pointerover under a stationary cursor when a
@@ -758,6 +763,11 @@ export class Hud {
     this.menubar.style.top = at.top + at.height + 'px'
     this.menubar.style.transform = 'translateY(-100%)'
     this.menuKey = ''
+    const { left, right, top, bottom: insetBottom } = host.insets
+    this.spellLayout.placeDrawer({ left, right: host.width - right, top, bottom: host.height - insetBottom }, !portrait, {
+      left: viewPx.left, right: viewPx.left + viewPx.width, top: Math.max(top, viewPx.top),
+      bottom: mobile && !portrait ? mobile.barTop : viewPx.top + viewPx.height,
+    })
     this.spellbar.classList.toggle('beside', this.touchBeside)
     if (mobile) {
       this.touchbar.classList.toggle('dock-interact', mobile.dockInteract)
