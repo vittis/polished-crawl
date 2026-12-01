@@ -1,7 +1,7 @@
 import { BUMP_SPEED, bumpTiming } from '@orbrun/scene'
 import { BUMP_STRENGTH, BURST_VARIATION, DEATH_SIZE_SCALING, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
-import { defaultSettings, getSettings, SHORTCUT_DRAWER_DIRECTIONS, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
+import { defaultSettings, getSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
 import { isPhone } from './grid/host'
 import { LAYOUT_PRESETS } from './grid/layout'
 import { MINIMAP_ALIGNMENTS, MINIMAP_SIZES } from './minimap'
@@ -211,7 +211,9 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
     'Show the controls at the bottom of menus. Auto hides them in touch layouts, where the action tiles provide the controls.', String),
   ...TOUCH_SIZE_ROWS,
   interfaceRow('Touch controls', 'Shortcut drawer direction', 'shortcutDrawerDirection', SHORTCUT_DRAWER_DIRECTIONS,
-    'Choose where the shortcut drawer opens. Auto opens left in portrait and up in landscape.', String),
+    'Choose which direction the shortcuts appear from the toggle.', String),
+  interfaceRow('Touch controls', 'Visible shortcut buttons', 'shortcutDrawerVisibleCount', SHORTCUT_DRAWER_VISIBLE_COUNTS,
+    'Set how many drawer buttons are visible before you need to scroll, including Add.', String),
   interfaceRow('Touch controls', 'Hide in-game editor button', 'hideEditTouchLayout', [false, true], 'Hide the editor shortcut during play. You can still open Edit touch layout here.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Action panel', 'showActionPanel', [true, false], 'Show the shortcut panel with the game menu, wands and other usable items.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Character panel scale', 'characterPanelScale', [0.6, 0.7, 0.8, 0.9, 1], 'Shrink the corner stats panel, including its bars and portrait.', percent),

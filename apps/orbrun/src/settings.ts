@@ -6,7 +6,8 @@ import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
-export const SHORTCUT_DRAWER_DIRECTIONS = ['Auto', 'Left', 'Right', 'Up', 'Down'] as const
+export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
+export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 export type ShortcutDrawerDirection = typeof SHORTCUT_DRAWER_DIRECTIONS[number]
 
 export interface Settings {
@@ -59,6 +60,7 @@ export interface Settings {
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
+  shortcutDrawerVisibleCount: number
   showActionPanel: boolean
   characterPanelScale: number
   touchMovementWidth: number
@@ -140,7 +142,8 @@ export const defaultSettings: Settings = {
   menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
-  shortcutDrawerDirection: 'Auto',
+  shortcutDrawerDirection: 'Down',
+  shortcutDrawerVisibleCount: 3,
   showActionPanel: true,
   characterPanelScale: 1,
   touchMovementWidth: 0,
@@ -199,6 +202,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
+  shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
   messageLines: { min: 2, max: 20, integer: true, auto: true },
 }
 

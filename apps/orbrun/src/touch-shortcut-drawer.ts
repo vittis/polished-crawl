@@ -1,13 +1,13 @@
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
-import type { ShortcutDrawerDirection } from './settings'
-import { STARTER_DRAWER_SLOTS } from './touch-shortcuts'
+import { defaultSettings, type Settings } from './settings'
 
 type Point = { x: number; y: number }
 type Edges = { left: number; right: number; top: number; bottom: number }
 type DefaultPlacement = Omit<Edges, 'right'>
 type Orientation = 'portrait' | 'landscape'
 type Press = { pointer: number; start: Point; center: Point; moved: boolean }
+type DrawerSettings = Pick<Settings, 'shortcutDrawerDirection' | 'shortcutDrawerVisibleCount'>
 
 const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
 const TOGGLE_SIZE = 24
@@ -30,21 +30,15 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max))
 }
 
-function listHeight(space: number) {
-  // Keep room for Add whenever another full row fits, even while Add is hidden.
-  const rows = clamp(Math.floor((space + MOBILE_GAP) / (TOUCH_BUTTON_H + MOBILE_GAP)), 0, STARTER_DRAWER_SLOTS + 1)
-  return rows ? rows * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP : 0
-}
-
 export class ShortcutDrawerPosition {
   private positions = loadPositions()
   private orientation: Orientation = 'portrait'
-  private direction: ShortcutDrawerDirection = 'Auto'
+  private settings: DrawerSettings = defaultSettings
   private frame?: Edges
   private defaults?: DefaultPlacement
   private center: Point = { x: 0, y: 0 }
   private press?: Press
-  fits = false
+  placed = false
 
   constructor(private drawer: HTMLElement, private toggle: HTMLButtonElement, activate: () => void) {
     drawer.style.setProperty('--drawer-toggle-size', TOGGLE_SIZE + 'px')
@@ -100,11 +94,11 @@ export class ShortcutDrawerPosition {
     if (press.moved) this.layout()
   }
 
-  place(defaults: DefaultPlacement | null | undefined, frame: Edges | null, landscape: boolean, direction: ShortcutDrawerDirection) {
+  place(defaults: DefaultPlacement | null | undefined, frame: Edges | null, landscape: boolean, settings: DrawerSettings) {
     const orientation = landscape ? 'landscape' : 'portrait'
-    if (orientation !== this.orientation || direction !== this.direction || !frame) this.cancel()
+    if (orientation !== this.orientation || !frame) this.cancel()
     this.orientation = orientation
-    this.direction = direction
+    this.settings = settings
     this.frame = frame ?? undefined
     this.defaults = defaults ?? undefined
     this.layout(this.press?.moved ? this.center : undefined)
@@ -114,53 +108,50 @@ export class ShortcutDrawerPosition {
     const frame = this.frame
     const defaults = this.defaults
     const saved = this.positions[this.orientation]
-    this.fits = false
+    this.placed = false
     if (!frame || !(defaults || saved || drag)) return
 
     const landscape = this.orientation === 'landscape'
-    const side = this.direction === 'Auto' ? (landscape ? 'Up' : 'Left') : this.direction
+    const { shortcutDrawerDirection: side, shortcutDrawerVisibleCount: count } = this.settings
     const vertical = side === 'Up' || side === 'Down'
-    const backward = side === 'Left' || side === 'Up'
     const custom = drag ?? (saved && {
       x: frame.left + saved.x * (frame.right - frame.left),
       y: frame.top + saved.y * (frame.bottom - frame.top),
     })
     const top = Math.max(frame.top, defaults?.top ?? frame.top)
     const bottom = Math.min(frame.bottom, defaults?.bottom ?? frame.bottom)
-    const toggleSpace = vertical ? TOGGLE_SIZE + 2 * MOBILE_GAP : 0
-    const height = listHeight(bottom - top - toggleSpace)
-      || (custom ? listHeight(frame.bottom - frame.top - toggleSpace) : 0)
-    if (!height) return
-    // Measure from the closed toggle. The open toggle travels past the list, whose
-    // height depends on the available space alone so editing or dragging won't resize it.
-    const travel = (vertical ? height : TOUCH_BUTTON_H) + 2 * MOBILE_GAP
-    const track = custom ? frame : { ...frame, top, bottom }
-    const preferred = custom ?? {
+    const extent = count * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP
+    const gap = RADIUS + MOBILE_GAP
+    const defaultCenter = {
       x: (defaults?.left ?? frame.right) + (landscape ? TOUCH_BUTTON_H / 2 : -RADIUS),
-      y: landscape ? (side === 'Down' ? top + RADIUS : bottom - RADIUS) : (top + bottom) / 2,
+      y: (top + bottom) / 2,
     }
-    const x = vertical ? clamp(preferred.x, frame.left + TOUCH_BUTTON_H / 2, frame.right - TOUCH_BUTTON_H / 2)
-      : clamp(preferred.x, frame.left + RADIUS + (backward ? travel : 0), frame.right - RADIUS - (backward ? 0 : travel))
-    const y = vertical
-      ? clamp(preferred.y, track.top + RADIUS + (backward ? travel : 0), track.bottom - RADIUS - (backward ? 0 : travel))
-      : clamp(preferred.y, track.top + RADIUS, track.bottom - RADIUS)
-
-    const panelEdge = RADIUS - MOBILE_GAP
-    const panelLeft = vertical ? x - TOUCH_BUTTON_H / 2
-      : backward ? x + panelEdge - TOUCH_BUTTON_H : x - panelEdge
-    const panelTop = vertical ? backward ? y + panelEdge - height : y - panelEdge
-      : clamp(y - height / 2, track.top, track.bottom - height)
-    const slide = backward ? -travel : travel
-    this.fits = true
+    switch (side) {
+      case 'Down': defaultCenter.y = Math.max(top + RADIUS, Math.min(defaultCenter.y, bottom - gap - extent)); break
+      case 'Up': defaultCenter.y = Math.min(bottom - RADIUS, Math.max(defaultCenter.y, top + gap + extent)); break
+      case 'Right': defaultCenter.x = Math.min(defaultCenter.x, frame.right - gap - extent); break
+    }
+    const preferred = custom ?? defaultCenter
+    // Only the toggle itself needs to stay inside the safe area when dragged.
+    const x = clamp(preferred.x, frame.left + RADIUS, frame.right - RADIUS)
+    const y = clamp(preferred.y, frame.top + RADIUS, frame.bottom - RADIUS)
+    const halfTile = TOUCH_BUTTON_H / 2
+    const panelLeft = vertical ? clamp(x - halfTile, frame.left, frame.right - TOUCH_BUTTON_H)
+      : side === 'Left' ? x - gap : x + gap
+    const panelTop = vertical ? side === 'Up' ? y - gap : y + gap
+      : clamp(y - halfTile, frame.top, frame.bottom - TOUCH_BUTTON_H)
+    // The rail scrolls in the space on its selected side. Its size never constrains the toggle.
+    const room = vertical
+      ? side === 'Up' ? panelTop - frame.top : frame.bottom - panelTop
+      : side === 'Left' ? panelLeft - frame.left : frame.right - panelLeft
+    this.placed = true
     this.center = { x, y }
     this.drawer.dataset.side = side.toLowerCase()
     const style = this.drawer.style
-    style.left = x + 'px'
-    style.top = y + 'px'
-    style.setProperty('--drawer-panel-x', panelLeft - x + 'px')
-    style.setProperty('--drawer-panel-y', panelTop - y + 'px')
-    style.setProperty('--drawer-list-height', height + 'px')
-    style.setProperty('--drawer-travel-x', (vertical ? 0 : slide) + 'px')
-    style.setProperty('--drawer-travel-y', (vertical ? slide : 0) + 'px')
+    style.setProperty('--drawer-x', x + 'px')
+    style.setProperty('--drawer-y', y + 'px')
+    style.setProperty('--drawer-panel-x', panelLeft + 'px')
+    style.setProperty('--drawer-panel-y', panelTop + 'px')
+    style.setProperty('--drawer-list-span', Math.max(0, Math.min(extent, room)) + 'px')
   }
 }

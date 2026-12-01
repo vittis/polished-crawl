@@ -24,7 +24,7 @@ export interface HoldProgress {
   fraction: number
 }
 import { glyph, glyphName } from './glyphs'
-import { defaultSettings, type Settings, type ShortcutDrawerDirection } from './settings'
+import { defaultSettings, type Settings } from './settings'
 import type { Context } from './context'
 import type { Button, DiagonalButton, PadKind, VirtualButton } from './gamepad'
 import type { InputDevice } from './game'
@@ -431,7 +431,8 @@ export class Hud {
       this.drawerPreview?.(sample, id, SLOT_CELLS[0], null)
       return sample.querySelector('canvas')
     }, id => {
-      this.drawerShortcuts[index] = id
+      if (id === null) this.drawerShortcuts.splice(index, 1)
+      else this.drawerShortcuts[index] = id
       saveDrawerShortcuts(this.drawerShortcuts)
       this.hooks.onLayoutSaved(false)
     })
@@ -472,8 +473,7 @@ export class Hud {
     this.listenForTouchRelease(button)
     button.addEventListener('click', ev => {
       const id = this.drawerShortcuts[index]
-      if (!id) this.openDrawerShortcut(index)
-      else if (!ev.detail) this.hooks.onShortcut(id)
+      if (id && !ev.detail) this.hooks.onShortcut(id)
     })
     button.addEventListener('keydown', ev => {
       if (ev.key === 'Enter' && ev.shiftKey) {
@@ -499,15 +499,15 @@ export class Hud {
     return true
   }
 
-  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, direction: ShortcutDrawerDirection) {
+  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, settings: Settings) {
     const { left, right, top, bottom } = grid.insets
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
-    }, portrait === false, direction)
+    }, portrait === false, settings)
   }
 
   renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
-    const visible = available && this.drawerPosition.fits
+    const visible = available && this.drawerPosition.placed
     if (this.shortcutDrawer.hidden !== !visible) {
       this.shortcutDrawer.hidden = !visible
       if (!visible) {
@@ -527,7 +527,12 @@ export class Hud {
     const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.mode, ctx.examining, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
     if (this.drawerKey === key) return
     this.drawerKey = key
-    this.drawerAdd.hidden = this.drawerShortcuts.includes(null)
+    while (this.drawerButtons.length > this.drawerShortcuts.length) {
+      const button = this.drawerButtons.pop()!
+      this.releaseTouchButton(button, true)
+      if (button === document.activeElement) (editable ? this.drawerAdd : this.drawerToggle).focus({ preventScroll: true })
+      button.remove()
+    }
     while (this.drawerButtons.length < this.drawerShortcuts.length) {
       const button = this.drawerShortcutButton(this.drawerButtons.length)
       this.drawerButtons.push(button)
@@ -541,19 +546,9 @@ export class Hud {
       if (disabled && !button.disabled) this.releaseTouchButton(button, true)
       button.disabled = disabled
       const slot = 'Shortcut ' + (index + 1)
-      if (!id) {
-        button.className = 'tb drawer-shortcut drawer-shortcut-empty'
-        button.replaceChildren(h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }))
-        button.setAttribute('aria-label', 'Assign ' + slot.toLowerCase())
-        button.setAttribute('aria-haspopup', 'dialog')
-        button.removeAttribute('aria-description')
-        button.removeAttribute('aria-pressed')
-        return
-      }
       preview(button, id, SLOT_CELLS[0], null)
       button.classList.add('drawer-shortcut')
       button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
-      button.removeAttribute('aria-haspopup')
       if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
       else button.removeAttribute('aria-description')
     })

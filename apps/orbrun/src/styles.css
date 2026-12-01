@@ -2590,18 +2590,23 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
-  width: 0;
-  height: 0;
+  --drawer-slide-x: 0px;
+  --drawer-slide-y: 0px;
+  --drawer-pan: pan-y;
+  inset: 0;
+  overflow: clip;
   pointer-events: none;
 }
-.shortcut-drawer[data-side="left"] { --drawer-arrow: 45deg; }
-.shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; }
-.shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; }
-.shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; }
+.shortcut-drawer[data-side="left"] { --drawer-arrow: 45deg; --drawer-slide-x: 16px; --drawer-pan: pan-x; }
+.shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; --drawer-slide-x: -16px; --drawer-pan: pan-x; }
+.shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; --drawer-slide-y: 16px; }
+.shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; --drawer-slide-y: -16px; }
 .shortcut-drawer-toggle {
   position: absolute;
   /* Keep a dragged toggle reachable even over the system menu button. */
   z-index: 42;
+  left: var(--drawer-x);
+  top: var(--drawer-y);
   transform: translate(-50%, -50%);
   width: var(--drawer-toggle-size);
   height: var(--drawer-toggle-size);
@@ -2617,10 +2622,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--drawer-duration) ease;
-}
-.shortcut-drawer-toggle[aria-expanded="true"] {
-  transform: translate(calc(-50% + var(--drawer-travel-x)), calc(-50% + var(--drawer-travel-y)));
 }
 .shortcut-drawer-toggle[data-moving] {
   border-color: var(--gold);
@@ -2647,12 +2648,14 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   z-index: 3;
   left: var(--drawer-panel-x);
   top: var(--drawer-panel-y);
-  width: var(--tb-w);
+  width: max-content;
   transition: opacity var(--drawer-duration) ease, transform var(--drawer-duration) ease;
 }
+.shortcut-drawer[data-side="left"] .shortcut-drawer-panel { translate: -100% 0; }
+.shortcut-drawer[data-side="up"] .shortcut-drawer-panel { translate: 0 -100%; }
 .shortcut-drawer-panel[inert] {
   opacity: 0;
-  transform: translate(calc(0px - var(--drawer-travel-x)), calc(0px - var(--drawer-travel-y)));
+  transform: translate(var(--drawer-slide-x), var(--drawer-slide-y));
   visibility: hidden;
   transition: opacity var(--drawer-duration) ease, transform var(--drawer-duration) ease, visibility 0s var(--drawer-duration);
 }
@@ -2660,26 +2663,34 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: flex;
   flex-direction: column;
   gap: var(--drawer-gap);
-  height: var(--drawer-list-height);
-  overflow-y: auto;
+  width: var(--tb-w);
+  max-height: var(--drawer-list-span);
+  overflow: hidden auto;
   overflow-anchor: none;
-  overscroll-behavior-y: contain;
+  overscroll-behavior: contain;
   scrollbar-width: none;
-  touch-action: pan-y;
+  touch-action: var(--drawer-pan);
+}
+.shortcut-drawer:is([data-side="left"], [data-side="right"]) .shortcut-drawer-list {
+  flex-direction: row;
+  width: max-content;
+  max-width: var(--drawer-list-span);
+  height: var(--tb-w);
+  max-height: none;
+  overflow: auto hidden;
 }
 .shortcut-drawer[data-side="up"] .shortcut-drawer-list { flex-direction: column-reverse; }
+.shortcut-drawer[data-side="left"] .shortcut-drawer-list { flex-direction: row-reverse; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
 .shortcut-drawer-panel .tb {
   flex: none;
+  width: var(--tb-w);
   height: var(--tb-w);
   background-color: var(--drawer-button-bg);
   cursor: pointer;
-  touch-action: manipulation;
-}
-.shortcut-drawer-list button {
-  touch-action: pan-y;
+  touch-action: var(--drawer-pan);
 }
 .drawer-shortcut > * { pointer-events: none; }
 .drawer-shortcut > :is(canvas.tile, svg.glyph, .shortcut-icon) {
@@ -2689,15 +2700,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel button:not(:disabled):hover { border-color: var(--gold); }
 .shortcut-drawer-panel button:disabled { cursor: default; }
 .shortcut-drawer-panel button:disabled > * { opacity: 0.55; }
-.shortcut-drawer .drawer-shortcut-empty {
-  border-style: dashed;
-  color: var(--ink-dim);
-}
 .shortcut-drawer .shortcut-drawer-add {
   border-style: dashed;
   color: var(--gold);
 }
-.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .hud > .shortcut-drawer { --drawer-duration: 0ms; }
 }

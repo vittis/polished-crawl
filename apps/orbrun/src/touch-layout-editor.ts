@@ -3,7 +3,7 @@ import type { TouchCell } from './bindings'
 import { touchLayoutSizing } from './touch-layout-sizing'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
-import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS } from './settings'
+import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS } from './settings'
 import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 import { BUILTIN_PRESETS, defaultShortcutHold, defaultTouchLayout, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
@@ -267,11 +267,14 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
 
   const close = () => dialog.close()
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
-  const initialDirection = getSettings().shortcutDrawerDirection
+  const initial = getSettings()
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
-  direction.value = initialDirection
+  direction.value = initial.shortcutDrawerDirection
+  const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
+  visibleCount.value = String(initial.shortcutDrawerVisibleCount)
   const drawer = h('section', { class: 'layout-drawer-options', id: 'touch-layout-drawer', hidden: true },
-    h('label', null, 'Shortcut drawer direction', direction))
+    h('label', null, 'Shortcut drawer direction', direction),
+    h('label', null, 'Visible shortcut buttons', visibleCount))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
     'Tap to assign. Drag to swap. ',
     h('button', { type: 'button', onclick: () => {
@@ -287,6 +290,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     if (!sizing.panel.hidden) return sizing.reset()
     if (!drawer.hidden) {
       direction.value = defaultSettings.shortcutDrawerDirection
+      visibleCount.value = String(defaultSettings.shortcutDrawerVisibleCount)
       return
     }
     presetSelect.value = ''
@@ -296,10 +300,14 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
     const selectedDirection = SHORTCUT_DRAWER_DIRECTIONS.find(value => value === direction.value)
-    const directionChanged = selectedDirection !== undefined && selectedDirection !== initialDirection
+    const directionChanged = selectedDirection !== undefined && selectedDirection !== initial.shortcutDrawerDirection
+    const selectedCount = Number(visibleCount.value)
+    const countChanged = selectedCount !== initial.shortcutDrawerVisibleCount
     if (directionChanged) settings.shortcutDrawerDirection = selectedDirection
-    if (sizingChanged || directionChanged) saveSettings(settings)
-    save(snapshot(), sizingChanged || directionChanged)
+    if (countChanged) settings.shortcutDrawerVisibleCount = selectedCount
+    const settingsChanged = sizingChanged || directionChanged || countChanged
+    if (settingsChanged) saveSettings(settings)
+    save(snapshot(), settingsChanged)
     close()
   } }, 'Save layout')
   function layoutTab(label: string, panel: HTMLElement) {
