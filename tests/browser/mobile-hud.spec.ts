@@ -623,7 +623,7 @@ test.describe('touch layout editor', () => {
 
     await expect(toggle).toBeVisible()
     await testOpening('y', 1, 315, 3)
-    await openHudSettings(page)
+    await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const next = settings.getByRole('button', { name: 'Shortcut drawer direction next', exact: true })
     await next.tap()
