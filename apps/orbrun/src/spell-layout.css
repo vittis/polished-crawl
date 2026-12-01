@@ -67,6 +67,7 @@
   pointer-events: auto;
   cursor: pointer;
 }
+.spellbar .spell-settings { color: var(--gold); }
 .spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 

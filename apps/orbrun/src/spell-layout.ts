@@ -56,7 +56,7 @@ export class SpellLayout {
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
     onclick: () => this.edit(),
-  }, settingsGlyph())
+  }, spellbookLayoutGlyph())
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
@@ -180,9 +180,11 @@ export class SpellLayout {
     surface.style.setProperty('--spell-height', this.height(this.mobile) + 'px')
     surface.classList.toggle('spell-keys', showKeys)
     if (detached && this.track.parentElement !== this.drawerPanel) {
+      this.launcher.replaceChildren(settingsGlyph())
       this.drawerPanel.append(this.track, this.launcher)
     } else if (!detached && this.track.parentElement !== this.root) {
       this.closeDrawer()
+      this.launcher.replaceChildren(spellbookLayoutGlyph())
       this.root.append(this.track, this.launcher)
     }
     const trackDirection = detached ? direction : 'Right'
