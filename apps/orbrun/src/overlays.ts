@@ -664,6 +664,7 @@ const PHONE_UPRIGHT = '(max-width: 600px)'
 export class Overlays {
   root: HTMLElement
   private hooks: OverlayHooks
+  private state: GameState | null = null
   private lastUiRev = -1
   private lastSuppressedPopup: Popup | undefined
   /** the skills screen as last laid out, for a resize to lay it out again when its room changes (`crtLayout`) */
@@ -881,6 +882,7 @@ export class Overlays {
   }
 
   update(state: GameState, suppressedPopup?: Popup) {
+    this.state = state
     if (state.rev.ui === this.lastUiRev && suppressedPopup === this.lastSuppressedPopup) return
     this.lastUiRev = state.rev.ui
     this.lastSuppressedPopup = suppressedPopup
@@ -1647,7 +1649,8 @@ export class Overlays {
     if (this.scrollTimer) return
     this.scrollTimer = window.setTimeout(() => {
       this.scrollTimer = null
-      if (!this.menuEl) return
+      // Crawl can close the menu before the next render removes its element.
+      if (!this.menuEl || !this.state || topMenu(this.state) !== this.menuTop) return
       const vis = this.menuVisible()
       if (!this.hooks.watching()) this.hooks.send(cm.menuScroll(vis.first, vis.last, this.hovered))
     }, 100)
