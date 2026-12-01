@@ -65,6 +65,61 @@ test('flat dungeon terrain and still actors reproduce the source pixels at fract
   expect(samples).toEqual([0.75, 1.25, 3].map(dpr => ({ dpr, still: [true, true, true], asleep: true, animated: true })))
 })
 
+test('spell targeting visibly marks the server’s range boundary and clears it afterward', smoke, async ({ page }) => {
+  await page.goto('/testbed/dungeon.html')
+  await page.waitForFunction(() => '__ready' in window)
+  const samples = await page.evaluate(() => {
+    const { renderer, scene, canvas, cellKey } = window as unknown as {
+      renderer: Render25d; scene: Scene; canvas: HTMLCanvasElement; cellKey: (x: number, y: number) => number
+    }
+    const template = [...scene.cells.values()].find(cell => cell.kind === 'floor' && cell.visibility === 'visible')!
+    const cells: Scene['cells'] = new Map([0, 1, 2, 3].map(x => [cellKey(x, 0), {
+      ...template, x, y: 0, glyph: ' ', visibility: x === 3 ? 'remembered' : 'visible',
+      flags: { ...template.flags, outOfRange: x > 0 },
+    }]))
+    const frame = { ...scene, cells, player: { x: 0, y: 0 }, billboards: [] }
+    const atlas = document.createElement('canvas')
+    atlas.width = atlas.height = 32
+    const texture = atlas.getContext('2d')!
+    texture.fillStyle = '#353538'
+    texture.fillRect(0, 0, 32, 32)
+    renderer.setTiles({
+      tile: () => ({ atlas: 'range-test', sx: 0, sy: 0, w: 32, h: 32, ox: 0, oy: 0, cell: 32 }),
+      atlas: () => atlas,
+      atlasNames: () => ['range-test'],
+    })
+    renderer.setOptions({ center: null, zoom: 1, animate: false, dynamicLighting: false, minibars: null })
+    const ctx = canvas.getContext('2d')!
+    return ([[960, 640, 1, 35], [390, 600, 3, 35], [390, 600, 1.25, null]] as const).map(([width, height, dpr, tilt]) => {
+      renderer.resize(width, height, dpr)
+      renderer.setOptions({ tilt })
+      const pixel = (x: number) => {
+        const p = renderer.project(x, 0)
+        return ctx.getImageData(Math.round(p.x * dpr), Math.round(p.y * dpr), 1, 1).data[0]
+      }
+      const draw = (aiming: boolean) => {
+        for (const cell of cells.values()) cell.flags.outOfRange = aiming && cell.x > 0
+        renderer.setScene({ ...frame, revision: frame.revision + (aiming ? 1 : 2) }, 0)
+        renderer.render(0)
+        return [0, 0.5, 1, 1.5, 2.5, 3].map(pixel)
+      }
+      const [inRange, boundary, outside, seam, memoryEdge, memory] = draw(true)
+      const cleared = draw(false)
+      return {
+        insideUnchanged: inRange === cleared[0],
+        dimmed: outside < cleared[2] * 0.5,
+        edgeVisible: boundary > cleared[1] * 3,
+        noInternalLine: seam === outside,
+        memoryUnchanged: memoryEdge <= cleared[4] && memory === cleared[5],
+        cleared: cleared[0] === cleared[1] && cleared[1] === cleared[2],
+      }
+    })
+  })
+  expect(samples).toEqual(Array.from({ length: 3 }, () => ({
+    insideUnchanged: true, dimmed: true, edgeVisible: true, noInternalLine: true, memoryUnchanged: true, cleared: true,
+  })))
+})
+
 test('projected terrain and small sprites retain fine detail when the view compresses tiles', smoke, async ({ page }) => {
   await page.goto('/testbed/dungeon.html')
   await page.waitForFunction(() => '__ready' in window)
