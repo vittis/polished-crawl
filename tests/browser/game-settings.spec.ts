@@ -134,6 +134,7 @@ test('switches touch layout tabs with the keyboard and remembers a dismissed tip
   const tiles = tabs.getByRole('tab', { name: 'Tiles' })
   const size = tabs.getByRole('tab', { name: 'Size' })
   const drawer = tabs.getByRole('tab', { name: 'Drawer' })
+  const spells = tabs.getByRole('tab', { name: 'Spells' })
   const tip = editor.getByText('Tap to assign. Drag to swap.', { exact: false })
   const dismiss = editor.getByRole('button', { name: 'Dismiss tip' })
 
@@ -151,6 +152,9 @@ test('switches touch layout tabs with the keyboard and remembers a dismissed tip
   await expect(sizing).toBeHidden()
   await expect(editor.getByRole('tabpanel', { name: 'Tiles' })).toBeVisible()
   await tiles.press('End')
+  await expect(spells).toBeFocused()
+  await expect(editor.getByRole('tabpanel', { name: 'Spells' })).toBeVisible()
+  await spells.press('ArrowLeft')
   await expect(drawer).toBeFocused()
   await drawer.press('ArrowLeft')
   await expect(height).toHaveAttribute('aria-valuetext', '125%')
