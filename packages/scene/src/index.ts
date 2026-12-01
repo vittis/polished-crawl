@@ -271,6 +271,26 @@ export function flashOf(cell: SceneCell | undefined): { r: number; g: number; b:
   return { r: f.r / 255, g: f.g / 255, b: f.b / 255, a: Math.min(1, f.a / 255) }
 }
 
+/** A uniform red tint over the visible dungeon is a view flash. */
+export function hasRedViewFlash(scene: Scene): boolean {
+  if (!scene.playerOnLevel) return false
+  let sample: SceneCell['flash']
+  let visible = 0
+  for (const cell of scene.cells.values()) {
+    if (cell.visibility !== 'visible') continue
+    const flash = cell.flash
+    if (!flash) return false
+    if (!sample) {
+      if (flash.a <= 0 || flash.r <= flash.g * 1.3 || flash.r <= flash.b * 1.3) return false
+      sample = flash
+    } else if (flash.r !== sample.r || flash.g !== sample.g || flash.b !== sample.b || flash.a !== sample.a) {
+      return false
+    }
+    visible++
+  }
+  return visible >= 2
+}
+
 export function getCell(scene: Scene, x: number, y: number): SceneCell | undefined {
   return scene.cells.get(cellKey(x, y))
 }
