@@ -398,27 +398,26 @@ test.describe('touch HUD shortcuts', () => {
   test('opens Innate Abilities from the character pane and learns its tip on confirmation', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
     const stats = page.locator('.hud .stats')
-    const tip = page.getByText('Tap for innate abilities', { exact: true })
+    const tip = page.locator('.touch-caption').filter({ hasText: 'Tap for innate abilities' })
     const mapTip = page.getByText('Tap for the level map', { exact: true })
     const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
     const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
     await expect(tip).toBeVisible()
-    const log = page.locator('.hud .messages')
-    const system = page.getByRole('button', { name: 'Open system menu' })
-    const bottom = async () => {
-      const { y, height } = (await tip.boundingBox())!
-      return y + height
-    }
-    expect(await bottom()).toBeLessThanOrEqual((await log.boundingBox())!.y)
-    await page.setViewportSize({ width: 740, height: 265 })
-    await expect.poll(async () => {
+    const expectTipCentered = () => expect.poll(async () => {
+      const pane = (await stats.boundingBox())!
       const caption = (await tip.boundingBox())!
-      return caption.x + caption.width <= (await system.boundingBox())!.x
-    }).toBe(true)
+      const dx = caption.x + caption.width / 2 - (pane.x + pane.width / 2)
+      const dy = caption.y + caption.height / 2 - (pane.y + pane.height / 2)
+      return Math.max(Math.abs(dx), Math.abs(dy))
+    }).toBeLessThanOrEqual(1)
+    await expectTipCentered()
+    await page.setViewportSize({ width: 740, height: 265 })
+    await expectTipCentered()
     const character = stats.getByText(/Mara the Slasher/)
     await character.click()
     expect(await sent()).toEqual([])
-    await character.tap()
+    const { x, y, width, height } = (await tip.boundingBox())!
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
     await expect.poll(sent).toEqual([{ msg: 'input', text: 'A' }])
     await expect(tip).toBeVisible()
     const title = 'Innate Abilities, Weirdness & Mutations'
