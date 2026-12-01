@@ -1144,6 +1144,58 @@ test('puts the drawer beside swapped movement controls and restores existing ass
   await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
 })
 
+test.describe('shortcut drawer targeting', () => {
+  test.use({ viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true })
+
+  test('keeps the drawer visible while aiming and examining', smoke, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('orbrun.portrait-shortcuts.v1', JSON.stringify(['CMD_FIRE', 'CMD_LOOK_AROUND', 'CMD_REST', 'CMD_TARGET_CYCLE_FORWARD']))
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const fire = slots.getByRole('button', { name: 'Shortcut 1: Fire' })
+    const examine = slots.getByRole('button', { name: 'Shortcut 2: Examine' })
+    const rest = slots.getByRole('button', { name: 'Shortcut 3: Rest' })
+    const nextTarget = slots.getByRole('button', { name: 'Shortcut 4: Next target' })
+    const add = slots.getByRole('button', { name: 'Add shortcut' })
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const fireKey = { msg: 'input', text: 'f' }
+    const lookKey = { msg: 'input', text: 'x' }
+
+    await toggle.tap()
+    await fire.tap()
+    await expect.poll(sent).toEqual([fireKey])
+    await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
+    await expect(rest).toBeDisabled()
+    await expect(add).toBeDisabled()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(slots).toBeVisible()
+    await expect(fire).toBeEnabled()
+
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(slots).toBeHidden()
+    await toggle.tap()
+    await nextTarget.tap()
+    await fire.tap()
+    const aimKeys = [fireKey, { msg: 'input', text: '+' }, fireKey]
+    await expect.poll(sent).toEqual(aimKeys)
+    await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
+    await expect(rest).toBeEnabled()
+    await expect(add).toBeEnabled()
+
+    await examine.tap()
+    await expect.poll(sent).toEqual([...aimKeys, lookKey])
+    await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
+    await expect(fire).toBeDisabled()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await examine.tap()
+    await expect.poll(sent).toEqual([...aimKeys, lookKey, { msg: 'input', text: 'v' }])
+  })
+})
+
 test.describe('tablet contextual action', () => {
   const viewport = { width: 979, height: 883 }
   test.use({ viewport, screen: viewport, isMobile: true, hasTouch: true })
@@ -1737,10 +1789,18 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await expect(book).toBeEnabled()
 
       const dart = rail.getByRole('button', { name: /Magic Dart/ })
+      const drawerToggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+      const firstShortcut = page.getByRole('group', { name: 'Canvas shortcuts' }).getByRole('button', { name: 'Assign shortcut 1' })
+      if (portrait) await drawerToggle.tap()
       await dart.tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'z' })
       await receive({ msg: 'msgs', messages: [{ text: 'Cast which spell? (? or * to list)', channel: MSGCH.PROMPT }] })
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'b' })
+      await receive({ msg: 'input_mode', mode: MouseMode.PROMPT })
+      if (portrait) {
+        await expect(firstShortcut).toBeDisabled()
+        await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true')
+      }
       await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
       await expect(dart).toHaveAttribute('aria-current', 'true')
       await expect(book).toBeDisabled()

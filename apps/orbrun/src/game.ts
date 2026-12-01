@@ -25,7 +25,7 @@ import { settingsGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
 import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
-import { SHORTCUTS } from './touch-shortcuts'
+import { SHORTCUTS, shortcutAvailableWhileTargeting } from './touch-shortcuts'
 import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
@@ -433,9 +433,12 @@ export class GameScreen {
         this.inputFrom('touch')
         this.prepareInput()
         if (this.overlays.hasClientOverlay || this.session.watching) return
-        if (this.ctx.mode !== 'command' && !(id === 'level-items' && this.ctx.mode === 'levelmap')) return
         const shortcut = SHORTCUTS.get(id)
         if (!shortcut) return
+        const mode = this.ctx.mode
+        if (mode === 'targeting') {
+          if (!shortcutAvailableWhileTargeting(shortcut, this.ctx.examining)) return
+        } else if (mode !== 'command' && !(id === 'level-items' && mode === 'levelmap')) return
         this.inputActed()
         this.wake()
         if (shortcut.source) {
@@ -446,7 +449,7 @@ export class GameScreen {
         else if (id === 'level-items') this.runner.findItems(true)
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
-          if (shortcut.mode === 'command') this.runner.send(shortcut.message)
+          if (shortcut.mode === 'command' || shortcut.mode === mode) this.runner.send(shortcut.message)
           else this.runner.shortcutIn(shortcut.mode, shortcut.message)
         }
       },
@@ -1024,7 +1027,8 @@ export class GameScreen {
     const hadFloatingInteract = this.hud.floatingInteract
     this.hud.update(st, this.session.scene, this.ctx, this.hooks.gamepad.kind, this.session.gamedata, this.session.watching, this.lastInput, settings.hints !== 'off', padLabels, held, !this.overlays.hasClientOverlay && !this.chat.capturing, !!ours, touch?.labels ?? null, touch?.mode)
     if (hadFloatingInteract !== this.hud.floatingInteract) this.relayout()
-    const shortcutsAvailable = st.phase === 'playing' && this.ctx.mode === 'command' && !this.mapShown
+    const dungeonInput = this.ctx.mode === 'command' || this.ctx.mode === 'targeting' || passing
+    const shortcutsAvailable = st.phase === 'playing' && dungeonInput && !this.mapShown
       && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
     this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
     // Reserve space for this frame's controls, including a menu's action rows.

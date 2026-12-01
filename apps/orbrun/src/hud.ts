@@ -8,7 +8,7 @@ import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, HOLD_MS, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, touchLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
-import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutLabel, showsQuiveredArt, SHORTCUTS, STARTER_DRAWER_SLOTS } from './touch-shortcuts'
+import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS, STARTER_DRAWER_SLOTS } from './touch-shortcuts'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
 import { editDrawerShortcut } from './touch-action-picker'
@@ -326,13 +326,14 @@ export class Hud {
   private drawerKey = ''
   private drawerSpace = 0
   private drawerFits = false
+  private drawerEditable = false
   private revealNewShortcut = false
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
     'aria-expanded': 'false', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {
-    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog',
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled: true,
   }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
   private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
   private drawerPanel = h('div', {
@@ -424,7 +425,7 @@ export class Hud {
   }
 
   private openDrawerShortcut(index: number, held = false) {
-    if (this.editingLayout || this.shortcutDrawer.hidden || this.drawerPanel.inert) return
+    if (!this.drawerEditable || this.editingLayout || this.shortcutDrawer.hidden || this.drawerPanel.inert) return
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
     const sample = h('span')
@@ -537,14 +538,21 @@ export class Hud {
       }
     }
     if (!visible) return
-    const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
+    const editable = ctx.mode === 'command'
+    if (this.drawerEditable !== editable) {
+      this.drawerEditable = editable
+      this.drawerAdd.disabled = !editable
+      for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
+      if (!editable) this.shortcutEditor?.dialog.close()
+    }
+    const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.mode, ctx.examining, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
     if (this.drawerKey === key) return
     this.drawerKey = key
     while (this.drawerButtons.length > this.drawerShortcuts.length) {
       const button = this.drawerButtons.pop()!
       this.releaseTouchButton(button, true)
       if (button === document.activeElement) {
-        const next = this.drawerAdd.hidden ? this.drawerToggle : this.drawerAdd
+        const next = this.drawerAdd.hidden || !editable ? this.drawerToggle : this.drawerAdd
         next.focus({ preventScroll: true })
       }
       button.remove()
@@ -557,6 +565,10 @@ export class Hud {
     const preview = this.drawerPreview = commandShortcutPreview(ctx, gd)
     this.drawerButtons.forEach((button, index) => {
       const id = this.drawerShortcuts[index]
+      const shortcut = id && SHORTCUTS.get(id)
+      const disabled = !editable && !(shortcut && ctx.mode === 'targeting' && shortcutAvailableWhileTargeting(shortcut, ctx.examining))
+      if (disabled && !button.disabled) this.releaseTouchButton(button, true)
+      button.disabled = disabled
       const slot = 'Shortcut ' + (index + 1)
       if (!id) {
         button.className = 'tb drawer-shortcut drawer-shortcut-empty'
@@ -571,7 +583,8 @@ export class Hud {
       button.classList.add('drawer-shortcut')
       button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
       button.removeAttribute('aria-haspopup')
-      button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
+      if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
+      else button.removeAttribute('aria-description')
     })
     if (this.revealNewShortcut) {
       this.revealNewShortcut = false

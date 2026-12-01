@@ -54,6 +54,12 @@ for (const c of CATALOGUE) {
 
 export const SHORTCUTS = new Map(shortcuts.map(s => [s.id, s]))
 
+/** The targeter uses its own key table and only these contextual touch actions. */
+export function shortcutAvailableWhileTargeting(shortcut: Shortcut, examining?: boolean): boolean {
+  return shortcut.mode === 'targeting' || shortcut.id === 'escape' || shortcut.id === 'CMD_LOOK_AROUND'
+    || (shortcut.id === 'CMD_FIRE' && !examining)
+}
+
 // Keep the original key so the two portrait shortcut assignments carry over.
 const DRAWER_SHORTCUTS_KEY = 'orbrun.portrait-shortcuts.v1'
 export const STARTER_DRAWER_SLOTS = 3
