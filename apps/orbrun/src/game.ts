@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, FORCE_ATTACK, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -447,6 +447,7 @@ export class GameScreen {
           if (live && !live.idle) this.executePadAction(live.action)
         } else if (shortcut.tab) this.openActionTab(shortcut.tab)
         else if (id === 'find') this.uiOp('findItems')
+        else if (id === 'force-attack') this.runner.execute(FORCE_ATTACK)
         else if (id === 'level-items') this.runner.findItems(true)
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
@@ -2568,6 +2569,17 @@ export class GameScreen {
         }
         this.runner.execute(LEVEL_MAP)
         break
+      case 'forceAttack': {
+        if (this.ctx.mode !== 'command' || this.session.watching) break
+        const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+        this.overlays.showChoices('Force attack', directions.map((label, dir) => ({
+          label,
+          run: () => {
+            if (deriveMode(this.session.state) === 'command') this.runner.step(dir as RelDir, { attack: true })
+          },
+        })))
+        break
+      }
       case 'findItems':
         if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
         this.overlays.showChoices('Find items', [

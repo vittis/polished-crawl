@@ -754,6 +754,40 @@ test('nearby hover stays reachable above chat in a short desktop with the minima
   await expect(tooltip).toBeVisible()
 })
 
+test('confused players can choose a force-attack direction with touch or a controller', smoke, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 735 })
+  await page.goto('/testbed/map-lifecycle.html?preview-touch')
+  await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+  await page.addStyleTag({ content: '#controls { display: none }' })
+  const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+  const pad = (button: 'RT' | 'B' | 'A') => page.evaluate(button =>
+    window.__orbrunMapLifecycle.pad({ type: 'press', button, t: performance.now() }), button)
+  const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+  const panel = page.locator('.command-menu').filter({ hasText: 'Force attack' })
+
+  await receive({ msg: 'player', status: [{ light: 'Conf', col: 12 }] })
+  await page.getByRole('button', { name: 'Force attack', exact: true }).click()
+  await expect(panel).toBeVisible()
+  expect(await sent()).toEqual([])
+  await panel.getByRole('button', { name: 'Southwest', exact: true }).click()
+  expect(await sent()).toEqual([cm.key(2)])
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await pad('RT')
+  await expect(panel).toBeVisible()
+  await pad('B')
+  await expect(panel).toBeHidden()
+  expect(await sent()).toEqual([cm.key(2)])
+  await pad('RT')
+  await expect(panel).toBeVisible()
+  await pad('A')
+  expect(await sent()).toEqual([cm.key(2), cm.key(2)])
+
+  await receive({ msg: 'player', status: [] })
+  await pad('RT')
+  expect(await sent()).toEqual([cm.key(2), cm.key(2), cm.key(Keys.TAB)])
+})
+
 test('each status light shows its server description without sending a game command', async ({ page }) => {
   await page.goto('/testbed/map-lifecycle.html')
   await page.addStyleTag({ content: '#controls { display: none }' })

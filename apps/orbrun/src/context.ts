@@ -180,6 +180,7 @@ export interface Context {
   reaches?: boolean
   /** Autofight would only say why not (`autofightRefused`), so the touch bar dims Fight. */
   fightRefused?: boolean
+  confused?: boolean
   /** Explore would only say again that there is nowhere left to go (warnings.ts `ExploreDone`), so the touch bar dims Explore. Filled by the app. */
   exploreDone?: boolean
   /**
@@ -834,6 +835,7 @@ export function deriveContext(state: GameState, scene: Scene, facing: Dir8, laye
   if (p.hp < p.hp_max || p.mp < p.mp_max) ctx.injured = true
   if (reaches(p)) ctx.reaches = true
   if (autofightRefused(p)) ctx.fightRefused = true
+  if (p.status.some(s => s.light === 'Conf')) ctx.confused = true
   if (mode === 'yesno' || mode === 'prompt') ctx.prompt = parsePrompt(state)
   if (mode === 'more') ctx.moreText = state.messages.moreText || '--more--'
   if (mode === 'menu') {

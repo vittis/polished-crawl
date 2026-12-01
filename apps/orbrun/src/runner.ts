@@ -1,4 +1,4 @@
-import { cm, Keys, MouseMode, MSGCH, UiState, type ClientMessage } from '@orbrun/webtiles'
+import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage } from '@orbrun/webtiles'
 import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
 import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
@@ -202,19 +202,20 @@ export class Runner {
       done = true
       unsub()
       clearTimeout(timer)
+      this.cancelOnInput = false
       this.sequence = null
     }
     const timer = setTimeout(() => {
       if (done) return
       finish()
-      this.hooks.status('Aborted: no prompt')
+      if (!spell) this.hooks.status('Aborted: no prompt')
     }, 1500)
     const check = () => {
       if (done) return
       const st = this.session.state
       if (st.messages.more) {
         finish()
-        this.hooks.status('Aborted: --more--')
+        if (!spell) this.hooks.status('Aborted: --more--')
         return
       }
       const lines = st.messages.lines ?? []
@@ -226,6 +227,9 @@ export class Runner {
         } else if (st.menus.length || prompted) {
           finish()
           if (st.menus.length ? isSpellCastMenu(st.menus.at(-1)) : isSpellPrompt(last)) then()
+        } else if (st.rev?.messages !== rev0 && last && formattedStringToText(last.text).trim() === "You're too confused to cast spells.") {
+          // Crawl prints this refusal before asking for a spell letter.
+          finish()
         }
         return
       }
@@ -235,9 +239,11 @@ export class Runner {
       }
     }
     const unsub = this.session.on((e) => {
-      if (e.type === 'state') check()
+      if (e.type === 'closed') finish()
+      else if (e.type === 'state') check()
     })
     this.sequence = { steps: [], abort: finish }
+    this.cancelOnInput = spell
     check()
   }
 
