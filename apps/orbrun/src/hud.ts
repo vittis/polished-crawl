@@ -87,7 +87,7 @@ type TouchPress = {
 const MONSTER_LIST_MAX_ROWS = 5
 const MONSTER_LIST_CELL = 32
 const MINIMAP_LIST_GAP = 12
-const DRAWER_TAB_SIZE = 28
+const DRAWER_TAB_SIZE = 22
 const DRAWER_ADD_HEIGHT = 36
 /** monster_list.js: at most this many sprites in one grouped row. */
 const MONSTER_LIST_MAX_SPRITES = 6
