@@ -120,7 +120,10 @@ const screen: GameScreen = new GameScreen(document.getElementById('app')!, sessi
   gamepad,
   initialInput: previewTouch ? 'touch' : undefined,
   settings: () => (settings = fixtureSettings()), onSystem: () => {},
-  settingsPanel: (group, back, controls) => settingsPanel(group, { editTouchLayout: () => screen.openTouchLayoutSettings(), back, controls, onchange: () => screen.applySettings() }),
+  settingsPanel: (group, back, controls) => settingsPanel(group, {
+    editTouchLayout: () => screen.openTouchLayoutSettings(), editSpellLayout: () => screen.openSpellLayoutSettings(),
+    back, controls, onchange: () => screen.applySettings(),
+  }),
   renderer: mode => {
     presentation = mode
     appliedDungeonOptions = null

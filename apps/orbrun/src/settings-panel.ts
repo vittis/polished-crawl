@@ -24,7 +24,12 @@ import { audio } from './audio/controller'
  * row does anything), and a row that is off is dark grey, as the game's
  * menus draw an item that cannot be taken, and left and right leave it.
  */
-export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void; back?: () => void; controls?: () => void; editTouchLayout?: () => HTMLDialogElement | undefined } = {}) {
+type OpenEditor = () => HTMLDialogElement | undefined
+
+export function settingsPanel(group: SettingGroup, opts: {
+  onchange?: () => void; back?: () => void; controls?: () => void
+  editTouchLayout?: OpenEditor; editSpellLayout?: OpenEditor
+} = {}) {
   const settingsRows = settingGroups().find(g => g.group === group)?.rows ?? []
   const sectioned = settingsRows.some(row => row.section)
   const panel = h('div', { class: sectioned ? 'settings menu game sectioned-settings' : 'settings menu game' })
@@ -37,6 +42,19 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   const redraw = () => {
     const settings = getSettings()
     draw.forEach(f => f(settings))
+  }
+  const addEditor = (list: HTMLOListElement, label: string, focus: string, hint: string, open?: OpenEditor) => {
+    if (!open) return
+    const key = hotkey()
+    const action = h('li', { class: 'row level2 selectable fg7 setting-control action', role: 'button', 'aria-label': label,
+      'aria-haspopup': 'dialog', dataset: { hotkey: key, focus, hint } },
+      h('span', { class: 'hotkey' }, key), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, label),
+      h('span', { 'aria-hidden': 'true', class: 'setting-open' }, '›'))
+    action.addEventListener('click', () => {
+      open()?.addEventListener('close', () => { redraw(); action.focus({ preventScroll: true }) }, { once: true })
+    })
+    rows.push(action)
+    list.append(action)
   }
   const sections = new Map<string, HTMLOListElement>()
   for (const sr of settingsRows) {
@@ -133,19 +151,9 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
     }
     const list = sections.get(sr.section ?? '') ?? ol
     list.append(r)
-    const openEditor = opts.editTouchLayout
-    if (sr.key === 'hideEditTouchLayout' && openEditor) {
-      const key = hotkey()
-      const action = h('li', { class: 'row level2 selectable fg7 setting-control action', role: 'button', 'aria-label': 'Edit touch layout',
-        'aria-haspopup': 'dialog', dataset: { hotkey: key, focus: 'edit-touch-layout', hint: 'Customize your touch buttons, presets and control sizes.' } },
-        h('span', { class: 'hotkey' }, key), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Edit touch layout'),
-        h('span', { 'aria-hidden': 'true', class: 'setting-open' }, '›'))
-      action.addEventListener('click', () => {
-        const dialog = openEditor()
-        dialog?.addEventListener('close', () => { redraw(); action.focus({ preventScroll: true }) }, { once: true })
-      })
-      rows.push(action)
-      list.append(action)
+    if (sr.key === 'hideEditTouchLayout') {
+      addEditor(list, 'Edit touch layout', 'edit-touch-layout', 'Customize your touch buttons, presets and control sizes.', opts.editTouchLayout)
+      addEditor(list, 'Edit spell layout', 'edit-spell-layout', 'Arrange spell shortcuts and customize the floating spell drawer.', opts.editSpellLayout)
     }
   }
   if (group === 'Audio') {

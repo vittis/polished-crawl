@@ -1,4 +1,5 @@
 @import "./touch-layout-editor.css";
+@import "./spell-layout.css";
 @import "./menu-shell.css";
 @font-face {
   font-family: 'DejaVu Sans Mono';
@@ -2243,16 +2244,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar[hidden] {
   display: none;
 }
-.touchbar.spellbar.beside {
-  right: auto;
-  padding-top: 0;
-  padding-left: 0;
-  /* the column it stands in keeps clear of a cutout already (grid/host.ts insets) */
-  padding-right: 8px;
-  padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
-  /* the rows closer than along the foot, for the minimap over it (hud.ts layout) */
-  row-gap: 4px;
-}
 :is(.touchbar, .layout-preview, .shortcut-drawer) .tb {
   position: relative;
   padding: 1px;
@@ -2409,25 +2400,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 :is(.touchbar, .shortcut-drawer) .tb.down .label {
   color: var(--color-7);
-}
-
-/* the spell bar (hud.ts renderSpellBar): one row of crawl's spell art, nothing round it (the art wears its own frame),
-   from the log's last row, centred across its width both ways; on its side, beside the column, from the left like the log */
-.touchbar.spellbar {
-  right: auto;
-  justify-content: center;
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: var(--sb);
-  grid-template-rows: var(--sb);
-  gap: var(--sb-gap);
-  bottom: auto;
-  height: var(--sb);
-  padding: 0 8px 0 max(8px, env(safe-area-inset-left, 0px));
-}
-.touchbar.spellbar.beside {
-  justify-content: start;
-  padding: 0 0 0 max(8px, env(safe-area-inset-left, 0px));
 }
 
 /* Mobile dungeon HUD. The grid host measures its bands inside the safe area. */
@@ -2904,77 +2876,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   -webkit-line-clamp: 2;
   white-space: normal;
 }
-.touchbar.spellbar.mobile-spells {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: var(--tb-h);
-  padding: 0;
-  pointer-events: none;
-  touch-action: auto;
-}
-.touchbar.spellbar.mobile-spells[hidden] {
-  display: none;
-}
-.mobile-spells > .spell-track {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  pointer-events: auto;
-}
-.touchbar.spellbar.mobile-spells .tb {
-  flex: 0 0 var(--tb-h);
-  width: var(--tb-h);
-  height: var(--tb-h);
-  pointer-events: auto;
-}
-.touchbar.spellbar.mobile-spells .tb.more {
-  border-left: 1px solid rgb(255 255 255 / 16%);
-}
-.touchbar.spellbar.mobile-spells .tb:disabled {
-  opacity: 0.45;
-}
-.touchbar.spellbar.mobile-spells .tb:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -2px;
-}
-.touchbar.spellbar .tb {
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-}
-.touchbar.spellbar .tb canvas.tile {
-  pointer-events: none;
-}
-.touchbar.spellbar .tb.down {
-  background: none;
-  filter: brightness(1.4);
-}
 /* Fight while autofight would refuse (context.ts autofightRefused), Explore once it is done (warnings.ts ExploreDone): still tappable, crawl has the last word */
 .touchbar .tb.refused {
   opacity: 0.4;
 }
-/* a spell that costs more than is left (spell-bar.ts spellShort): still tappable, crawl has the last word */
-.touchbar.spellbar .tb.short {
-  opacity: 0.4;
-}
-/* The spell whose aim is up. The art's own frame
-   turns the accent: crawl draws it 1px wide, 2px in from the art's edge, and this lies over it */
-.touchbar.spellbar .tb.lit::after {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border: 1px solid var(--accent);
-  pointer-events: none;
-}
-
 /* one cluster of the controller: face, shoulders, sticks, system */
 .actionbar .group {
   display: inline-flex;
