@@ -57,6 +57,11 @@ export class SpellReorder {
 
   cancel() { this.finish(false) }
 
+  setOrder(items: readonly HTMLElement[]) {
+    const afterSpells = this.items().at(-1)?.nextSibling ?? null
+    for (const item of items) this.track.insertBefore(item, afterSpells)
+  }
+
   swap(first: HTMLElement, second: HTMLElement) {
     const items = this.items()
     const from = items.indexOf(first)
@@ -65,7 +70,7 @@ export class SpellReorder {
     const focused = document.activeElement
     items[from] = second
     items[to] = first
-    this.animate(() => this.track.append(...items))
+    this.animate(() => this.setOrder(items))
     if (focused instanceof HTMLElement && this.track.contains(focused)) focused.focus({ preventScroll: true })
     this.onDrop(items.map(item => item.dataset.spell!), first.dataset.spell!)
   }
@@ -77,14 +82,14 @@ export class SpellReorder {
     this.animate(() => this.track.insertBefore(item, index < from ? items[index] : items[index].nextSibling))
   }
 
-  private items() { return Array.from(this.track.children) as HTMLElement[] }
+  private items() { return Array.from(this.track.querySelectorAll<HTMLElement>(':scope > [data-spell]')) }
 
   private start(ev: PointerEvent) {
     if (!ev.isPrimary || ev.button !== 0) return
     this.suppressClick = false
-    if (!this.enabled || this.drag || this.track.childElementCount < 2) return
+    if (!this.enabled || this.drag) return
     const item = (ev.target as Element).closest<HTMLElement>('[data-spell]')
-    if (item?.parentElement !== this.track) return
+    if (item?.parentElement !== this.track || this.items().length < 2) return
     const drag: Drag = { pointer: ev.pointerId, item, startX: ev.clientX, startY: ev.clientY, x: ev.clientX, y: ev.clientY }
     this.drag = drag
     if (ev.pointerType === 'touch' && this.options.touch !== 'direct') {
@@ -193,7 +198,7 @@ export class SpellReorder {
       const to = drag.item.getBoundingClientRect()
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.slide(drag.item, from.left - to.left, from.top - to.top)
     } else if (changed) {
-      this.animate(() => this.track.append(...original))
+      this.animate(() => this.setOrder(original))
     }
     ghost.remove()
   }

@@ -122,6 +122,7 @@ test.describe('narrow touch spell bar', () => {
     await page.clock.install()
     const rail = await loadSpells(page)
     const track = rail.locator('.spell-track')
+    const settings = rail.getByRole('button', { name: 'Spell layout settings' })
     const before = await sent(page)
     const device = await page.context().newCDPSession(page)
     const fox = await center(rail.getByRole('button', { name: /Foxfire/ }))
@@ -144,7 +145,7 @@ test.describe('narrow touch spell bar', () => {
     await expect(page.locator('.spell-drag-ghost')).toHaveCount(0)
     expect(await sent(page)).toEqual(before)
 
-    await rail.getByRole('button', { name: 'Spell layout settings' }).tap()
+    await settings.tap()
     const editor = page.getByRole('dialog', { name: 'Spell layout' })
     await editor.getByText('Two rows', { exact: true }).tap()
     const preview = editor.getByRole('group', { name: 'Spell order' })
@@ -159,9 +160,11 @@ test.describe('narrow touch spell bar', () => {
     await expect.poll(() => order(preview)).toEqual(edited)
     await editor.getByRole('button', { name: 'Done' }).tap()
     const railBox = (await rail.boundingBox())!
+    const settingsBox = (await settings.boundingBox())!
     const sheet = (await page.locator('.hud .stats').boundingBox())!
     const log = (await page.locator('.hud .messages').boundingBox())!
     expect(railBox.height).toBeGreaterThan(88)
+    expect(settingsBox.x + settingsBox.width).toBeCloseTo(railBox.x + railBox.width)
     expect(log.y + log.height).toBeLessThanOrEqual(railBox.y + 1)
     expect(railBox.y + railBox.height).toBeLessThanOrEqual(sheet.y)
     await expect.poll(() => order(track)).toEqual(edited)
@@ -218,10 +221,10 @@ test.describe('narrow touch spell bar', () => {
     const second = await center(spell('Magic Dart'))
     const third = await center(spell('Blink'))
     expect(first.y).toBeLessThan(291)
-    expect((await center(settings)).y).toBeLessThan(third.y)
     expect(first.y).toBe(second.y)
     expect(first.x).toBeLessThan(second.x)
     expect(third.y).toBeLessThan(first.y)
+    await expect(settings).not.toBeInViewport()
     await expect(spell('Fireball')).not.toBeInViewport()
     await page.mouse.move(first.x, first.y)
     await page.mouse.down()
@@ -239,6 +242,10 @@ test.describe('narrow touch spell bar', () => {
     await expect.poll(() => track.evaluate(el => el.scrollTop)).toBeLessThan(0)
     await expect(track).toHaveAttribute('data-scroll-ended', 'true')
 
+    await settings.scrollIntoViewIfNeeded()
+    await expect(settings).toBeInViewport({ ratio: 1 })
+    await expect(rail.getByRole('button').last()).toHaveAccessibleName('Spell layout settings')
+    expect((await center(settings)).y).toBeLessThan((await center(spell('Iron Shot'))).y)
     await settings.tap()
     await expect(direction).toHaveValue('Up')
     await direction.selectOption('Left')
@@ -255,6 +262,10 @@ test.describe('narrow touch spell bar', () => {
     expect(await center(toggle)).toEqual({ x: 215, y: 291 })
     await toggle.tap()
     await expect.poll(async () => (await center(spell('Foxfire'))).x).toBeLessThan((await center(spell('Magic Dart'))).x)
+    await expect(settings).not.toBeInViewport()
+    await settings.scrollIntoViewIfNeeded()
+    await expect(settings).toBeInViewport({ ratio: 1 })
+    expect((await center(settings)).x).toBeLessThan((await center(spell('Iron Shot'))).x)
     await settings.tap()
     await expect(direction).toHaveValue('Left')
     await detach.uncheck()

@@ -1,7 +1,7 @@
 .touchbar.spellbar {
-  display: flex;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
   gap: 2px;
   right: auto;
   bottom: auto;
@@ -11,8 +11,9 @@
   touch-action: auto;
 }
 .touchbar.spellbar[hidden] { display: none; }
-.touchbar.spellbar.beside { justify-content: start; }
-.touchbar.spellbar.mobile-spells { justify-content: start; padding: 0; }
+.touchbar.spellbar.mobile-spells { padding: 0; }
+.spellbar > .spell-track { max-width: 100%; justify-self: center; }
+.spellbar:is(.beside, .mobile-spells) > .spell-track { justify-self: start; }
 
 .spell-track {
   position: relative;
@@ -54,7 +55,6 @@
   outline-offset: -2px;
 }
 .spell-settings {
-  flex: 0 0 24px;
   width: 24px;
   height: var(--spell-slot);
   display: grid;
@@ -67,7 +67,10 @@
   pointer-events: auto;
   cursor: pointer;
 }
-.spellbar .spell-settings { color: var(--gold); }
+.spellbar > .spell-settings {
+  border-inline-start: 1px solid rgb(255 255 255 / 16%);
+  color: var(--gold);
+}
 .spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 
@@ -77,7 +80,6 @@
 .spell-drawer .spell-drawer-panel {
   display: flex;
   align-items: center;
-  gap: 2px;
   max-width: var(--drawer-list-span);
   overflow: hidden;
   border-radius: 4px;
@@ -89,8 +91,6 @@
   max-width: none;
   max-height: var(--drawer-list-span);
 }
-.spell-drawer[data-side='up'] .spell-drawer-panel { flex-direction: column-reverse; }
-.spell-drawer[data-side='left'] .spell-drawer-panel { flex-direction: row-reverse; }
 .spell-drawer-panel .spell-track { flex: 0 1 auto; min-height: 0; }
 .spell-drawer:is([data-side='up'], [data-side='down']) .spell-track {
   width: var(--spell-height);
@@ -99,6 +99,14 @@
   writing-mode: vertical-lr;
 }
 .spell-drawer:is([data-side='left'], [data-side='up']) .spell-track { direction: rtl; }
+.spell-drawer-panel .spell-settings {
+  grid-row: 1 / -1;
+  place-self: center;
+  width: var(--spell-slot);
+  touch-action: inherit;
+  writing-mode: horizontal-tb;
+  direction: ltr;
+}
 .spell-drawer-panel .spell-track .spell-tile {
   display: grid;
   place-items: center;
