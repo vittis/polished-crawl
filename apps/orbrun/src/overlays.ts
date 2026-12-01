@@ -29,6 +29,8 @@ import { packRows, packStrip, turnKeys, type PackStrip } from './pack-tabs'
 import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { attachSwipe } from './swipe'
+import { attachPinchZoom } from './pinch-zoom'
+import { getSettings, MESSAGE_HISTORY_TEXT_SCALE, saveSettings } from './settings'
 import { TabLean } from './tab-lean'
 import { WindowTransitions } from './ui-motion'
 import { ACTION_TABS, actionNeighbour, actionTabOf, type ActionTabId } from './action-tabs'
@@ -703,6 +705,7 @@ export class Overlays {
   /** the top popup's element and state, for its scroller */
   private popupEl: HTMLElement | null = null
   private popupTop: Popup | null = null
+  private cancelHistoryPinch: (() => void) | null = null
   /**
    * Scroll position of each server overlay's body, by the state object it
    * draws, so a rebuild (an `update_menu_items` chunk, a `ui-state`, a
@@ -889,6 +892,8 @@ export class Overlays {
     const ti = this.hooks.watching() ? null : state.textInput
     const retainedPrompt = ti && ti.type !== 'seed-selection' && this.textPrompt?.state === ti ? this.textPrompt : null
     const retainedKeyboard = retainedPrompt && this.osk.input === retainedPrompt.target.input
+    this.cancelHistoryPinch?.()
+    this.cancelHistoryPinch = null
     // remember where the reader was in the overlays about to be rebuilt
     this.memoScroll()
     this.windows.retain([
@@ -2047,15 +2052,22 @@ export class Overlays {
     switch (p.type) {
       case 'formatted-scroller': {
         // the character overview (`%`, output.cc `print_overview_screen`) is "resists": styles.css dims the world behind it
-        if (str('tag')) el.dataset.tag = str('tag')
-        header(str('title'))
+        const tag = str('tag')
+        const title = str('title')
+        if (tag) el.dataset.tag = tag
+        header(title)
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
-        el.append(h('div', { class: 'body', html: str('tag') === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) }))
+        const body = h('div', { class: 'body', html: tag === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) })
+        el.append(body)
+        if (tag === 'message_history' || (!tag && formattedStringToText(title) === 'Message History')) {
+          body.style.fontSize = `${getSettings().messageHistoryTextScale * 100}%`
+          if (top) this.attachHistoryPinch(body)
+        }
         if (str('more')) el.append(h('div', { class: 'more menu-footer', html: formattedStringToHtml(str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
-        actions(scrollerActions(str('tag'), text, str('text')), false)
+        actions(scrollerActions(tag, text, str('text')), false)
         break
       }
       case 'describe-spell': {
@@ -2876,6 +2888,31 @@ export class Overlays {
     return this.popupEl ? this.scrollBodyOf(this.popupEl) : null
   }
 
+  private attachHistoryPinch(body: HTMLElement) {
+    const resize = (scale: number) => {
+      const size = `${scale * 100}%`
+      if (body.style.fontSize === size) return
+      const maxScroll = body.scrollHeight - body.clientHeight
+      const atEnd = maxScroll > 0 && body.scrollTop >= maxScroll - 1
+      const topLine = body.scrollTop / this.lineHeightOf(body)
+      body.style.fontSize = size
+      if (atEnd) body.scrollTop = body.scrollHeight - body.clientHeight
+      else this.scrollToLine(body, topLine)
+    }
+    this.cancelHistoryPinch = attachPinchZoom(body, {
+      scale: () => {
+        const settings = getSettings()
+        return settings.pinchPanelText && !this.hasClientOverlay ? settings.messageHistoryTextScale : null
+      },
+      range: MESSAGE_HISTORY_TEXT_SCALE,
+      preview: resize,
+      finish: (scale, changed) => {
+        resize(scale)
+        if (changed) saveSettings({ ...getSettings(), messageHistoryTextScale: scale })
+      },
+    })
+  }
+
   /** ui-layouts.js scroller_line_height: the height of one line of the body's text. */
   private lineHeightOf(body: HTMLElement): number {
     const cs = getComputedStyle(body)
@@ -2929,6 +2966,8 @@ export class Overlays {
 
   /** Stop presentation and scroll work when the screen leaves. */
   destroy() {
+    this.cancelHistoryPinch?.()
+    this.cancelHistoryPinch = null
     this.windows.destroy()
     if (this.scrollTimer) clearTimeout(this.scrollTimer)
     this.scrollTimer = null
