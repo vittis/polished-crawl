@@ -1,7 +1,7 @@
 import { BUMP_SPEED, bumpTiming } from '@orbrun/scene'
 import { BUMP_STRENGTH, BURST_VARIATION, DEATH_SIZE_SCALING, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
-import { defaultSettings, getSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
+import { defaultSettings, getSettings, LOW_HEALTH_VIGNETTE_INTENSITY, LOW_HEALTH_VIGNETTE_DURATION, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
 import { isPhone } from './grid/host'
 import { LAYOUT_PRESETS } from './grid/layout'
 import { MINIMAP_ALIGNMENTS, MINIMAP_SIZES } from './minimap'
@@ -116,9 +116,9 @@ export const MESSAGE_LINES: readonly number[] = [MESSAGE_LINES_AUTO, ...Array.fr
 
 // Five percentage points per step; integer construction avoids floating drift.
 const percentSteps = (min: number, max: number, step = 5) => Array.from({ length: (max - min) / step + 1 }, (_, i) => (min + i * step) / 100)
-const durationSteps = ({ min, max }: { min: number; max: number }) => {
+const durationSteps = ({ min, max }: { min: number; max: number }, stepMs = 10) => {
   const first = Math.round(min * 1000), last = Math.round(max * 1000)
-  return Array.from({ length: (last - first) / 10 + 1 }, (_, i) => (first + i * 10) / 1000)
+  return Array.from({ length: (last - first) / stepMs + 1 }, (_, i) => (first + i * stepMs) / 1000)
 }
 const milliseconds = (value: number) => Math.round(value * 1000) + ' ms'
 const combatSteps = ({ min, max }: { min: number; max: number }) => percentSteps(min * 100, max * 100)
@@ -174,6 +174,8 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
   sectionRow('View', 'Movement', 'Move sway', 'depthMovementSway', percentSteps(0, 200), 'How much creatures sway or lean as they move.', v => v === 0 ? 'Off' : percent(v), s => !s.depthMovement),
   sectionRow('View', 'Player cues', 'MORE icon', 'showMoreCue', [true, false], 'Show an exclamation mark above your character when the message log waits for confirmation.', v => v ? 'On' : 'Off'),
   sectionRow('View', 'Player cues', 'Level-up animation', 'showLevelUpAnimation', [true, false], 'Play an overhead celebration when your character gains an experience level.', v => v ? 'On' : 'Off'),
+  sectionRow('View', 'Player cues', 'Low-health vignette intensity', 'lowHealthVignetteIntensity', percentSteps(LOW_HEALTH_VIGNETTE_INTENSITY.min * 100, LOW_HEALTH_VIGNETTE_INTENSITY.max * 100), 'Strength of the red shading at the edges of the screen when your health is critical.', v => v === 0 ? 'Off' : percent(v)),
+  sectionRow('View', 'Player cues', 'Low-health vignette duration', 'lowHealthVignetteDuration', durationSteps(LOW_HEALTH_VIGNETTE_DURATION, 200), 'How long the low-health vignette takes to appear and fade away.', v => Number(v.toFixed(2)) + ' s', s => s.lowHealthVignetteIntensity === 0),
   // Combat
   sectionRow('Combat', 'Melee motion', 'Lunge & recoil strength', 'meleeBumpStrength', combatSteps(BUMP_STRENGTH), 'How much the attacker lunges and the target flinches.', amount),
   sectionRow('Combat', 'Melee motion', 'Melee motion time', 'meleeBumpSpeed', combatSpeedSteps, 'Time for the full lunge and recovery. Shorter feels faster.', v => Math.round(bumpTiming(v).duration * 1000) + ' ms', s => s.meleeBumpStrength === 0),

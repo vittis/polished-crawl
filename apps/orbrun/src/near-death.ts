@@ -1,12 +1,15 @@
 import type { Scene } from '@orbrun/scene'
 import type { GameState, ServerMessage } from '@orbrun/webtiles'
 import { h } from './dom'
+import { defaultSettings, type Settings } from './settings'
 import './near-death.css'
 
 const LOW_HP = 0.3
-const FADE_MS = 5600
+const DEFAULT_DURATION_MS = defaultSettings.lowHealthVignetteDuration * 1000
 const ATTACK_MS = 160
 const HOLD_MS = 600
+
+type VignetteSettings = Pick<Settings, 'lowHealthVignetteIntensity' | 'lowHealthVignetteDuration'>
 const snapshot = (state: GameState) => ({
   hp: state.player.hp, max: state.player.hp_max,
   place: `${state.player.place}:${state.player.depth}`,
@@ -29,13 +32,23 @@ export function withoutHealthFlash(scene: Scene): Scene {
 export class NearDeath {
   readonly root = h('div', { class: 'near-death', 'aria-hidden': 'true' })
   private previous: ReturnType<typeof snapshot>
+  private intensity = defaultSettings.lowHealthVignetteIntensity
+  private durationMs = DEFAULT_DURATION_MS
   private born = -Infinity
   private startOpacity = 0
   private filtered = new WeakMap<Scene, Scene>()
 
-  constructor(state: GameState) {
+  constructor(state: GameState, settings: VignetteSettings = defaultSettings) {
     this.previous = snapshot(state)
     this.root.hidden = true
+    this.setOptions(settings)
+  }
+
+  setOptions({ lowHealthVignetteIntensity, lowHealthVignetteDuration }: VignetteSettings) {
+    this.intensity = lowHealthVignetteIntensity
+    this.durationMs = lowHealthVignetteDuration * 1000
+    this.root.style.setProperty('--low-health-vignette-intensity', String(this.intensity))
+    if (this.intensity === 0) this.clear()
   }
 
   observe(state: GameState, msg: ServerMessage, now: number) {
@@ -45,7 +58,7 @@ export class NearDeath {
     } else if (msg.msg === 'player') {
       const next = snapshot(state), prev = this.previous
       if (next.place !== prev.place || next.hp <= 0 || next.max <= 0) this.clear()
-      else if (prev.max > 0 && next.max === prev.max && next.hp < prev.hp
+      else if (this.intensity > 0 && prev.max > 0 && next.max === prev.max && next.hp < prev.hp
         && next.hp / next.max <= LOW_HP && now - this.born >= 600) {
         this.startOpacity = this.opacity(now)
         this.born = now
@@ -66,19 +79,19 @@ export class NearDeath {
   }
 
   private opacity(now: number) {
-    const age = now - this.born
-    if (age < 0 || age >= FADE_MS) return 0
+    const age = (now - this.born) * DEFAULT_DURATION_MS / this.durationMs
+    if (age < 0 || age >= DEFAULT_DURATION_MS) return 0
     if (age < ATTACK_MS) {
       const t = age / ATTACK_MS
       return this.startOpacity + (1 - this.startOpacity) * t * t * (3 - 2 * t)
     }
     const fadeStart = ATTACK_MS + HOLD_MS
     if (age < fadeStart) return 1
-    return Math.pow(1 - (age - fadeStart) / (FADE_MS - fadeStart), 2)
+    return Math.pow(1 - (age - fadeStart) / (DEFAULT_DURATION_MS - fadeStart), 2)
   }
 
   render(now: number, visible: boolean) {
-    if (now - this.born >= FADE_MS) this.born = -Infinity
+    if (now - this.born >= this.durationMs) this.born = -Infinity
     const opacity = this.opacity(now)
     this.root.hidden = !visible || opacity <= 0
     this.root.style.opacity = String(opacity)

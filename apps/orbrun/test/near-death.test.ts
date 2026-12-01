@@ -44,6 +44,41 @@ describe('near-death vignette', () => {
     expect(effect.active).toBe(false)
   })
 
+  it('applies the selected strength and scales the fade to the selected duration', () => {
+    const { effect, player, opacity } = setup()
+    effect.setOptions({ lowHealthVignetteIntensity: 0.5, lowHealthVignetteDuration: 2.8 })
+    player(25, 1000)
+    effect.render(1040, true)
+    expect(opacity()).toBeCloseTo(0.5)
+    effect.render(1080, true)
+    expect(effect.root.style.getPropertyValue('--low-health-vignette-intensity')).toBe('0.5')
+    expect(opacity()).toBe(1)
+    effect.render(2590, true)
+    expect(opacity()).toBeCloseTo(0.25)
+    effect.render(3800, true)
+    expect(effect.root.hidden).toBe(true)
+    expect(effect.active).toBe(false)
+  })
+
+  it('switches an active vignette off and keeps it off until a new HP drop after re-enabling', () => {
+    const { effect, player } = setup()
+    player(25, 1000)
+    effect.render(1200, true)
+    expect(effect.root.hidden).toBe(false)
+
+    effect.setOptions({ lowHealthVignetteIntensity: 0, lowHealthVignetteDuration: 5.6 })
+    expect(effect.root.hidden).toBe(true)
+    player(24, 1250)
+    expect(effect.active).toBe(false)
+
+    effect.setOptions({ lowHealthVignetteIntensity: 1, lowHealthVignetteDuration: 5.6 })
+    effect.render(1400, true)
+    expect(effect.root.hidden).toBe(true)
+    player(23, 1500)
+    effect.render(1700, true)
+    expect(effect.root.hidden).toBe(false)
+  })
+
   it('ignores initial low HP, healing, healthy damage and maximum-HP changes', () => {
     const { effect, player } = setup(20)
     effect.render(200, true)

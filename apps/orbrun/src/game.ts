@@ -347,9 +347,9 @@ export class GameScreen {
     this.session = session
     this.feedback = new CombatFeedback(session.state)
     this.unsub.push(audio().attach(session))
-    this.nearDeath = new NearDeath(session.state)
-    this.levelUp = new LevelUp(session.state)
     this.hooks = hooks
+    this.nearDeath = new NearDeath(session.state, this.settings())
+    this.levelUp = new LevelUp(session.state)
     this.loading = hooks.loading ?? new LoadingScreen()
     this.awaitingEntry = this.loading.illustrated
     this.root = h('div', { class: 'screen game' })
@@ -892,6 +892,7 @@ export class GameScreen {
     const wasDesktop = this.settingsCache?.layoutPreset === 'Desktop'
     this.settingsCache = null
     const st = this.settings()
+    this.nearDeath.setOptions(st)
     if (!st.showLevelUpAnimation) this.levelUp.stopAnimation()
     document.documentElement.style.setProperty('--ui-scale', String(st.uiScale))
     this.grid.setTextSize(this.textPx())
