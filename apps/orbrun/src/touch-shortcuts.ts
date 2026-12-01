@@ -106,6 +106,7 @@ function pairedLayout(slots: readonly string[]): TouchLayout {
   return { arrangement: 'pair', slots: [...new Set([...slots, ...extras])].slice(0, SLOT_CELLS.length) }
 }
 export const BUILTIN_PRESETS: readonly TouchPreset[] = [
+  { name: 'Default', ...defaultTouchLayout() },
   {
     name: 'Melee',
     ...pairedLayout(['CMD_DISPLAY_SKILLS', 'gear', 'abilities', 'CMD_EVOKE', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']),

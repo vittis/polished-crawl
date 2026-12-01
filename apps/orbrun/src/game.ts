@@ -419,6 +419,7 @@ export class GameScreen {
         this.overlays.sendSwitch(key)
       },
       onLayoutSaved: settingsChanged => {
+        if (this.destroyed) return
         if (settingsChanged) this.applySettings()
         this.wake()
       },

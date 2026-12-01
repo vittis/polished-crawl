@@ -345,7 +345,7 @@ export class Hud {
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
   get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
   closeLayoutEditor() {
-    this.editor?.dialog.close()
+    this.editor?.close()
     this.shortcutEditor?.dialog.close()
   }
 
@@ -1837,7 +1837,7 @@ export class Hud {
     const split = mode === 'more' ? null : mode
     const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + '#' + (l.featureTile ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
     const deck = split === 'command' && !!labels?.length
-    if (this.editor?.dialog.open && !this.editorFromSettings && !deck) this.editor.dialog.close()
+    if (this.editor?.dialog.open && !this.editorFromSettings && !deck) this.editor.close()
     const positions = TILE_POSITIONS[this.shortcuts.arrangement]
     const slots = this.shortcuts.slots
     const hasShortcut = (id: string) => positions.some(p => slots[p.index] === id)

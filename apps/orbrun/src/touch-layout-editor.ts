@@ -5,7 +5,7 @@ import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
 import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS } from './settings'
 import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './touch-arrangement'
-import { BUILTIN_PRESETS, defaultShortcutHold, defaultTouchLayout, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
+import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
 let tipDismissedForPage = false
@@ -15,7 +15,7 @@ function tipDismissed() {
   catch { return tipDismissedForPage }
 }
 
-/** A draft belongs to this dialog. The game sees it only when Save is pressed. */
+/** Keep edits in the dialog until it closes. */
 export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void, controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void) {
   const draft = [...current.slots]
   let holds = { ...current.holds }
@@ -98,8 +98,6 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   function showNaming(naming: boolean) {
     nameForm.hidden = !naming
     presetRow.hidden = naming
-    restore.disabled = naming
-    saveLayout.disabled = naming
   }
   function finishNaming() {
     showNaming(false)
@@ -142,9 +140,9 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     }
   })
   dialog.addEventListener('cancel', ev => {
-    if (nameForm.hidden) return
     ev.preventDefault()
-    finishNaming()
+    if (nameForm.hidden) close()
+    else finishNaming()
   })
   populatePresets()
   const slotButtons = SLOT_CELLS.map((_, i) => h('button', { type: 'button', class: 'tb', onclick: () => {
@@ -265,16 +263,21 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     picker.refresh()
   }
 
-  const close = () => dialog.close()
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
   direction.value = initial.shortcutDrawerDirection
   const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
   visibleCount.value = String(initial.shortcutDrawerVisibleCount)
+  const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, 'Reset to defaults')
+  sizing.panel.append(resetButton(sizing.reset))
   const drawer = h('section', { class: 'layout-drawer-options', id: 'touch-layout-drawer', hidden: true },
     h('label', null, 'Shortcut drawer direction', direction),
-    h('label', null, 'Visible shortcut buttons', visibleCount))
+    h('label', null, 'Visible shortcut buttons', visibleCount),
+    resetButton(() => {
+      direction.value = defaultSettings.shortcutDrawerDirection
+      visibleCount.value = String(defaultSettings.shortcutDrawerVisibleCount)
+    }))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
     'Tap to assign. Drag to swap. ',
     h('button', { type: 'button', onclick: () => {
@@ -286,17 +289,9 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   const workspace = h('div', { class: 'layout-workspace', id: 'touch-layout-tiles' },
     h('div', { class: 'layout-slots' }, presetRow, nameForm, presetError, patterns, tip, preview, status),
     h('div', { class: 'layout-picker' }, assignments, picker.row, picker.list))
-  const restore = h('button', { type: 'button', onclick: () => {
-    if (!sizing.panel.hidden) return sizing.reset()
-    if (!drawer.hidden) {
-      direction.value = defaultSettings.shortcutDrawerDirection
-      visibleCount.value = String(defaultSettings.shortcutDrawerVisibleCount)
-      return
-    }
-    presetSelect.value = ''
-    applyLayout(defaultTouchLayout())
-  } }, 'Restore defaults')
-  const saveLayout = h('button', { type: 'button', class: 'layout-save', onclick: () => {
+  function close() {
+    if (!dialog.open) return
+    dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
     const selectedDirection = SHORTCUT_DRAWER_DIRECTIONS.find(value => value === direction.value)
@@ -307,9 +302,9 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     if (countChanged) settings.shortcutDrawerVisibleCount = selectedCount
     const settingsChanged = sizingChanged || directionChanged || countChanged
     if (settingsChanged) saveSettings(settings)
-    save(snapshot(), settingsChanged)
-    close()
-  } }, 'Save layout')
+    const layout = snapshot()
+    if (settingsChanged || !sameTouchLayout(layout, current)) save(layout, settingsChanged)
+  }
   function layoutTab(label: string, panel: HTMLElement) {
     const id = panel.id + '-tab'
     panel.setAttribute('role', 'tabpanel')
@@ -327,7 +322,6 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
             item.tab.setAttribute('aria-selected', String(active))
           }
           if (panel === sizing.panel) sizing.refresh()
-          restore.textContent = panel === sizing.panel ? 'Reset size' : 'Restore defaults'
         }
         tab.focus({ preventScroll: true })
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -335,8 +329,8 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     }, label)
     return { tab, panel }
   }
-  const tiles = layoutTab('Edit tiles', workspace)
-  const size = layoutTab('Edit size', sizing.panel)
+  const tiles = layoutTab('Tiles', workspace)
+  const size = layoutTab('Size', sizing.panel)
   const tabs = [tiles, size, layoutTab('Drawer', drawer)]
   const tabList = h('div', { class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
   tabList.addEventListener('keydown', ev => {
@@ -354,14 +348,14 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     tabs[next].tab.click()
   })
   dialog.append(
-    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Cancel changes', onclick: close }, '×')),
+    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Close layout editor', onclick: close }, '×')),
     ...tabs.map(({ panel }) => panel),
-    h('footer', null, restore, saveLayout),
   )
   refresh()
   showTouchActionDialog(host, dialog, slotButtons[0])
   return {
     dialog,
+    close,
     refreshSize() {
       if (!sizing.panel.hidden) sizing.refresh()
     },
