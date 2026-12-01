@@ -1,6 +1,6 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
-import { settingsGlyph } from './glyphs'
+import { spellbookLayoutGlyph } from './glyphs'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { tileCanvas } from './overlays'
 import type { Spell } from './spell-bar'
@@ -43,7 +43,7 @@ export class SpellLayout {
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
     onclick: () => this.edit(),
-  }, settingsGlyph())
+  }, spellbookLayoutGlyph())
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
   private reorder = new SpellReorder(this.track, names => this.saveOrder(names))
   private buttons = new Map<string, HTMLButtonElement>()

@@ -55,20 +55,18 @@
   outline-offset: -2px;
 }
 .spell-settings {
-  flex: 0 0 28px;
+  flex: 0 0 24px;
   height: var(--spell-slot);
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-inline-start: 1px solid #ffffff29;
   background: transparent;
-  color: var(--ink-dim);
-  font-size: 20px;
+  color: var(--gold);
+  font-size: 15px;
   pointer-events: auto;
   cursor: pointer;
 }
-.mobile-spells .spell-settings { flex-basis: 36px; }
 .spell-settings:is(:hover, :focus-visible) { color: var(--accent); }
 .spell-settings:disabled { opacity: 0.45; cursor: default; }
 
