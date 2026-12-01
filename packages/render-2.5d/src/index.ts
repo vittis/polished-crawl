@@ -622,6 +622,7 @@ export class Render25d implements MapRenderer {
       this.inFrame(p, b.from) || this.inFrame(p, b.to))) this.active = true
     this.impactRipples(ctx, p, time)
 
+    this.drawTargetRange(ctx, p, cells)
     // Travel, exclusion and targeting information must remain readable over depth/effects.
     const pendingTrail = this.movement.pendingExploreTrail(now)
     const trailFrom = pendingTrail && cellKey(pendingTrail.from.x, pendingTrail.from.y)
@@ -647,10 +648,6 @@ export class Render25d implements MapRenderer {
         ctx.lineWidth = 1
         ctx.strokeRect(q.x + 2, q.y + 2, s - 4, s * sy - 4)
       }
-      if (cell.flags.outOfRange) {
-        ctx.fillStyle = 'rgba(10,13,21,0.24)'
-        ctx.fillRect(q.x, q.y, s, s * sy)
-      }
     }
     if (this.cursor) {
       const cell = this.scene.cells.get(cellKey(this.cursor.x, this.cursor.y))
@@ -662,6 +659,39 @@ export class Render25d implements MapRenderer {
         if (this.cursor.tile !== undefined) drawTile(ctx, this.tiles.source, { tile: this.cursor.tile }, q.x, q.y - s * (1 - sy), s)
       }
     }
+  }
+
+  private drawTargetRange(ctx: Context2d, p: Projection, cells: SceneCell[]) {
+    const outside = cells.filter(cell => cell.visibility === 'visible' && cell.flags.outOfRange)
+    if (!outside.length) return
+
+    // WebTiles dims cells with OOR_MESH. The edge keeps the range readable
+    // even on dark terrain or when the ground is foreshortened.
+    const inside = (x: number, y: number) => {
+      const cell = this.scene.cells.get(cellKey(x, y))
+      return cell?.visibility === 'visible' && cell.kind !== 'unknown' && !cell.flags.outOfRange
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    ctx.beginPath()
+    for (const { x, y } of outside) {
+      const rect = planeRect(p, x, y, 0, this.dpr)
+      const left = rect.x, right = left + rect.width
+      const top = rect.y, bottom = top + rect.height
+      ctx.fillRect(left, top, rect.width, rect.height)
+      if (inside(x - 1, y)) { ctx.moveTo(left, top); ctx.lineTo(left, bottom) }
+      if (inside(x + 1, y)) { ctx.moveTo(right, top); ctx.lineTo(right, bottom) }
+      if (inside(x, y - 1)) { ctx.moveTo(left, top); ctx.lineTo(right, top) }
+      if (inside(x, y + 1)) { ctx.moveTo(left, bottom); ctx.lineTo(right, bottom) }
+    }
+    ctx.save()
+    ctx.lineCap = 'square'
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)'
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.strokeStyle = '#f5dd9a'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.restore()
   }
 
   private impactRipples(ctx: Context2d, p: Projection, time: number) {
