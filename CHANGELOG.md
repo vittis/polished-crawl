@@ -1,5 +1,14 @@
 # What's new
 
+## 0.1.5 — 2026-12-01
+
+- **Make the spell bar your own.** Reorder spells, move them between the bar and drawer, or detach the bar into a movable drawer. Open the layout editor from the spell bar or Settings → Interface.
+- **Put touch shortcuts within reach.** Move the shortcut drawer, choose which actions it holds, and assign two extra shortcuts to the portrait HUD. Tall portrait screens get taller controls by default.
+- **Find your way on the map.** Highlight a tile for context actions, toggle remembered terrain, and reopen recent item searches. The touch HUD also opens character abilities and message history.
+- Pinch the character stats or message history to resize its text. Touch scrolling stays responsive when WebTiles refreshes a menu, and command names are clearer in menus and shortcut settings.
+- Force-attack in a direction with keyboard or touch shortcuts. Spell targeting uses Crawl's target feedback, and refused casts show the server's message.
+- Adjust the low-health vignette's intensity and duration in Settings → View. Low-health flashes no longer trigger stray fire effects.
+
 ## 0.1.4-hotfix.2 — 2026-11-29
 
 - Death size scaling now defaults to 60% under Settings → Combat → Death particles. Your saved choice still applies.
