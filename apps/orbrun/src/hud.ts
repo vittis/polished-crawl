@@ -507,7 +507,8 @@ export class Hud {
     const gap = settings.shortcutDrawerSpacing
     this.shortcutDrawer.style.setProperty('--tb-w', buttonSize + 'px')
     this.shortcutDrawer.style.setProperty('--drawer-gap', gap + 'px')
-    this.shortcutDrawer.style.setProperty('--drawer-button-opacity', String((100 - settings.shortcutDrawerTransparency) / 100))
+    this.shortcutDrawer.style.setProperty('--drawer-background-opacity', String(settings.shortcutDrawerBackgroundOpacity / 100))
+    this.shortcutDrawer.style.setProperty('--drawer-content-opacity', String(settings.shortcutDrawerContentOpacity / 100))
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
     }, portrait === false, {

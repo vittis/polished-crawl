@@ -3,7 +3,7 @@ import type { TouchCell } from './bindings'
 import { layoutSlider, touchLayoutSizing } from './touch-layout-sizing'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
-import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, SHORTCUT_TRANSPARENCY } from './settings'
+import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, SHORTCUT_BACKGROUND_OPACITY, SHORTCUT_CONTENT_OPACITY } from './settings'
 import { spellLayoutPanel } from './spell-layout'
 import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
@@ -277,7 +277,8 @@ export function editTouchLayout(
   const drawerSliders = ([
     ['shortcutDrawerSize', 'Drawer button size', SHORTCUT_SIZE_PERCENT, '%'],
     ['shortcutDrawerSpacing', 'Drawer button spacing', SHORTCUT_SPACING, ' px'],
-    ['shortcutDrawerTransparency', 'Drawer button transparency', SHORTCUT_TRANSPARENCY, '%'],
+    ['shortcutDrawerBackgroundOpacity', 'Button background opacity', SHORTCUT_BACKGROUND_OPACITY, '%'],
+    ['shortcutDrawerContentOpacity', 'Icon and text opacity', SHORTCUT_CONTENT_OPACITY, '%'],
   ] as const).map(([key, label, range, unit]) => ({ key, slider: layoutSlider(label, range, initial[key], unit) }))
   const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, 'Reset to defaults')
   sizing.panel.append(resetButton(sizing.reset))

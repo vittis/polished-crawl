@@ -2679,7 +2679,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --drawer-icon-size: calc(var(--tb-w) * 20 / 44);
   font-size: clamp(7px, calc(var(--tb-w) / 4), 14px);
   gap: min(2px, calc((var(--tb-w) - 22px) / 11));
-  opacity: var(--drawer-button-opacity);
+  background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.65));
+}
+.shortcut-drawer-list > .tb > * {
+  opacity: var(--drawer-content-opacity, 1);
 }
 .drawer-shortcut > :is(canvas.tile, svg.glyph, .shortcut-icon) {
   max-width: var(--drawer-icon-size);
@@ -2687,13 +2690,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-panel button:not(:disabled):hover { border-color: var(--gold); }
 .shortcut-drawer-panel button:disabled { cursor: default; }
-.shortcut-drawer-panel button:disabled > * { opacity: 0.55; }
+.shortcut-drawer-panel button:disabled > * { opacity: calc(var(--drawer-content-opacity, 1) * 0.55); }
 .shortcut-drawer .shortcut-drawer-add {
   border-style: dashed;
   color: var(--drawer-control-ink);
 }
 .shortcut-drawer-add:enabled:not(:is(:hover, :focus-visible, :active)) > * {
-  opacity: 0.75;
+  opacity: calc(var(--drawer-content-opacity, 1) * 0.75);
 }
 .shortcut-drawer .shortcut-drawer-add:not(:disabled):is(:hover, :focus-visible, :active) {
   color: var(--drawer-control-active-ink);

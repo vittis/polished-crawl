@@ -10,7 +10,8 @@ export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as con
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 export const SHORTCUT_SIZE_PERCENT = { min: 50, max: 200, step: 5 }
 export const SHORTCUT_SPACING = { min: 0, max: 24, step: 1 }
-export const SHORTCUT_TRANSPARENCY = { min: 0, max: 80, step: 5 }
+export const SHORTCUT_BACKGROUND_OPACITY = { min: 0, max: 100, step: 1 }
+export const SHORTCUT_CONTENT_OPACITY = { min: 20, max: 100, step: 1 }
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
 export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
@@ -73,7 +74,8 @@ export interface Settings {
   shortcutDrawerVisibleCount: number
   shortcutDrawerSize: number
   shortcutDrawerSpacing: number
-  shortcutDrawerTransparency: number
+  shortcutDrawerBackgroundOpacity: number
+  shortcutDrawerContentOpacity: number
   showActionPanel: boolean
   characterPanelScale: number
   pinchPanelText: boolean
@@ -165,7 +167,8 @@ export const defaultSettings: Settings = {
   shortcutDrawerVisibleCount: 3,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,
-  shortcutDrawerTransparency: 0,
+  shortcutDrawerBackgroundOpacity: 65,
+  shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
   pinchPanelText: true,
@@ -234,7 +237,8 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },
-  shortcutDrawerTransparency: { ...SHORTCUT_TRANSPARENCY, integer: true },
+  shortcutDrawerBackgroundOpacity: { ...SHORTCUT_BACKGROUND_OPACITY, integer: true },
+  shortcutDrawerContentOpacity: { ...SHORTCUT_CONTENT_OPACITY, integer: true },
   messageLines: { min: 2, max: 20, integer: true, auto: true },
 }
 
@@ -258,6 +262,12 @@ function normalizeSettings(value: unknown): Settings {
   if (saved.depthLighting === 'On') s.depthLighting = true
   // Older saves selected the outer frame and viewport rectangle together.
   if (typeof saved.minimapOutline === 'string') s.minimapOutline = saved.minimapOutline === 'Both' || saved.minimapOutline === 'Frame only'
+  const drawerTransparency = saved.shortcutDrawerTransparency
+  if (typeof drawerTransparency === 'number' && drawerTransparency >= 0 && drawerTransparency <= 80) {
+    const opacity = (100 - drawerTransparency) / 100
+    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity *= opacity
+    if (saved.shortcutDrawerContentOpacity === undefined) s.shortcutDrawerContentOpacity *= opacity
+  }
   // Earlier versions stored a single movement share with an implicit complementary action share.
   const split = saved.touchMovementPercent
   if (saved.touchMovementWidth === undefined && saved.touchActionsWidth === undefined &&

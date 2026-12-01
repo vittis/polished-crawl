@@ -638,7 +638,8 @@ test.describe('touch layout editor', () => {
     const visibleCount = editor.getByRole('combobox', { name: 'Visible shortcut buttons' })
     const sizeSlider = editor.getByRole('slider', { name: 'Drawer button size' })
     const spacingSlider = editor.getByRole('slider', { name: 'Drawer button spacing' })
-    const transparencySlider = editor.getByRole('slider', { name: 'Drawer button transparency' })
+    const backgroundSlider = editor.getByRole('slider', { name: 'Button background opacity' })
+    const contentSlider = editor.getByRole('slider', { name: 'Icon and text opacity' })
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     const arrow = () => toggle.evaluate(button => Number.parseFloat(getComputedStyle(button, '::after').rotate) % 360)
     const testOpening = async (axis: 'x' | 'y', sign: number, angle: number, count: number) => {
@@ -683,7 +684,10 @@ test.describe('touch layout editor', () => {
     await visibleCount.selectOption('4')
     await sizeSlider.fill('75')
     await spacingSlider.fill('10')
-    await transparencySlider.fill('35')
+    await expect(backgroundSlider).toHaveValue('65')
+    await expect(contentSlider).toHaveValue('100')
+    await backgroundSlider.fill('35')
+    await contentSlider.fill('80')
     await close.tap()
     await expect(settings.getByRole('button', { name: 'Shortcut drawer direction: Right. Advance value' })).toBeVisible()
     await expect(countSlider).toHaveAttribute('aria-valuetext', '4')
@@ -693,7 +697,10 @@ test.describe('touch layout editor', () => {
     const second = (await slots.getByRole('button').nth(1).boundingBox())!
     expect(first.width).toBe(33)
     expect(second.x - (first.x + first.width)).toBe(10)
-    await expect(slots.getByRole('button').first()).toHaveCSS('opacity', '0.65')
+    const firstButton = slots.getByRole('button').first()
+    await expect(firstButton).toHaveCSS('background-color', 'rgba(10, 10, 14, 0.35)')
+    await expect(firstButton.locator('.label')).toHaveCSS('opacity', '0.8')
+    await expect(firstButton.locator('canvas, svg, .shortcut-icon')).toHaveCSS('opacity', '0.8')
     for (const [value, axis, sign, angle] of [['Left', 'x', -1, 45], ['Up', 'y', -1, 135]] as const) {
       await edit.tap()
       await drawerTab.tap()
@@ -708,10 +715,12 @@ test.describe('touch layout editor', () => {
     await expect(visibleCount).toHaveValue('3')
     await expect(sizeSlider).toHaveValue('100')
     await expect(spacingSlider).toHaveValue('4')
-    await expect(transparencySlider).toHaveValue('0')
+    await expect(backgroundSlider).toHaveValue('65')
+    await expect(contentSlider).toHaveValue('100')
     await close.tap()
     await testOpening('y', 1, 315, 3)
-    await expect(slots.getByRole('button').first()).toHaveCSS('opacity', '1')
+    await expect(firstButton).toHaveCSS('background-color', 'rgba(10, 10, 14, 0.65)')
+    await expect(firstButton.locator('.label')).toHaveCSS('opacity', '1')
   })
 
   test('keeps the action list scroll position when assigning actions and switching tiles', smoke, async ({ page }) => {
