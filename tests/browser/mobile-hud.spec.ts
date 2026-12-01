@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 import { Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
 import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
-import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
+import { androidUserAgent, openHudSettings, openTouchHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
 const projectionTolerance = 0.001
@@ -905,11 +905,7 @@ test.describe('touch layout editor', () => {
     const moved = await widths()
     expect(moved.movement).toBeGreaterThan(before.movement)
     expect(moved.actions).toBeCloseTo(before.actions, 2)
-    // Open with touch so switching input devices cannot move the panel during the first adjustment.
-    await page.getByRole('button', { name: 'Open system menu', exact: true }).tap()
-    await page.getByRole('tab', { name: 'System', exact: true }).tap()
-    await page.getByRole('button', { name: 'Settings', exact: true }).tap()
-    await page.getByRole('button', { name: 'Interface', exact: true }).tap()
+    await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const actionWidth = settings.getByRole('slider', { name: actions, exact: true })
     const buttonHeight = settings.getByRole('slider', { name: height, exact: true })
@@ -998,12 +994,12 @@ test.describe('touch layout editor', () => {
     const edit = page.getByRole('button', { name: 'Edit touch layout' })
     const toggle = page.getByRole('button', { name: 'Hide in-game editor button next', exact: true })
     await expect(edit).toBeVisible()
-    await openHudSettings(page)
+    await openTouchHudSettings(page)
     await toggle.tap()
     await page.reload()
     await expect(page.getByRole('button', { name: 'Northwest' })).toBeVisible()
     await expect(edit).toBeHidden()
-    await openHudSettings(page)
+    await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const open = settings.getByRole('button', { name: 'Edit touch layout', exact: true })
     await open.tap()
@@ -1017,7 +1013,7 @@ test.describe('touch layout editor', () => {
     await page.reload()
     await expect(page.getByRole('button', { name: 'Autofire', exact: true })).toBeVisible()
     await expect(edit).toBeHidden()
-    await openHudSettings(page)
+    await openTouchHudSettings(page)
     await toggle.tap()
     await page.reload()
     await edit.tap()
