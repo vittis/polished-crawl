@@ -193,7 +193,7 @@
 .command-line > .item:is(.focused, :focus-visible) .command-marker::before { opacity: 0; }
 .command-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .polished-commands .sub { font-size: 13px; font-weight: 400; color: #acb298; text-align: left; overflow-wrap: anywhere; }
-.polished-commands .reserved-sub { block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.polished-commands .reserved-sub { min-block-size: 1lh; white-space: pre-line; }
 .polished-commands .reserved-sub[hidden] { display: block; visibility: hidden; }
 .command-also { display: flex; flex: none; }
 .command-also:empty { display: none; }

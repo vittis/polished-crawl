@@ -267,7 +267,13 @@ function openSession(server: ServerInfo, username: string | null, i?: Intent): S
       if (m === 'game_started' || m === 'watching_started') routeTo(s)
       // the anonymous counts (count-events.ts): a game started and what it was set up with, never who, and
       // nothing after. Whose game a spectate is of is the server's to know: only which server
-      if (m === 'game_started') count(s.server.offline ? 'play-offline' : 'play', { server: s.server.id, game: playedGameId, settings: getSettings(), pad: gamepad.connected })
+      if (m === 'game_started') {
+        // A pre-game save description no longer describes this slot. The
+        // lobby publishes fresh links after the session returns.
+        const link = s.state.lobby.games.find(game => game.id === playedGameId)
+        if (link) delete link.save
+        count(s.server.offline ? 'play-offline' : 'play', { server: s.server.id, game: playedGameId, settings: getSettings(), pad: gamepad.connected })
+      }
       if (m === 'watching_started') count('spectate', { server: s.server.id, pad: gamepad.connected })
       // WebTiles can acknowledge game_started while the previous process still
       // owns the save. game_client arrives when the new process is ready.

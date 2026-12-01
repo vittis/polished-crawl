@@ -31,16 +31,15 @@ interface ContinueGame {
 }
 
 export function continueHint(games: readonly ContinueGame[]): string | null {
-  if (games.length > 1) return `${games.length} games in progress`
-  const game = games[0]
-  if (!game) return null
-  // WebTiles and the device's save notes use the same short description.
-  const desc = /(?:^|,\s*)(?:a )?level (\d+) ([^,]+?)(?: of .+)?$/i.exec(game.sub)
-  const xl = game.character?.xl || desc?.[1]
-  const species = game.character?.species || desc?.[2]
-  const char = species && (/^[A-Z][A-Za-z](?:[A-Z][A-Za-z])?$/.test(species) ? species : charOf(species))
-  const details = [xl && `XL${xl}`, char].filter(Boolean).join(' ')
-  return `Continue ${game.label}` + (details ? ` · ${details}` : '')
+  return games.map(game => {
+    // WebTiles and the device's save notes use the same short description.
+    const desc = /(?:^|,\s*)(?:a )?level (\d+) ([^,]+?)(?: of .+)?$/i.exec(game.sub)
+    const xl = game.character?.xl || desc?.[1]
+    const species = game.character?.species || desc?.[2]
+    const char = species && (/^[A-Z][A-Za-z](?:[A-Z][A-Za-z])?$/.test(species) ? species : charOf(species))
+    const details = [xl && `XL${xl}`, char].filter(Boolean).join(' ')
+    return `Continue ${game.label}` + (details ? ` · ${details}` : '')
+  }).join('\n') || null
 }
 
 interface HomeActions {

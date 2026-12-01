@@ -23,7 +23,7 @@ import { deviceDump, deviceMorgues, morgueDate, morgueStamp, parseMorgue, server
 import { morgueHtml } from './morgue-text'
 import { MORGUES_PATH, RC_PATH, VERSIONS_PATH } from './site'
 import type { Session } from './session'
-import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, profileSaveDir } from '@orbrun/offline'
+import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, profileDatabases } from '@orbrun/offline'
 import { engines, updateApp } from './engines'
 import type { PadEvent, PadKind } from './gamepad'
 import { Osk, oskPrompts } from './osk'
@@ -359,9 +359,15 @@ export class FrontEnd {
     this.unwatchEngines = engines.onChange(() => {
       if (this._view === 'offline') this.showHome()
     })
-    window.addEventListener('focus', () => {
-      if (this._view === 'home' && offlineRuns()) void this.refreshOfflineContinue()
-    }, { signal: this.aborter.signal })
+    const refreshSaves = () => {
+      if (document.hidden) return
+      if (this._view === 'home') void this.refreshOfflineContinue()
+      if (isMainPage(this._view) && this._view !== 'offline') this.refresh()
+    }
+    window.addEventListener('focus', refreshSaves, { signal: this.aborter.signal })
+    document.addEventListener('visibilitychange', refreshSaves, { signal: this.aborter.signal })
+    const saveRefresh = window.setInterval(refreshSaves, FrontEnd.SAVE_REFRESH_MS)
+    this.aborter.signal.addEventListener('abort', () => window.clearInterval(saveRefresh), { once: true })
     if (offlineRuns()) {
       const recheckOffline = () => {
         if (this._view === 'offline' && !document.hidden) void this.refreshOffline(false)
@@ -1011,14 +1017,14 @@ export class FrontEnd {
   /** The games a server offers: the live list, or the one kept from last time. */
   private games(server: ServerInfo, s: Session | null): GameLink[] | null {
     const lobby = s?.conn.open ? s.state.lobby : null
-    return lobby?.games.length ? lobby.games : getGames(server.id)
+    if (lobby?.games.length || lobby?.gameLinksHtml) return lobby.games
+    // The cached catalog is shared by accounts and can predate a character's death.
+    return getGames(server.id)?.map(({ id, label, rc }) => ({ id, label, rc })) ?? null
   }
 
   /**
-   * Who waits in a game, when the server is the one saying so, in the order the answers are worth: the lobby's
-   * own word (game_links.html save_info, "orbruntest, a level 3 Minotaur Berserker of Trog", less the
-   * account's name at its head); the roster, when the account's own game is still open on the server (a socket
-   * that dropped, another tab); and `<player>.where`, which crawl rewrites on every save and every death
+   * Who waits in a game: the roster for an open game, the lobby's save description for a saved game, and
+   * finally `<player>.where`, which crawl rewrites on every save and every death
    * (whereis.ts). Null otherwise, and the row reads Play.
    *
    * What this device saw there last is deliberately not a source. An account is one account everywhere: a save
@@ -1028,13 +1034,13 @@ export class FrontEnd {
    */
   private saveOf(g: GameLink, version: string | null, who: string | null, s: Session | null, where: Whereis | null): { sub: string; hint: string; character?: LastCharacter } | null {
     const stairs = (c: LastCharacter) => 'Down the stairs to your game.' + (describePlace(c) ? ` ${describePlace(c)} lies below.` : '')
-    if (g.save && g.save !== 'playing' && g.save !== 'slot full') {
-      return { sub: who && g.save.startsWith(who + ', ') ? g.save.slice(who.length + 2) : g.save, hint: 'Down the stairs to your game.' }
-    }
     const open = this.ownGame(s, who, g.id)
     if (open) {
       const live = characterOf(open)
       return { sub: describeCharacter(live), character: live, hint: 'Down the stairs to your game, still open on the server.' + (describePlace(live) ? ` ${describePlace(live)} lies below.` : '') }
+    }
+    if (g.save && g.save !== 'playing' && g.save !== 'slot full') {
+      return { sub: who && g.save.startsWith(who + ', ') ? g.save.slice(who.length + 2) : g.save, hint: 'Down the stairs to your game.' }
     }
     // one `.where` per player, rewritten by whichever game ran last: it answers for its own version and says
     // nothing about any other, so a row of a different version is left unanswered rather than guessed at
@@ -1061,50 +1067,52 @@ export class FrontEnd {
    * minute while the home screen stands, so a character killed in another browser stops being offered here
    * without waiting for a reload, and dropped outright on the way back from a game (`attach`).
    */
-  private whereis = new Map<string, Whereis | null>()
+  private whereis = new Map<string, Whereis>()
   /** a game's connection dropped and brought the player here (main.ts `scheduleRetry`): said until the next game */
   private lost = false
-  private asked = new Map<string, number>()
-  private static readonly WHEREIS_MS = 60_000
+  private asked = new Map<string, { at: number }>()
+  private static readonly SAVE_REFRESH_MS = 60_000
 
   private whereFor(server: ServerInfo, who: string | null): Whereis | null {
     // a profile's saves are on this device, and the game links say what is in them (@orbrun/offline SaveBook)
     if (!who || server.offline) return null
     const key = server.id + '/' + who.toLowerCase()
-    const at = this.asked.get(key)
-    if (at === undefined || Date.now() - at > FrontEnd.WHEREIS_MS) {
-      this.asked.set(key, Date.now())
-      void this.readWhereis(server, who, key)
+    const previous = this.asked.get(key)
+    if (!previous || Date.now() - previous.at >= FrontEnd.SAVE_REFRESH_MS) {
+      const request = { at: Date.now() }
+      this.asked.set(key, request)
+      void this.readWhereis(server, who, key, request)
     }
     return this.whereis.get(key) ?? null
   }
 
   /**
    * Fetch the `.where` from the morgue directory `game_ended` named, or from the layouts dgamelaunch-config
-   * ships with until one answers. A server that answers none of them is remembered as such ('' in
-   * `setMorgueDir`), so the tries are made once and not on every redraw; a directory already known is trusted
-   * through a failure, which is more likely the network than a server that moved its morgues.
+   * ships with until one answers. A player's first save may create the file, so a missing file is retried
+   * on a later check. Discard results from requests superseded by a game or a newer check.
    */
-  private async readWhereis(server: ServerInfo, who: string, key: string) {
+  private async readWhereis(server: ServerInfo, who: string, key: string, request: { at: number }) {
     const known = getMorgueDir(server.id, who)
-    if (known === '') return
+    const current = () => !this.destroyed && this.asked.get(key) === request
+    let unavailable = false
     for (const dir of known ? [known] : morgueDirGuesses(who)) {
       const url = whereisUrl(server, dir)
       if (!url) continue
       let text: string
       try {
-        const r = await fetch(url, { signal: this.aborter.signal })
-        if (!r.ok) continue
+        const r = await fetch(url, { signal: this.aborter.signal, cache: 'no-store' })
+        if (!current()) return
+        if (!r.ok) {
+          unavailable ||= r.status !== 404 && r.status !== 410
+          continue
+        }
         text = await r.text()
       } catch {
-        // no network (the line that just dropped a game, say) is no answer: the next redraw asks again
-        this.asked.delete(key)
         return
       }
-      // landed for a screen that is gone (the abort came between the bytes and here): it is nobody's news
-      if (this.destroyed) return
+      if (!current()) return
       const w = parseWhereis(text)
-      if (!w) continue
+      if (!w || w.character.name.toLowerCase() !== who.toLowerCase()) continue
       if (!known) setMorgueDir(server.id, who, dir)
       const before = this.whereis.get(key)
       this.whereis.set(key, w)
@@ -1112,7 +1120,7 @@ export class FrontEnd {
       if (!before || before.status !== w.status || before.version !== w.version || describeCharacter(before.character) !== describeCharacter(w.character)) this.refresh()
       return
     }
-    if (!known) setMorgueDir(server.id, who, '')
+    if (!unavailable && current() && this.whereis.delete(key)) this.refresh()
   }
 
   /** The roster's line for the account's own game `gameId`, when the server lists one: a game of theirs still running there. */
@@ -1138,7 +1146,7 @@ export class FrontEnd {
     if (homeFocus) this.marks.set(page, homeFocus)
     if (entering && page === 'home') {
       this.offlineContinue = null
-      if (offlineRuns()) void this.refreshOfflineContinue()
+      void this.refreshOfflineContinue()
     }
     const profile = server.offline && offlineRuns() ? chosen?.account.username ?? null : null
     if (this.offlineProfile !== profile) {
@@ -1176,7 +1184,8 @@ export class FrontEnd {
         // under the cursor is the same one every time the screen comes up, whatever was played last and whatever
         // the server says is waiting — a front screen that reshuffles itself is one you have to read before
         // pressing.
-        const ordered = offered.map(({ game, version }) => ({ game, save: this.saveOf(game, version, who, s, where) }))
+        const whereGame = where?.version && games && gameVersionRows(games).find(row => row.version === where.version)?.game
+        const ordered = offered.map(({ game, version }) => ({ game, save: this.saveOf(game, game === whereGame ? version : null, who, s, where) }))
         const primary = ordered[0]
         const stuck = server.offline && !offlineRuns()
         for (const { game: g, save } of ordered) {
@@ -1710,9 +1719,11 @@ export class FrontEnd {
     try {
       const { username } = getDeviceAccount()
       const saves = browserSaveBook()
-      const games = await Promise.all((await engines.channels(username)).map(async ({ label, saveDir }) => ({
-        label, sub: await saves.info(profileSaveDir(saveDir, username)),
-      })))
+      const dirs = (await profileDatabases(username)).sort()
+      const games = await Promise.all(dirs.map(async dir => {
+        const slot = /^\/crawl-(trunk|\d+\.\d+)(?:~|$)/.exec(dir)?.[1]
+        return { label: `DCSS ${slot}`, sub: slot ? await saves.info(dir).catch(() => null) : null }
+      }))
       hint = continueHint(games.flatMap(({ label, sub }) => sub ? [{ label, sub }] : []))
     } catch { /* A storage check can fail while the online menu is usable. */ }
     if (this.destroyed || this._view !== 'home' || check !== this.offlineContinueCheck || hint === this.offlineContinue) return
