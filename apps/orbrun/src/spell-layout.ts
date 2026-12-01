@@ -1,6 +1,6 @@
 import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
-import { settingsGlyph } from './glyphs'
+import { settingsGlyph, spellbookLayoutGlyph } from './glyphs'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, defaultSettings, type ShortcutDrawerDirection } from './settings'
@@ -61,7 +61,7 @@ export class SpellLayout {
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
     'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
-  }, settingsGlyph())
+  }, spellbookLayoutGlyph())
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
   })
