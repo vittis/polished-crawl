@@ -491,6 +491,7 @@ test.describe('touch layout editor', () => {
 
     await expect(toggle).toBeVisible()
     const closed = (await toggle.boundingBox())!
+    expect(page.viewportSize()!.width - (closed.x + closed.width)).toBeGreaterThanOrEqual(24)
     await expect(slots).toBeHidden()
     await toggle.tap()
     await expect(add).toBeInViewport({ ratio: 1 })
