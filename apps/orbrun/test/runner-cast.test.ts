@@ -24,7 +24,8 @@ function harness() {
     on: (fn: (e: SessionEvent) => void) => (listeners.push(fn), () => listeners.splice(listeners.indexOf(fn), 1)),
   } as unknown as Session
   const ctx = { mode: 'command', under: { kind: 'none' }, ahead: { kind: 'none' }, hostilesInView: 0 }
-  const hooks = { context: () => ctx, now: () => 1000, status: () => {}, confirmDangerous: () => false } as unknown as RunnerHooks
+  const status = vi.fn()
+  const hooks = { context: () => ctx, now: () => 1000, status, confirmDangerous: () => false } as unknown as RunnerHooks
   const r = new Runner(session, hooks)
   const emit = (e: SessionEvent) => listeners.slice().forEach((fn) => fn(e))
   const message = (text: string, channel: number) => {
@@ -32,7 +33,7 @@ function harness() {
     state.rev.messages++
     emit({ type: 'state', msg: { msg: 'msgs' } })
   }
-  return { r, sent, state, emit, message, keys: () => sent.map((m) => m.text) }
+  return { r, sent, state, emit, message, status, keys: () => sent.map((m) => m.text) }
 }
 
 const CAST_A = [{ text: 'z' }, { text: 'a', await: 'prompt' as const }]
@@ -78,6 +79,21 @@ describe('casting from the pad', () => {
 })
 
 describe('casting from a touch shortcut', () => {
+  it('leaves the server’s confusion message as the only feedback and drops the pending letter', () => {
+    vi.useFakeTimers()
+    try {
+      const h = harness()
+      h.r.sendKeys(QUICK_CAST_A)
+      h.message("You're too confused to cast spells.", MSGCH.PLAIN)
+      h.message('Cast which spell?', MSGCH.PROMPT)
+      vi.advanceTimersByTime(2000)
+      expect(h.keys()).toEqual(['z'])
+      expect(h.status).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('supports a real cast menu when spell_menu is enabled', () => {
     const h = harness()
     h.r.sendKeys(QUICK_CAST_A)

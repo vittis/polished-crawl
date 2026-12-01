@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, FORCE_ATTACK, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -29,7 +29,7 @@ import { SHORTCUTS, shortcutAvailableWhileTargeting } from './touch-shortcuts'
 import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
+import { CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
 import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -139,6 +139,8 @@ export class GameScreen {
   private grid: GridHost
   /** what the last layout was made from; the split is redone only when it changes */
   private layoutKey = ''
+  private characterPanelPreview: number | null = null
+  private cancelCharacterPinch: () => void
   /** Keep the wider fit once confirmed so passing walls cannot make the zoom jump. */
   private extendedSight = false
   /** The active view; temporary maps include the hold across overview/search prompts. */
@@ -445,6 +447,7 @@ export class GameScreen {
           if (live && !live.idle) this.executePadAction(live.action)
         } else if (shortcut.tab) this.openActionTab(shortcut.tab)
         else if (id === 'find') this.uiOp('findItems')
+        else if (id === 'force-attack') this.runner.execute(FORCE_ATTACK)
         else if (id === 'level-items') this.runner.findItems(true)
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
@@ -460,6 +463,23 @@ export class GameScreen {
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
     }, this.fullscreenButton)
+    this.cancelCharacterPinch = this.hud.attachCharacterPanelPinch({
+      scale: () => this.settings().pinchPanelText ? this.settings().characterPanelScale : null,
+      range: CHARACTER_PANEL_SCALE,
+      preview: scale => {
+        this.characterPanelPreview = scale
+        this.relayout()
+      },
+      finish: (scale, changed) => {
+        if (this.characterPanelPreview === null || this.destroyed) return
+        this.characterPanelPreview = null
+        if (changed) {
+          saveSettings({ ...getSettings(), characterPanelScale: scale })
+          this.settingsCache = null
+        }
+        this.relayout()
+      },
+    })
     // straight to the session: the runner drops what a spectator sends, and chat is a spectator's to send
     this.chat = new Chat(this.root, { send: (m) => this.session.send(m), padKind: () => this.hooks.gamepad.kind })
     this.overlays = new Overlays(this.root, {
@@ -634,6 +654,7 @@ export class GameScreen {
   destroy() {
     setAutoMessageLines(null)
     this.destroyed = true
+    this.cancelCharacterPinch()
     this.cancelDrag()
     // a finger on the touch bar as it goes (a reconnect, the screen torn down under it) never lifts where the page
     // can hear it: let go here, or a held arrow walks on into the next game. The releases land on nothing (`pad`)
@@ -691,6 +712,7 @@ export class GameScreen {
     const st = this.session.state
     const o = st.options
     const settings = this.settings()
+    const characterScale = this.characterPanelPreview ?? settings.characterPanelScale
     const g = this.grid.grid
     this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, this.hasTouchInput))
     const mapView = this.mapShown
@@ -731,19 +753,19 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, settings.characterPanelScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
     const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
       stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight, characterScale: settings.characterPanelScale,
+      spellHeight, characterScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
     this.root.style.setProperty('--landscape-controls-left', phone && !phone.portrait ? phone.controlsLeft + 'px' : '')
-    const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, settings.characterPanelScale)
+    const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, characterScale)
     this.hud.setMinimapAppearance(settings, phone?.portrait ? 'Left' : settings.minimapAlignment)
     this.hud.setMinibarAppearance(settings)
     this.hud.setMinimapEnabled(minimap, rcMapPixels)
@@ -828,7 +850,7 @@ export class GameScreen {
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
       desktopMenu: manualDesktop, editTouchLayout: settings.hideEditTouchLayout,
-    }, settings.characterPanelScale, phone)
+    }, characterScale, phone)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone
@@ -861,6 +883,7 @@ export class GameScreen {
 
   applySettings() {
     if (this.pinch?.kind === 'dungeon') this.cancelDrag()
+    this.cancelCharacterPinch()
     const wasDesktop = this.settingsCache?.layoutPreset === 'Desktop'
     this.settingsCache = null
     const st = this.settings()
@@ -2566,6 +2589,17 @@ export class GameScreen {
         }
         this.runner.execute(LEVEL_MAP)
         break
+      case 'forceAttack': {
+        if (this.ctx.mode !== 'command' || this.session.watching) break
+        const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+        this.overlays.showChoices('Force attack', directions.map((label, dir) => ({
+          label,
+          run: () => {
+            if (deriveMode(this.session.state) === 'command') this.runner.step(dir as RelDir, { attack: true })
+          },
+        })))
+        break
+      }
       case 'findItems':
         if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
         this.overlays.showChoices('Find items', [

@@ -181,7 +181,7 @@ test('shows distinct shortcut artwork in the picker, preview, and gameplay', smo
   expect(new Set(combatIcons).size).toBe(combatIcons.length)
 
   await editor.getByRole('checkbox', { name: 'Show all actions' }).check()
-  await expect(options.getByRole('button', { name: /^Show gold\b/ })).toBeVisible()
+  await expect(options.getByRole('button', { name: /^Shopping list & gold\b/ })).toBeVisible()
   const rows = options.getByRole('button')
   await expect(rows.filter({ hasNot: page.locator('.shortcut-icon') })).toHaveCount(0)
   const items = options.getByRole('button', { name: 'Items on this level', exact: true })

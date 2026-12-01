@@ -1,4 +1,5 @@
 import { cm, Keys, type ClientMessage } from '@orbrun/webtiles'
+import type { KeyOrText } from './bindings'
 import commands from '../data/commands.json'
 
 /**
@@ -17,16 +18,22 @@ interface CatalogueCommand {
 }
 export const CATALOGUE = commands as CatalogueCommand[]
 
-/** The message the official client sends for a catalogue command's key. */
-export function commandMessage(c: CatalogueCommand): ClientMessage | null {
+/** The input the official client sends for a catalogue command's key. */
+export function commandInput(c: CatalogueCommand): KeyOrText | null {
   if (c.ck) {
     const code = (Keys as unknown as Record<string, number>)[c.ck]
-    return code === undefined ? null : cm.key(code)
+    return code === undefined ? null : { key: code }
   }
   if (!c.key) return null
   const code = c.key.charCodeAt(0)
   // Send control keys and the JSON-opening brace as keycodes, as the keyboard does.
-  return c.key.length === 1 && (code < 32 || c.key === '{') ? cm.key(code) : cm.input(c.key)
+  return c.key.length === 1 && (code < 32 || c.key === '{') ? { key: code } : { text: c.key }
+}
+
+export function commandMessage(c: CatalogueCommand): ClientMessage | null {
+  const input = commandInput(c)
+  if (!input) return null
+  return 'key' in input ? cm.key(input.key) : cm.input(input.text)
 }
 
 export function keyName(c: CatalogueCommand): string {

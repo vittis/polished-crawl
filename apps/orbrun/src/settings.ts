@@ -8,6 +8,8 @@ import type { HintMode } from './gamepad-hints'
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
+export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
+export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
 export type ShortcutDrawerDirection = typeof SHORTCUT_DRAWER_DIRECTIONS[number]
 
 export interface Settings {
@@ -63,6 +65,8 @@ export interface Settings {
   shortcutDrawerVisibleCount: number
   showActionPanel: boolean
   characterPanelScale: number
+  pinchPanelText: boolean
+  messageHistoryTextScale: number
   touchMovementWidth: number
   touchActionsWidth: number
   /** Zero follows the viewport. Positive values are explicit height multipliers. */
@@ -146,6 +150,8 @@ export const defaultSettings: Settings = {
   shortcutDrawerVisibleCount: 3,
   showActionPanel: true,
   characterPanelScale: 1,
+  pinchPanelText: true,
+  messageHistoryTextScale: 1,
   touchMovementWidth: 0,
   touchActionsWidth: 0,
   touchControlHeight: 0,
@@ -198,7 +204,8 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   combatVfxVariation: BURST_VARIATION,
   uiScale: { min: 0.85, max: 1.5 },
   minimapBackgroundOpacity: { min: 0, max: 1 },
-  characterPanelScale: { min: 0.6, max: 1 },
+  characterPanelScale: CHARACTER_PANEL_SCALE,
+  messageHistoryTextScale: MESSAGE_HISTORY_TEXT_SCALE,
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },

@@ -59,7 +59,7 @@ export type Action =
   | { kind: 'prompt'; hotkey: string }
   /** the focus layer's cursor over the top overlay (popup, prompt, CRT screen, dialog) */
   | { kind: 'focus'; op: FocusOp }
-  | { kind: 'ui'; op: 'commands' | 'actionTab' | 'equipment' | 'palette' | 'system' | 'keyboard' | 'levelmap' | 'findItems' | 'bindings' | 'scrollLog' | 'popupAction'; arg?: number; category?: CommandCategory; section?: string }
+  | { kind: 'ui'; op: 'commands' | 'actionTab' | 'equipment' | 'palette' | 'system' | 'keyboard' | 'levelmap' | 'findItems' | 'forceAttack' | 'bindings' | 'scrollLog' | 'popupAction'; arg?: number; category?: CommandCategory; section?: string }
   | { kind: 'osk'; op: 'move' | 'type' | 'backspace' | 'space' | 'submit' | 'cancel' | 'shift'; dir?: Dir8 }
 
 /** Which section of the command palette applies: the cmd-keys.h key table for the mode. */
@@ -102,6 +102,7 @@ const ENTER: Action = kc(Keys.ENTER, 'Confirm')
  */
 export const CONTINUE: Action = kc(Keys.SPACE, '--more--')
 const SPACE = CONTINUE
+export const FORCE_ATTACK: Action = { kind: 'ui', op: 'forceAttack' }
 const SYSTEM: Action = { kind: 'ui', op: 'system' }
 const hold = (tap: Action, hold: Action): Action => ({ kind: 'hold', tap, hold })
 /** A keys binding the situation created (a shop with rows marked): the bar shows it unasked (`isContextual`). */
@@ -580,7 +581,7 @@ export function bindingTable(ctx: Context): Partial<Record<Button, Action>> {
   }
   switch (ctx.mode) {
     case 'command':
-      return COMMAND
+      return ctx.confused ? { ...COMMAND, RT: FORCE_ATTACK } : COMMAND
     case 'macro':
       // macro capture: the server reads raw keys; only the system menu is ours
       return { B: ESC, START: ENTER }
@@ -1418,6 +1419,7 @@ const UI_ICONS: Partial<Record<Extract<Action, { kind: 'ui' }>['op'], TouchIcon>
   system: { icon: 'CMD_GAME_MENU' },
   levelmap: { icon: 'CMD_DISPLAY_MAP' },
   findItems: { icon: 'CMD_SEARCH_STASHES' },
+  forceAttack: { icon: 'CMD_AUTOFIGHT' },
   scrollLog: LIST,
 }
 
@@ -1556,7 +1558,7 @@ function isContextual(a: Action, ctx: Context): boolean {
       return a.op === 'examine' && !!ctx.menu && menuRowExamines(ctx.menu)
     }
     case 'ui':
-      return a.op === 'findItems' || (a.op === 'popupAction' && !!ctx.popupActions?.[a.arg ?? 0])
+      return a.op === 'findItems' || a.op === 'forceAttack' || (a.op === 'popupAction' && !!ctx.popupActions?.[a.arg ?? 0])
     default:
       return false
   }
@@ -1657,7 +1659,7 @@ function staticLabel(a: Action): string {
     case 'keys':
       return a.label
     case 'ui':
-      return { commands: 'Actions', actionTab: 'Actions tab', equipment: 'Equipment', palette: 'Commands', system: 'Polished Crawl menu', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', bindings: 'Gamepad', scrollLog: 'Log', popupAction: 'Action' }[a.op]
+      return { commands: 'Actions', actionTab: 'Actions tab', equipment: 'Equipment', palette: 'Commands', system: 'Polished Crawl menu', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', forceAttack: 'Force attack', bindings: 'Gamepad', scrollLog: 'Log', popupAction: 'Action' }[a.op]
     default:
       return actionLabel(a, EMPTY_CTX)
   }
@@ -1732,7 +1734,7 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
       // the bumpers on X's actions name the tab they turn to
       if (a.op === 'actionTab') return ((a.arg ?? 1) < 0 ? ctx.menu?.actions?.prev : ctx.menu?.actions?.next) ?? 'Actions tab'
       // X and Y name the first tab of what they open (action-tabs.ts, pack-tabs.ts)
-      return { commands: 'Spells', equipment: 'Gear', palette: 'Commands', system: 'Character', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', bindings: 'Gamepad', scrollLog: 'Log' }[a.op]
+      return { commands: 'Spells', equipment: 'Gear', palette: 'Commands', system: 'Character', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', forceAttack: 'Force attack', bindings: 'Gamepad', scrollLog: 'Log' }[a.op]
     case 'osk':
       return { move: 'Move', type: 'Type', backspace: 'Backspace', space: 'Space', submit: 'Done', cancel: 'Cancel', shift: 'Shift' }[a.op]
     case 'step':

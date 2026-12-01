@@ -139,7 +139,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
   const statsFont = text.fs * characterScale
   const statsRow = text.ch * characterScale
-  const statsCols = Math.floor(statWidth / text.cw)
+  const statsCols = Math.floor(statWidth / (text.cw * Math.max(1, characterScale)))
   // In landscape the map and list share one row below the scrollable character sheet.
   const sidebarHeight = minimap ? Math.min(mapHeight, (contentBottom - top) / 2) : monsters ? MONSTER_ROW : 0
   const statsRoom = portrait ? usableHeight * 0.22 : contentBottom - top - (sidebarHeight ? sidebarHeight + MOBILE_GAP : 0)

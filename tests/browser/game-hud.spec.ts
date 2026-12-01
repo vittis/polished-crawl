@@ -473,6 +473,67 @@ test.describe('touch HUD shortcuts', () => {
     await expect.poll(sent).toEqual([historyKey, step, historyKey, { msg: 'key', keycode: 32 }])
   })
 
+  test('pinches the character panel and message history independently and honors the Interface toggle', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const stats = page.locator('.hud .stats')
+    const log = page.locator('.hud .messages')
+    const history = page.locator('.popup.type-formatted-scroller > .body')
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const openHistory = async () => {
+      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: 'Message History', text: 'You hit the rat.\n'.repeat(200) })
+      await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: 2147483647 })
+      await expect(history).toBeVisible()
+      await expect.poll(() => history.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
+    }
+    const font = (panel: typeof stats) => panel.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('orbrun.settings') ?? '{}'))
+    const device = await page.context().newCDPSession(page)
+    const pinch = async (panel: typeof stats, spread: number, end: 'touchEnd' | 'touchCancel' = 'touchEnd') => {
+      const { x, y, width, height } = (await panel.boundingBox())!
+      const contacts = (half: number) => [
+        { x: x + width / 2 - half, y: y + height / 2, id: 1 },
+        { x: x + width / 2 + half, y: y + height / 2, id: 2 },
+      ]
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: contacts(50) })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts((50 + spread) / 2) })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts(spread) })
+      await device.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] })
+    }
+    await expect(stats).toContainText('Mara')
+    const statsFont = await font(stats)
+    const logFont = await font(log)
+    await pinch(stats, 70)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
+    expect(await font(log)).toBe(logFont)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4 })
+    expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([])
+
+    await openHistory()
+    const historyFont = await font(history)
+    await pinch(history, 70)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.4, 2)
+    expect(await history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1)
+    await pinch(history, 30, 'touchCancel')
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.4, 2)
+    await pinch(history, 40)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4, messageHistoryTextScale: 1.12 })
+    await receive({ msg: 'ui-pop' })
+    await expect(history).toBeHidden()
+
+    await openHudSettings(page)
+    await page.getByRole('button', { name: 'Pinch to resize text: On. Advance value', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Pinch to resize text: Off. Advance value', exact: true })).toBeVisible()
+    await page.reload()
+    await expect(stats).toContainText('Mara')
+    await pinch(stats, 35)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
+    await openHistory()
+    await pinch(history, 70)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4, pinchPanelText: false, messageHistoryTextScale: 1.12 })
+  })
+
   for (const [tag, title, startLine, direction] of [
     ['message_history', 'Message History', 2147483647, 1],
     ['dump', 'Character Dump', 0, -1],
@@ -731,7 +792,7 @@ for (const [layout, width, height, hasTouch] of [
         const device = await page.context().newCDPSession(page)
         await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width - 6, y: centerY }] })
         try {
-          await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + width / 2, y: centerY }] })
+          await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 6 + (width - 12) * 2 / 9, y: centerY }] })
           await expect.poll(async () => (await measure()).font / before.font).toBeCloseTo(0.8, 2)
         } finally { await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) }
       } else {

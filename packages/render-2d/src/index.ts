@@ -611,7 +611,8 @@ export class Render2d implements MapRenderer {
           ctx.fillStyle = living ? 'rgba(10,20,42,0.62)' : cell.flags.magicMapped ? 'rgba(0,0,40,0.45)' : 'rgba(0,0,0,0.45)'
           ctx.fillRect(sx, sy, cs, cs)
         } else if (cell.flags.outOfRange) {
-          ctx.fillStyle = 'rgba(0,0,0,0.3)'
+          // Match the opacity of WebTiles' OOR_MESH.
+          ctx.fillStyle = 'rgba(0,0,0,0.43)'
           ctx.fillRect(sx, sy, cs, cs)
         }
         if (living) this.livingCell(ctx, cell, sx, sy, cs, now)

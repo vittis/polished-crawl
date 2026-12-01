@@ -74,6 +74,27 @@ describe('the command menus', () => {
     expect(h.host.querySelectorAll('.palette .item').length).toBe(commands.filter((c) => c.mode === 'targeting').length)
   })
 
+  it.each([
+    ['Message history', 'history', { key: 16 }, { msg: 'key', keycode: 16 }],
+    ['Shopping list & gold', 'shopping list', { text: '$' }, { msg: 'input', text: '$' }],
+  ])('finds %s in search and runs the same command from Character', (label, query, input, message) => {
+    const h = setup()
+    h.ov.showPalette('command')
+    const search = h.host.querySelector<HTMLInputElement>('.palette input')!
+    search.value = query
+    search.dispatchEvent(new Event('input'))
+    const results = h.host.querySelectorAll<HTMLElement>('.palette .item')
+    expect([...results].map(row => row.firstElementChild?.textContent)).toEqual([label])
+    results[0].click()
+    expect(h.sent).toEqual([message])
+
+    h.system()
+    const row = [...h.host.querySelectorAll<HTMLElement>('#command-panel-character li')]
+      .find(row => row.querySelector('.label')?.textContent === label)!
+    row.click()
+    expect(h.run).toHaveBeenCalledExactlyOnceWith({ kind: 'keys', label, seq: [input] })
+  })
+
   it('the Start menu switches tabs with arrows or clicks, wraps, and remembers each selection without sending keys', () => {
     const h = setup()
     h.system()
