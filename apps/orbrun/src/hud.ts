@@ -36,6 +36,7 @@ import { paneRows } from './grid/messages'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
+import { attachPinchZoom, type PinchZoomOptions } from './pinch-zoom'
 interface PxRect { left: number; top: number; width: number; height: number }
 
 export interface HudHooks {
@@ -214,6 +215,7 @@ export class Hud {
   /** the WebTiles `#stats` pane (player.js / game.html) as text rows on the grid (grid/stats.ts) */
   private stats = h('div', { class: 'stats' })
   private statsRowPx = 0
+  private statsCols = 0
   private statusTooltip = h('div', { class: 'tooltip status-tooltip', role: 'tooltip', hidden: true })
   private statusTooltipAnchor: HTMLElement | null = null
   /**
@@ -615,6 +617,10 @@ export class Hud {
     })
   }
 
+  attachCharacterPanelPinch(options: PinchZoomOptions): () => void {
+    return attachPinchZoom(this.stats, options)
+  }
+
   /**
    * Set the HUD on the grid, over the view:
    * the stats pane on its cells at the top-left corner, the sidebar (the
@@ -650,7 +656,9 @@ export class Hud {
     this.spellbarW = null
     this.touchbarH = null
     const statsOnRight = cells.stats.x > cells.view.x
-    const statsWidth = cells.stats.w * characterPanelScale
+    const maxStatsWidth = mobile ? cells.stats.w : host.grid.cols
+    const statsWidth = Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
+    this.statsCols = Math.max(0, mobile?.statsCols ?? Math.min(cells.stats.w, maxStatsWidth / characterPanelScale) - (cells.stackedDesktop ? 2 : 0))
     const statsX = cells.stats.x + (!mobile && (statsOnRight || cells.stackedDesktop) ? cells.stats.w - statsWidth : 0)
     const statsRect = { ...cells.stats, x: statsX, w: statsWidth }
     host.place(this.stats, statsRect)
@@ -949,8 +957,7 @@ export class Hud {
     if (!this.cells) return
     const mobile = this.mobile
     const corner = !mobile && !!this.host && isPortrait(this.host.grid)
-    const width = Math.max(0, mobile?.statsCols ?? this.cells.stats.w - (this.cells.stackedDesktop ? 2 : 0))
-    const { rows, prev } = statsRows(state.player, state.options, this.bars, width, this.portraitCols, corner, !!mobile)
+    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile)
     this.bars = prev
     // the canvas keeps its drawing across the move; the rows beside it left its cells blank. Only the rows that read
     // differently are painted again: a turn changes a line or two, and a pane rebuilt whole is the page laid out again
