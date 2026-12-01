@@ -2245,7 +2245,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   /* the rows closer than along the foot, for the minimap over it (hud.ts layout) */
   row-gap: 4px;
 }
-:is(.touchbar, .layout-preview) .tb {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb {
   position: relative;
   padding: 1px;
   display: flex;
@@ -2268,7 +2268,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
-:is(.touchbar, .layout-preview) .tb .label {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb .label {
   max-width: 100%;
   overflow: hidden;
   /* two lines before a label is cut */
@@ -2279,10 +2279,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* under an icon the word is the caption, not the button: smaller, quieter, one line. A long one (Leave dungeon, a
    tap-or-hold one's Wait [Rest]) is as small as keeps it to the button's width, its --chars (hud.ts renderTouchBar) at
    the monospace font's 0.6em advance, down to 7px; past that it is cut */
-:is(.touchbar, .layout-preview) .tb.has-icon {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb.has-icon {
   container-type: inline-size;
 }
-:is(.touchbar, .layout-preview) .tb.has-icon .label {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb.has-icon .label {
   font-size: max(7px, min(0.85em, calc(100cqi / var(--chars, 1) / 0.61)));
   color: var(--ink-dim);
   -webkit-line-clamp: 1;
@@ -2292,10 +2292,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 /* words too long for a caption's one line, in place of the picture (hud.ts fillTouchButton): a caption still, on two
    even lines, as small as keeps the longer one to the button's width (its --chars), down to 7px */
-:is(.touchbar, .layout-preview) .tb.long {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb.long {
   container-type: inline-size;
 }
-:is(.touchbar, .layout-preview) .tb.long .label {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb.long .label {
   font-size: max(7px, min(0.85em, calc(100cqi / var(--chars, 1) / 0.61)));
   color: var(--ink-dim);
   text-wrap: balance;
@@ -2311,9 +2311,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   image-rendering: pixelated;
   pointer-events: none;
 }
-.touchbar .tb canvas.tile,
-.touchbar .tb svg.arrow,
-.touchbar .tb svg.glyph {
+:is(.touchbar, .shortcut-drawer) .tb :is(canvas.tile, svg.arrow, svg.glyph) {
   flex: none;
   pointer-events: none;
 }
@@ -2350,7 +2348,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   -webkit-line-clamp: 2;
 }
 /* how many of the quivered item there are, in the button's corner as on crawl's item tiles */
-:is(.touchbar, .layout-preview) .tb .count {
+:is(.touchbar, .layout-preview, .shortcut-drawer) .tb .count {
   position: absolute;
   top: 3px;
   right: 5px;
@@ -2397,11 +2395,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-color: var(--color-10);
 }
 /* the press tints the button's own backing, so it stays as solid as it was */
-.touchbar .tb.down {
+:is(.touchbar, .shortcut-drawer) .tb.down {
   background: linear-gradient(rgba(255, 212, 92, 0.25), rgba(255, 212, 92, 0.25)), rgba(10, 10, 14, 0.92);
   border-color: var(--accent);
 }
-.touchbar .tb.down .label {
+:is(.touchbar, .shortcut-drawer) .tb.down .label {
   color: var(--color-7);
 }
 
@@ -2559,6 +2557,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --launcher-bottom: 0px;
   --launcher-right: calc(var(--mobile-right-bank) + var(--mobile-gap));
 }
+.touchbar.command-deck.landscape.swapped.edit-in-gap > .layout-launcher {
+  left: calc(var(--mobile-actions) + var(--mobile-gap));
+  right: auto;
+}
 .touchbar > .layout-launcher {
   position: absolute;
   right: var(--launcher-right);
@@ -2585,20 +2587,151 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .layout-mark i:nth-last-child(-n+2) { grid-column: span 2; border-radius: 1.5px; opacity: 1; }
 .touchbar > .layout-launcher[hidden] { display: none; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
-.touchbar.command-deck:has(> .layout-launcher:not([hidden])) {
-  --shortcut-offset: calc(var(--tb-h) + var(--mobile-gap));
+.hud > .shortcut-drawer {
+  --drawer-duration: 180ms;
+  --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
+  --drawer-tab-span: 34px;
+  --drawer-travel: calc(var(--drawer-panel-width) + var(--drawer-gap));
+  width: calc(var(--drawer-toggle-diameter) + var(--drawer-travel));
+  transform: translate(-100%, -50%);
+  overflow: clip;
+  z-index: 3;
+  pointer-events: none;
 }
-.touchbar.command-deck > .portrait-shortcut {
-  position: absolute;
-  right: var(--launcher-right);
-  bottom: calc(var(--launcher-bottom) + var(--shortcut-offset, 0px) + var(--shortcut-index) * (var(--tb-h) + var(--mobile-gap)));
-  width: var(--tb-h);
-  height: var(--tb-h);
+.shortcut-drawer-body {
+  display: grid;
+  grid-template-columns: var(--drawer-toggle-diameter) var(--drawer-panel-width);
+  align-items: center;
+  gap: var(--drawer-gap);
+  transition: transform var(--drawer-duration) ease;
 }
-.portrait-shortcut > * { pointer-events: none; }
-.portrait-shortcut.unassigned {
+.shortcut-drawer:not([data-open]) .shortcut-drawer-body {
+  transform: translateX(var(--drawer-travel));
+}
+.shortcut-drawer-toggle {
+  --drawer-toggle-border: rgb(233 226 208 / 22%);
+  justify-self: end;
+  width: var(--drawer-tab);
+  height: var(--drawer-tab-span);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--drawer-toggle-border);
+  border-right-color: transparent;
+  border-radius: 6px 0 0 6px;
+  background: rgb(29 24 33 / 88%);
+  color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: width var(--drawer-duration) ease, height var(--drawer-duration) ease, border-radius var(--drawer-duration) ease;
+}
+.shortcut-drawer-toggle[aria-expanded="true"] {
+  width: var(--drawer-toggle-diameter);
+  height: var(--drawer-toggle-diameter);
+  border-color: var(--drawer-toggle-border);
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 38%);
+}
+.shortcut-drawer-toggle::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-left: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateX(1px) rotate(45deg);
+  transition: transform var(--drawer-duration) ease;
+}
+.shortcut-drawer-toggle[aria-expanded="true"]::after {
+  transform: translateX(-1px) rotate(225deg);
+}
+.shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--gold-bright);
+}
+.shortcut-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--drawer-gap);
+}
+.shortcut-drawer-panel {
+  width: var(--drawer-panel-width);
+  padding: var(--drawer-gap);
+}
+.shortcut-drawer-panel[inert] {
+  visibility: hidden;
+  transition: visibility 0s var(--drawer-duration);
+}
+.shortcut-drawer-list {
+  height: var(--drawer-list-height);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+.shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
+  pointer-events: auto;
+}
+.shortcut-drawer-panel button {
+  flex: none;
+  height: var(--tb-w);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shortcut-drawer-list button {
+  touch-action: pan-y;
+}
+.drawer-shortcut > * { pointer-events: none; }
+.drawer-shortcut > :is(canvas.tile, svg.glyph, .shortcut-icon) {
+  max-width: 20px;
+  max-height: 20px;
+}
+.shortcut-drawer-panel button:not(:disabled):hover { border-color: var(--gold); }
+.shortcut-drawer-panel button:disabled { cursor: default; }
+.shortcut-drawer-panel button:disabled > * { opacity: 0.55; }
+.shortcut-drawer .drawer-shortcut-empty {
   border-style: dashed;
   color: var(--ink-dim);
+}
+.shortcut-drawer .shortcut-drawer-add {
+  height: var(--drawer-add);
+  border-style: dashed;
+  color: var(--gold);
+}
+.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
+.mobile-landscape .shortcut-drawer {
+  width: var(--tb-w);
+  transform: translateY(-100%);
+}
+.mobile-landscape .shortcut-drawer-body {
+  grid-template-columns: var(--tb-w);
+  grid-template-rows: var(--drawer-toggle-diameter) auto;
+}
+.mobile-landscape .shortcut-drawer:not([data-open]) .shortcut-drawer-body {
+  transform: translateY(calc(100% - var(--drawer-toggle-diameter)));
+}
+.mobile-landscape .shortcut-drawer-toggle {
+  justify-self: center;
+  align-self: end;
+}
+.mobile-landscape .shortcut-drawer-toggle[aria-expanded="false"] {
+  width: var(--drawer-tab-span);
+  height: var(--drawer-tab);
+  border-right-color: var(--drawer-toggle-border);
+  border-bottom-color: transparent;
+  border-radius: 6px 6px 0 0;
+}
+.mobile-landscape .shortcut-drawer-toggle::after { transform: translateY(1px) rotate(135deg); }
+.mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: translateY(-1px) rotate(315deg); }
+.mobile-landscape .shortcut-drawer-panel {
+  width: var(--tb-w);
+  padding: var(--drawer-gap) 0;
+}
+.mobile-landscape .shortcut-drawer-list {
+  flex-direction: column-reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud > .shortcut-drawer { --drawer-duration: 0ms; }
 }
 .shortcut-plus {
   width: 14px;
@@ -2678,7 +2811,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 :is(.touchbar.split, .layout-preview) .tb.has-icon .hold-label {
   font-size: clamp(7px, calc((100cqi - 2px) / var(--hold-chars) / 0.61), 8px);
 }
-.touchbar.split .tb.hold-pending::after {
+:is(.touchbar.split, .shortcut-drawer) .tb.hold-pending::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
@@ -2756,7 +2889,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.split.landscape:not(.dock-interact) .tb.touch-interact {
   bottom: var(--mobile-interact-bottom);
   right: calc(var(--mobile-right-bank) + var(--mobile-gap));
-  max-width: calc(var(--mobile-separator) - 2 * var(--mobile-gap));
+  max-width: calc(var(--mobile-separator) - 2 * var(--mobile-gap) - var(--drawer-clearance, 0px));
+}
+.touchbar.split.landscape.swapped:not(.dock-interact) .tb.touch-interact {
+  left: calc(var(--mobile-actions) + var(--mobile-gap));
+  right: auto;
 }
 .touchbar.split.landscape.edit-in-gap:not(.dock-interact):has(> .layout-launcher) .tb.touch-interact {
   bottom: calc(var(--mobile-row-height) + var(--mobile-gap));

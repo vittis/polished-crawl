@@ -15,7 +15,7 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -25,7 +25,7 @@ import { settingsGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
 import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
-import { SHORTCUTS } from './touch-shortcuts'
+import { SHORTCUTS, shortcutAvailableWhileTargeting } from './touch-shortcuts'
 import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
@@ -433,9 +433,12 @@ export class GameScreen {
         this.inputFrom('touch')
         this.prepareInput()
         if (this.overlays.hasClientOverlay || this.session.watching) return
-        if (this.ctx.mode !== 'command' && !(id === 'level-items' && this.ctx.mode === 'levelmap')) return
         const shortcut = SHORTCUTS.get(id)
         if (!shortcut) return
+        const mode = this.ctx.mode
+        if (mode === 'targeting') {
+          if (!shortcutAvailableWhileTargeting(shortcut, this.ctx.examining)) return
+        } else if (mode !== 'command' && !(id === 'level-items' && mode === 'levelmap')) return
         this.inputActed()
         this.wake()
         if (shortcut.source) {
@@ -446,7 +449,7 @@ export class GameScreen {
         else if (id === 'level-items') this.runner.findItems(true)
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
-          if (shortcut.mode === 'command') this.runner.send(shortcut.message)
+          if (shortcut.mode === 'command' || shortcut.mode === mode) this.runner.send(shortcut.message)
           else this.runner.shortcutIn(shortcut.mode, shortcut.message)
         }
       },
@@ -808,6 +811,14 @@ export class GameScreen {
     // what rides the view's edges keeps clear of the panes
     const free = map ?? cells.clear
     const desktopMenuTop = this.grid.px(free).top
+    const insets = this.grid.insets
+    // Keep the centered rail clear of the fullscreen control above it and any floor action below it.
+    const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
+    this.hud.placeShortcutDrawer(phone?.portrait ? {
+      left: Math.min(px.left + px.width, this.grid.width - insets.right),
+      top: Math.max(px.top, insets.top) + drawerInset,
+      bottom: px.top + px.height - drawerInset,
+    } : phone?.landscapeShortcuts, !!phone && !phone.portrait)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
     this.hud.spellRow = spells
     this.hud.layout(this.grid, cells, free, {
@@ -1016,6 +1027,10 @@ export class GameScreen {
     const hadFloatingInteract = this.hud.floatingInteract
     this.hud.update(st, this.session.scene, this.ctx, this.hooks.gamepad.kind, this.session.gamedata, this.session.watching, this.lastInput, settings.hints !== 'off', padLabels, held, !this.overlays.hasClientOverlay && !this.chat.capturing, !!ours, touch?.labels ?? null, touch?.mode)
     if (hadFloatingInteract !== this.hud.floatingInteract) this.relayout()
+    const dungeonInput = this.ctx.mode === 'command' || this.ctx.mode === 'targeting' || passing
+    const shortcutsAvailable = st.phase === 'playing' && dungeonInput && !this.mapShown
+      && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
+    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
     // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
@@ -1685,13 +1700,17 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
-    if ((ev.target as HTMLElement | null)?.closest?.('.layout-launcher, .portrait-shortcut') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    const target = ev.target as HTMLElement | null
+    if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer()) {
+      ev.preventDefault()
+      return
+    }
     this.hud.cancelPendingMonsterHover()
     if ((ev.key === 'Escape' && this.hud.dismissMonsterTooltip()) || this.monsterPreview) {
       ev.preventDefault()
       return
     }
-    const target = ev.target as HTMLElement | null
     if (target?.closest?.('.fullscreen-control, .system-menu-button, .monster-inspect, .spellbar, .minimap-button') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (this.overlays.sectionedSettingsOpen && (ev.key === 'Tab' || isSettingsSliderKey(ev) ||
         target?.matches?.('.setting-control button') && ['Enter', ' '].includes(ev.key))) return
