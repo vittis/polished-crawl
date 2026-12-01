@@ -6,6 +6,26 @@ import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
 import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 
+export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string, onInput?: (value: number) => void) {
+  const input = h('input', { type: 'range', ...range, value })
+  const readout = h('span', { class: 'size-value', 'aria-hidden': 'true' })
+  function refresh() {
+    const text = input.value + unit
+    readout.textContent = text
+    input.setAttribute('aria-valuetext', text)
+  }
+  input.addEventListener('input', () => {
+    refresh()
+    onInput?.(input.valueAsNumber)
+  })
+  refresh()
+  return {
+    element: h('label', { class: 'size-control' }, h('span', null, label), readout, input),
+    input,
+    set(value: number) { input.valueAsNumber = value; refresh() },
+  }
+}
+
 /** Sizing belongs to the device. Commit only edited fields when the layout dialog is saved. */
 export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: () => TouchControlSpace | undefined) {
   const initial = getSettings()

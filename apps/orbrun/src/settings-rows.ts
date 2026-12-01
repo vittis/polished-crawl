@@ -218,6 +218,8 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
   interfaceRow('Touch controls', 'Visible shortcut buttons', 'shortcutDrawerVisibleCount', SHORTCUT_DRAWER_VISIBLE_COUNTS,
     'Set how many drawer buttons are visible before you need to scroll, including Add.', String),
   interfaceRow('Touch controls', 'Hide in-game editor button', 'hideEditTouchLayout', [false, true], 'Hide the editor shortcut during play. You can still open Edit touch layout here.', v => v ? 'On' : 'Off'),
+  interfaceRow('Touch controls', 'Tap character panel', 'tapCharacterPanel', [true, false], 'Tap your character stats to open Innate Abilities.', v => v ? 'On' : 'Off'),
+  interfaceRow('Touch controls', 'Tap message log', 'tapMessageLog', [true, false], 'Tap the message log to open Message History.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Action panel', 'showActionPanel', [true, false], 'Show the shortcut panel with the game menu, wands and other usable items.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Character panel scale', 'characterPanelScale', percentSteps(60, 150, 10), 'Resize the character stats panel, including its bars and portrait.', percent),
   interfaceRow('HUD', 'Character portrait', 'showCharacterPortrait', [false, true], 'Show your character sprite beside the stats in the corner.', v => v ? 'On' : 'Off'),

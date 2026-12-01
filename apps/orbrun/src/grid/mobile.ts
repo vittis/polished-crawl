@@ -103,7 +103,7 @@ export function mobileControlSpace(layout: TouchLayout, width: number, height: n
 
 /** The viewport and HUD share the usable space in CSS pixels. */
 export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options: MobileHudOptions) {
-  const { stats, monsters, minimap, touch, msgRows, spellHeight, characterScale, fullscreen, panelCell } = options
+  const { stats, monsters, minimap, touch, msgRows, characterScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
   const tablet = tabletLayout(layout)
   const { width, height, insets, grid } = host
@@ -123,8 +123,12 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   // In short landscapes the spell rail uses the top of the gap. The editor sits at its foot.
   const gapLeft = left + leftBankWidth + GUTTER
   const gapWidth = bankGap - 2 * GUTTER
-  const spellsInGap = !portrait && spellHeight > 0 && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
-    && spellHeight <= barHeight - (editInGap ? TOUCH_BUTTON_H : 0)
+  const gapSpellHeight = !portrait && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
+    ? barHeight - (editInGap ? TOUCH_BUTTON_H : 0) : 0
+  // A large two-row bar can outgrow the short landscape space above the controls.
+  const spellHeightLimit = portrait ? undefined : Math.max(0, barTop - top, gapSpellHeight)
+  const spellHeight = Math.min(options.spellHeight, spellHeightLimit ?? Infinity)
+  const spellsInGap = spellHeight > 0 && spellHeight <= gapSpellHeight
   const dockLeft = !portrait && touch ? rightBankLeft : statLeft
   const spellLeft = spellsInGap ? gapLeft : dockLeft
   const spellWidth = spellsInGap ? gapWidth : right - dockLeft
@@ -224,6 +228,6 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
     left, right, bottom, barTop, rowHeight, dpadWidth: banks.movement, actionWidth: banks.actions, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
     sidebarChatHeight, chatLauncher, actionPanel, controlsLeft, editInGap, dockLeft, dockInteract, landscapeShortcuts,
     interactBottom: dockInteract ? barTop - spellTop + MOBILE_GAP : portrait ? barTop - viewHeight + 6 : MOBILE_GAP,
-    spellTop, spellLeft, spellWidth,
+    spellTop, spellLeft, spellWidth, spellHeightLimit,
   }
 }

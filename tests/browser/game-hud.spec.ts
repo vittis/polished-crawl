@@ -473,6 +473,51 @@ test.describe('touch HUD shortcuts', () => {
     await expect.poll(sent).toEqual([historyKey, step, historyKey, { msg: 'key', keycode: 32 }])
   })
 
+  test('can disable each touch HUD shortcut independently and still advance more prompts', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const character = page.locator('.hud .stats').getByText(/Mara the Slasher/)
+    const log = page.locator('.hud .messages')
+    const tip = page.getByText('Tap for innate abilities', { exact: true })
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const setting = (name: string, value: 'On' | 'Off') =>
+      page.getByRole('button', { name: `${name}: ${value}. Advance value`, exact: true })
+    const tapLog = async () => {
+      const { x, y, width, height } = (await log.boundingBox())!
+      await page.touchscreen.tap(x + width / 2, y + height / 2)
+    }
+    await expect(tip).toBeVisible()
+    await openHudSettings(page)
+    await setting('Tap character panel', 'On').click()
+    await expect(setting('Tap character panel', 'Off')).toBeVisible()
+    await page.reload()
+    await expect(character).toBeVisible()
+    await expect(tip).toBeHidden()
+    await character.tap()
+    expect(await sent()).toEqual([])
+    await tapLog()
+    await expect.poll(sent).toEqual([{ msg: 'key', keycode: 16 }])
+
+    await openHudSettings(page)
+    await setting('Tap character panel', 'Off').click()
+    await setting('Tap message log', 'On').click()
+    await expect(setting('Tap message log', 'Off')).toBeVisible()
+    await page.reload()
+    await expect(tip).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.locator('.hud.mobile-landscape')).toBeVisible()
+    await tapLog()
+    expect(await sent()).toEqual([])
+    await character.tap()
+    await expect.poll(sent).toEqual([{ msg: 'input', text: 'A' }])
+
+    await receive({ msg: 'msgs', more: true, messages: [{ text: 'The dungeon falls quiet.' }] })
+    await receive({ msg: 'input_mode', mode: MouseMode.MORE })
+    await expect(log.locator('.more')).toHaveText('--more--')
+    await tapLog()
+    await expect.poll(sent).toEqual([{ msg: 'input', text: 'A' }, { msg: 'key', keycode: 32 }])
+  })
+
   test('pinches the character panel and message history independently and honors the Interface toggle', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const stats = page.locator('.hud .stats')

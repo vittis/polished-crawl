@@ -386,7 +386,9 @@ export class GameScreen {
     this.hud = new Hud(this.root, {
       onBarAction: (a) => this.runner.execute(a),
       onMinimapClick: () => this.minimapTap(),
-      onCharacterTap: () => this.openHudScreen(MUTATIONS_COMMAND, 'mutations'),
+      onCharacterTap: () => {
+        if (this.settings().tapCharacterPanel) this.openHudScreen(MUTATIONS_COMMAND, 'mutations')
+      },
       onMinimapInspect: point => {
         if (!(this.renderer instanceof Render25d)) return
         this.renderer.inspectCenter = point
@@ -416,7 +418,6 @@ export class GameScreen {
       },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
-      onSpellbook: () => this.openSpellbook(),
       onTouchSwitch: (key) => {
         this.inputFrom('touch')
         this.overlays.sendSwitch(key)
@@ -889,7 +890,9 @@ export class GameScreen {
   }
 
   openTouchLayoutSettings() {
-    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, this.session.gamedata))
+    const gd = this.session.gamedata
+    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
+    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, gd), spells, gd)
   }
 
   openSpellLayoutSettings() {
@@ -1092,7 +1095,8 @@ export class GameScreen {
       this.systemMenu.replaceChildren(id === undefined ? settingsGlyph() : tileCanvas(menuArt, [{ t: id }]))
     }
     for (const lesson of ['map', 'mutations'] as const) {
-      this.hud.showTouchTip(lesson, this.showTouchTip(lesson, settings.hints), this.session.gamedata)
+      this.hud.showTouchTip(lesson, (lesson !== 'mutations' || settings.tapCharacterPanel) &&
+        this.showTouchTip(lesson, settings.hints), this.session.gamedata)
     }
     const book = this.spellBook.spells
     this.hud.renderSpellBar(this.spellsShown() && this.spellsLive() ? {
@@ -1719,14 +1723,6 @@ export class GameScreen {
     this.needsRender = true
   }
 
-  private openSpellbook() {
-    this.inputFrom('touch')
-    this.prepareInput()
-    this.inputActed()
-    if (this.ctx.mode !== 'command' || this.spellBook.busy) return
-    this.runner.send(cm.input('I'))
-  }
-
   private inputActed(disarmSpell = true) {
     this.hud.cancelPendingMonsterHover()
     this.tapArmed.clear()
@@ -1742,6 +1738,7 @@ export class GameScreen {
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
     const target = ev.target as HTMLElement | null
+    if (ev.key === 'Shift' && target?.matches('.spell-drawer-toggle[aria-keyshortcuts]')) return
     if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer(target)) {
       ev.preventDefault()
@@ -2166,7 +2163,7 @@ export class GameScreen {
       return
     }
     if (!this.popupUp(touch)) {
-      // Keep the log transparent to the mouse, but let a finger open its full history.
+      // Reserve a finger tap for the log since it is transparent to pointer events.
       if (touch && ev.isPrimary && (t === this.canvas || t === this.root) &&
           this.hud.messageContains(ev.clientX, ev.clientY) && this.canOpenHudScreen()) {
         this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
@@ -2222,7 +2219,9 @@ export class GameScreen {
       if (ev.type === 'pointerup' && !tap.drag.moved) {
         if (this.drag?.id === ev.pointerId) this.cancelDrag()
         else this.cancelMoveSwipe()
-        if (this.hud.messageContains(ev.clientX, ev.clientY)) this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        if (this.settings().tapMessageLog && this.hud.messageContains(ev.clientX, ev.clientY)) {
+          this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        }
         return
       }
     }

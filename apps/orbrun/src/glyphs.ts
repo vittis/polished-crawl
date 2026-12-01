@@ -45,11 +45,11 @@ export function settingsGlyph(): SVGSVGElement {
     n('circle', { cx: 12, cy: 12, r: 3.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }))
 }
 
-export function spellbookLayoutGlyph(): SVGSVGElement {
-  return svg(24, 24,
-    n('path', { d: 'M3 6.5c3.5-1.2 6.5-.6 9 1.7 2.5-2.3 5.5-2.9 9-1.7v12.8c-3.5-1.2-6.5-.6-9 1.7-2.5-2.3-5.5-2.9-9-1.7zM12 8.2V21', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }),
-    n('path', { d: 'M5.8 11.1c1.3-.2 2.4 0 3.4.6m-3.4 2.9c1.3-.2 2.4 0 3.4.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' }),
-    n('path', { d: 'M16.7 9.5l1 2.4 2.3 1-2.3 1-1 2.4-1-2.4-2.3-1 2.3-1z', fill: 'currentColor' }))
+export function editGlyph(): SVGSVGElement {
+  return svg(24, 24, n('path', {
+    d: 'm3 21 1.7-6.2L16.5 3 21 7.5 9.2 19.3ZM15 4.5 19.5 9',
+    fill: 'currentColor', stroke: '#18141f', 'stroke-width': 2, 'stroke-linejoin': 'round',
+  }))
 }
 
 function text(x: number, y: number, s: string, size = 12, weight = 700): SVGElement {

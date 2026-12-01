@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.5-hotfix.1 — 2026-12-01
+
+- **Customize your spell bar.** The touch layout editor has a Spells tab with tile size and spacing sliders and a matching preview. Detached spell drawers open when first detached and remember whether they were open. You can hold the toggle to open the editor in place of the edit button at the end of the drawer.
+- **Make the floating action drawer easier to read.** Set the button size and spacing, and adjust the opacity of the backgrounds separately from the icons and labels. The toggle and Add button use muted gray.
+- You can turn off the character panel and message log tap shortcuts independently under Settings → Interface → Touch controls.
+
 ## 0.1.5 — 2026-12-01
 
 - **Make the spell bar your own.** Reorder spells, choose one or two rows, or detach the bar into a movable drawer. Open the layout editor from the spell bar or Settings → Interface.
