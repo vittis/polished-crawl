@@ -4,7 +4,7 @@ import { CATALOGUE, commandMessage, keyName } from './command-catalogue'
 import { ACTION_TABS, type ActionTabId } from './action-tabs'
 import type { TouchCell, TouchLabel } from './bindings'
 
-const DEFAULT_SHORTCUTS = ['CMD_DISPLAY_SKILLS', 'CMD_DISPLAY_MAP', 'gear', 'escape', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']
+const DEFAULT_SHORTCUTS = ['CMD_DISPLAY_SKILLS', 'CMD_DISPLAY_MAP', 'gear', 'CMD_LOOK_AROUND', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']
 const STORAGE_KEY = 'orbrun.touch-layout.v1'
 
 export interface Shortcut {
@@ -102,7 +102,7 @@ function pairedLayout(slots: readonly string[]): TouchLayout {
     'abilities', 'CMD_QUAFF', 'spells', 'quiver', 'CMD_LOOK_AROUND', 'CMD_AUTOFIRE',
     'CMD_AUTOFIGHT', 'CMD_FIRE', 'CMD_FIRE_ITEM_NO_QUIVER', 'CMD_WEAPON_SWAP', 'evocables',
     'CMD_EXPLORE', 'CMD_DISPLAY_MAP', 'find', 'CMD_MAP_FIND_DOWNSTAIR', 'CMD_MAP_FIND_UPSTAIR', 'CMD_INTERLEVEL_TRAVEL', 'CMD_REST',
-    'gear', 'CMD_PICKUP', 'CMD_READ', 'CMD_DISPLAY_SKILLS', 'interact', 'escape',
+    'gear', 'CMD_READ', 'CMD_DISPLAY_SKILLS',
   ]
   return { arrangement: 'pair', slots: [...new Set([...slots, ...extras])].slice(0, SLOT_CELLS.length) }
 }
