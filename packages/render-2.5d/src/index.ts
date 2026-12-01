@@ -622,6 +622,7 @@ export class Render25d implements MapRenderer {
       this.inFrame(p, b.from) || this.inFrame(p, b.to))) this.active = true
     this.impactRipples(ctx, p, time)
 
+    this.dimOutOfRange(ctx, p, cells)
     // Travel, exclusion and targeting information must remain readable over depth/effects.
     const pendingTrail = this.movement.pendingExploreTrail(now)
     const trailFrom = pendingTrail && cellKey(pendingTrail.from.x, pendingTrail.from.y)
@@ -647,10 +648,6 @@ export class Render25d implements MapRenderer {
         ctx.lineWidth = 1
         ctx.strokeRect(q.x + 2, q.y + 2, s - 4, s * sy - 4)
       }
-      if (cell.flags.outOfRange) {
-        ctx.fillStyle = 'rgba(10,13,21,0.24)'
-        ctx.fillRect(q.x, q.y, s, s * sy)
-      }
     }
     if (this.cursor) {
       const cell = this.scene.cells.get(cellKey(this.cursor.x, this.cursor.y))
@@ -661,6 +658,15 @@ export class Render25d implements MapRenderer {
         ctx.strokeRect(q.x + 1, q.y + 1, s - 2, s * sy - 2)
         if (this.cursor.tile !== undefined) drawTile(ctx, this.tiles.source, { tile: this.cursor.tile }, q.x, q.y - s * (1 - sy), s)
       }
+    }
+  }
+
+  private dimOutOfRange(ctx: Context2d, p: Projection, cells: SceneCell[]) {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    for (const cell of cells) {
+      if (cell.visibility !== 'visible' || !cell.flags.outOfRange) continue
+      const rect = planeRect(p, cell.x, cell.y, 0, this.dpr)
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height)
     }
   }
 

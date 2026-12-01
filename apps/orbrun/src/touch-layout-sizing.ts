@@ -2,7 +2,7 @@ import { isPhone, viewportMetrics } from './grid/host'
 import { resolveLayout } from './grid/layout'
 import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchRowHeight, type TouchControlSpace } from './grid/mobile'
 import { h } from './dom'
-import { defaultSettings, getSettings, saveSettings } from './settings'
+import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
 import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 
@@ -55,7 +55,7 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     const movementPercent = Math.round(100 * banks.movement / (banks.movement + banks.actions))
     movementLabel.textContent = space.portrait ? 'Movement · ' + movementPercent + '%' : 'Movement'
     actionsLabel.textContent = space.portrait ? 'Actions · ' + (100 - movementPercent) + '%' : 'Actions'
-    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space.availableHeight, draft.touchControlHeight)) + 'cqw')
+    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space, draft.touchControlHeight)) + 'cqw')
     diagram.style.setProperty('--size-gap', percentOfDeck(MOBILE_GAP) + 'cqw')
     actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({row, col, size}) =>
       h('i', { style: { gridArea: row + ' / ' + col + ' / span ' + size + ' / span ' + size } })))
@@ -67,14 +67,12 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
       for (const {key} of TOUCH_SIZE_ROWS) draft[key] = defaultSettings[key]
       refresh()
     },
-    save() {
+    apply(current: Settings) {
       const changed = TOUCH_SIZE_ROWS.filter(({key}) => draft[key] !== initial[key])
       const swapChanged = swap.checked !== initial.swapTouchControls
       if (!changed.length && !swapChanged) return false
-      const current = getSettings()
       if (swapChanged) current.swapTouchControls = swap.checked
       for (const {key} of changed) current[key] = draft[key]
-      saveSettings(current)
       return true
     },
   }

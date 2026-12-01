@@ -5,7 +5,7 @@
  * input is consistent; these check that the consistent thing is the right one.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formattedStringToText } from '@orbrun/webtiles'
+import { cm, formattedStringToText } from '@orbrun/webtiles'
 import * as touchShortcuts from '../../src/touch-shortcuts'
 import { builtChannels } from './engine'
 import { startLive } from './client'
@@ -28,6 +28,21 @@ async function at(id: string, device: 'pad' | 'keyboard' = 'keyboard'): Promise<
 const log = (g: E2e) => g.state().messages.lines.slice(-6).map((l) => formattedStringToText(l.text)).join(' / ')
 
 describe.skipIf(!builtChannels.length)('what the buttons do, on crawl', () => {
+  it('keeps Message History mounted through Crawl’s scroll replies', async () => {
+    const g = await at('message-log')
+    const body = () => g.root.querySelector('.type-formatted-scroller > .body')
+    const scroller = body()
+    expect(scroller).not.toBeNull()
+
+    const scroll = 3
+    await g.rawMessage(cm.formattedScrollerScroll(scroll))
+    expect(g.recording().steps.at(-1)?.msgs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ msg: 'ui-state', type: 'formatted-scroller', scroll, from_webtiles: true }),
+      expect.objectContaining({ msg: 'ui-scroller-scroll', scroll, from_webtiles: false }),
+    ]))
+    expect(body()).toBe(scroller)
+  })
+
   it('the inventory: A opens the item the cursor is on, and so does Enter', async () => {
     let g = await at('inventory')
     await g.press('A')
@@ -348,6 +363,8 @@ describe.skipIf(!builtChannels.length)('what the buttons do, on crawl', () => {
     await g.raw('wiz\r')
     await g.raw('\x1b')
     await g.raw('&{')
+    await g.raw('&G')
+    await g.raw('\r')
     for (let i = 0; i < 5 && g.ctx().mode === 'more'; i++) await g.raw(' ')
     const touchButton = (label: string) => g.root.querySelector(`.touchbar button[aria-label="${label}"]`)
     const press = async (label: string) => {
@@ -374,13 +391,52 @@ describe.skipIf(!builtChannels.length)('what the buttons do, on crawl', () => {
     for (let i = 0; i < 20 && g.ctx().mapCursorExcluded; i++) await g.settle()
     expect(g.ctx().mapCursorExcluded).toBe(false)
     expect(screen(g).surface).toBe('levelmap')
+    await g.raw('>')
+    for (let i = 0; i < 20 && !touchButton('Descend'); i++) await g.settle()
     await tap('Descend')
+    for (let i = 0; i < 60 && g.state().player.depth === 1; i++) await g.settle()
     expect(g.state().player.depth).toBe(2)
     await tap('In view')
     expect(screen(g).surface).toMatch(/^menu:/)
     await g.raw('\x1b')
     await tap('Skills')
     expect(screen(g).surface).toBe('menu:skills')
+  })
+
+  it('picks up the selected item after travelling from the level map', async () => {
+    const g = await startLive({ args: FIGHTER, device: 'touch' })
+    open.push(g)
+    for (let i = 0; i < 5 && g.ctx().mode !== 'command'; i++) await g.raw('a')
+    await g.raw('&')
+    await g.raw('wiz\r')
+    await g.raw('\x1b')
+    for (const step of ['l', 'j', 'h', 'k']) {
+      await g.raw(step)
+      if (g.ctx().under.kind === 'none') break
+    }
+    expect(g.ctx().under.kind).toBe('none')
+    await g.raw('&%')
+    await g.raw('dagger\r')
+    const { x, y } = g.state().player.pos
+    let back = ''
+    for (const [step, opposite] of [['l', 'h'], ['j', 'k'], ['h', 'l'], ['k', 'j']]) {
+      await g.raw(step)
+      const pos = g.state().player.pos
+      if (pos.x !== x || pos.y !== y) { back = opposite; break }
+    }
+    expect(back).toBeTruthy()
+    await g.raw('X')
+    await g.raw(back)
+    expect(g.state().cursors[2]).toEqual({ x, y })
+    const item = g.root.querySelector('button[data-b="do:map-item"]')
+    expect(item?.getAttribute('aria-label') ?? '', `${log(g)} ${JSON.stringify(g.ctx().mapSelection)}`).toMatch(/dagger/i)
+    g.clearSent()
+    item!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }))
+    item!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+    await g.settle()
+    expect(g.state().player.pos).toEqual({ x, y })
+    expect(g.sent.filter(m => m.msg === 'input').map(m => m.text)).toEqual(['.', ','])
+    expect(Object.values(g.state().player.inv).some(i => /dagger/i.test(i.name))).toBe(true)
   })
 
   it("a finger's Explore dims once crawl says the level is done, and lights again for an item where none lay", async () => {

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { UiState } from '../../packages/webtiles/src/protocol'
+import { MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
@@ -371,8 +371,8 @@ test('desktop minimap shows the explored level, inspects locally and applies sav
   await expect(outline).toBeVisible()
 })
 
-test.describe('touch minimap tip', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test.describe('touch HUD shortcuts', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: androidUserAgent })
 
   test('stays next to the minimap as the phone rotates', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
@@ -380,7 +380,6 @@ test.describe('touch minimap tip', () => {
     const tip = page.getByText('Tap for the level map', { exact: true })
     await expect(tip).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open system menu' })).toBeVisible()
-    await expect(page.locator('.touch-caption')).toHaveCount(1)
     const positions = async () => ({ map: (await minimap.boundingBox())!, caption: (await tip.boundingBox())! })
     await expect.poll(async () => {
       const { map, caption } = await positions()
@@ -395,6 +394,198 @@ test.describe('touch minimap tip', () => {
       return gap >= 0 && gap <= 12 && caption.y < map.y + map.height && caption.y + caption.height > map.y
     }).toBe(true)
   })
+
+  test('opens Innate Abilities from the character pane and learns its tip on confirmation', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const stats = page.locator('.hud .stats')
+    const tip = page.locator('.touch-caption').filter({ hasText: 'Tap for innate abilities' })
+    const mapTip = page.getByText('Tap for the level map', { exact: true })
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    await expect(tip).toBeVisible()
+    const expectTipCentered = () => expect.poll(async () => {
+      const pane = (await stats.boundingBox())!
+      const caption = (await tip.boundingBox())!
+      const dx = caption.x + caption.width / 2 - (pane.x + pane.width / 2)
+      const dy = caption.y + caption.height / 2 - (pane.y + pane.height / 2)
+      return Math.max(Math.abs(dx), Math.abs(dy))
+    }).toBeLessThanOrEqual(1)
+    await expectTipCentered()
+    await page.setViewportSize({ width: 740, height: 265 })
+    await expectTipCentered()
+    const character = stats.getByText(/Mara the Slasher/)
+    await character.click()
+    expect(await sent()).toEqual([])
+    const { x, y, width, height } = (await tip.boundingBox())!
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
+    await expect.poll(sent).toEqual([{ msg: 'input', text: 'A' }])
+    await expect(tip).toBeVisible()
+    const title = 'Innate Abilities, Weirdness & Mutations'
+    await receive({ msg: 'menu', title: { text: title }, items: [{ text: 'You can wield a second weapon.' }] })
+    await expect(page.getByText(title, { exact: true })).toBeVisible()
+    await receive({ msg: 'close_menu' })
+    await expect(mapTip).toBeVisible()
+    await expect(tip).toBeHidden()
+    await page.reload()
+    await expect(mapTip).toBeVisible()
+    await expect(tip).toBeHidden()
+  })
+
+  test('opens full message history by touch and advances a pending more prompt', smoke, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ swipeToMove: true })))
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const log = page.locator('.hud .messages')
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const logCenter = async () => {
+      const { x, y, width, height } = (await log.boundingBox())!
+      return { x: x + width / 2, y: y + height / 2 }
+    }
+    const tapLog = async () => {
+      const { x, y } = await logCenter()
+      await page.touchscreen.tap(x, y)
+    }
+    const historyKey = { msg: 'key', keycode: 16 }
+    await expect(log).toBeVisible()
+    await receive({ msg: 'msgs', messages: [{ text: 'You enter the dungeon.' }] })
+    await expect(log).toContainText('You enter the dungeon.')
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey])
+    await receive({ msg: 'ui-push', type: 'formatted-scroller', title: 'Message History', text: 'An earlier message.' })
+    await expect(page.getByText('An earlier message.', { exact: true })).toBeVisible()
+    await receive({ msg: 'ui-pop' })
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.locator('.hud.mobile-landscape')).toBeVisible()
+    const device = await page.context().newCDPSession(page)
+    const { x, y } = await logCenter()
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 40, y }] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const step = { msg: 'input', text: 'l' }
+    expect(await sent()).toEqual([historyKey, step])
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey, step, historyKey])
+    await receive({ msg: 'msgs', more: true, messages: [{ text: 'The dungeon falls quiet.' }] })
+    await receive({ msg: 'input_mode', mode: MouseMode.MORE })
+    await expect(log.locator('.more')).toHaveText('--more--')
+    await tapLog()
+    await expect.poll(sent).toEqual([historyKey, step, historyKey, { msg: 'key', keycode: 32 }])
+  })
+
+  test('pinches the character panel and message history independently and honors the Interface toggle', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const stats = page.locator('.hud .stats')
+    const log = page.locator('.hud .messages')
+    const history = page.locator('.popup.type-formatted-scroller > .body')
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const openHistory = async () => {
+      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: 'Message History', text: 'You hit the rat.\n'.repeat(200) })
+      await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: 2147483647 })
+      await expect(history).toBeVisible()
+      await expect.poll(() => history.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
+    }
+    const font = (panel: typeof stats) => panel.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('orbrun.settings') ?? '{}'))
+    const device = await page.context().newCDPSession(page)
+    const pinch = async (panel: typeof stats, spread: number, end: 'touchEnd' | 'touchCancel' = 'touchEnd') => {
+      const { x, y, width, height } = (await panel.boundingBox())!
+      const contacts = (half: number) => [
+        { x: x + width / 2 - half, y: y + height / 2, id: 1 },
+        { x: x + width / 2 + half, y: y + height / 2, id: 2 },
+      ]
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: contacts(50) })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts((50 + spread) / 2) })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts(spread) })
+      await device.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] })
+    }
+    await expect(stats).toContainText('Mara')
+    const statsFont = await font(stats)
+    const logFont = await font(log)
+    await pinch(stats, 70)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
+    expect(await font(log)).toBe(logFont)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4 })
+    expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([])
+
+    await openHistory()
+    const historyFont = await font(history)
+    await pinch(history, 70)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.4, 2)
+    expect(await history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1)
+    await pinch(history, 30, 'touchCancel')
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.4, 2)
+    await pinch(history, 40)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4, messageHistoryTextScale: 1.12 })
+    await receive({ msg: 'ui-pop' })
+    await expect(history).toBeHidden()
+
+    await openHudSettings(page)
+    await page.getByRole('button', { name: 'Pinch to resize text: On. Advance value', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Pinch to resize text: Off. Advance value', exact: true })).toBeVisible()
+    await page.reload()
+    await expect(stats).toContainText('Mara')
+    await pinch(stats, 35)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
+    await openHistory()
+    await pinch(history, 70)
+    await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
+    expect(await saved()).toEqual({ characterPanelScale: 1.4, pinchPanelText: false, messageHistoryTextScale: 1.12 })
+  })
+
+  for (const [tag, title, startLine, direction] of [
+    ['message_history', 'Message History', 2147483647, 1],
+    ['dump', 'Character Dump', 0, -1],
+  ] as const) {
+    test(`keeps one finger drag scrolling ${title} through both Crawl replies`, smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await expect(page.locator('.touchbar').getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await page.evaluate(({ tag, title, startLine }) => {
+        const { receive } = window.__orbrunMapLifecycle
+        receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, text: 'A line to read.\n'.repeat(200) })
+        receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: startLine })
+      }, { tag, title, startLine })
+      const body = page.locator('.popup.type-formatted-scroller > .body')
+      const readTop = () => body.evaluate(el => el.scrollTop)
+      await expect(body).toBeVisible()
+      if (startLine) await expect.poll(readTop).toBeGreaterThan(1000)
+      const start = await body.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x: x + width / 2, y: y + height / 2 }
+      })
+      const initialTop = await readTop()
+      const reports = () => page.evaluate(() => (window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
+        .filter(m => m.msg === 'formatted_scroller_scroll'))
+      const initialReports = (await reports()).length
+      const device = await page.context().newCDPSession(page)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+      try {
+        const drag = (offset: number) => device.send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ ...start, y: start.y + direction * offset }],
+        })
+        await drag(24)
+        await drag(64)
+        await expect.poll(async () => (initialTop - await readTop()) * direction).toBeGreaterThan(20)
+        await expect.poll(async () => (await reports()).length).toBeGreaterThan(initialReports)
+        const firstTop = await readTop()
+        const scroll = (await reports()).at(-1)!.scroll
+        await page.evaluate(scroll => {
+          const { receive } = window.__orbrunMapLifecycle
+          // Crawl's formatted scroller sends its own echo followed by its base scroller's notice.
+          receive({ msg: 'ui-state', type: 'formatted-scroller', scroll, from_webtiles: true })
+          receive({ msg: 'ui-scroller-scroll', scroll, from_webtiles: false })
+        }, scroll)
+        // Let the client process both replies before moving the same finger again.
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+        await drag(100)
+        await drag(160)
+        await expect.poll(async () => (firstTop - await readTop()) * direction).toBeGreaterThan(50)
+      } finally {
+        await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+    })
+  }
 })
 
 for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]] as const) {
@@ -416,7 +607,7 @@ for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape'
       await hud.getByRole('button', { name: 'Dungeon minimap, open level map' }).tap()
       const showMap = (state: number) => page.evaluate(state => window.__orbrunMapLifecycle.receive({ msg: 'ui_state', state }), state)
       await showMap(UiState.VIEW_MAP)
-      await expect(hud.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible()
+      await expect(hud.getByRole('button', { name: 'Forget map', exact: true })).toBeVisible()
       expect(await positions()).toEqual(dungeon)
       await page.evaluate(() => window.__orbrunMapLifecycle.receive({
         msg: 'options', options: { tile_level_map_hide_messages: true },
@@ -601,7 +792,7 @@ for (const [layout, width, height, hasTouch] of [
         const device = await page.context().newCDPSession(page)
         await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width - 6, y: centerY }] })
         try {
-          await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + width / 2, y: centerY }] })
+          await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 6 + (width - 12) * 2 / 9, y: centerY }] })
           await expect.poll(async () => (await measure()).font / before.font).toBeCloseTo(0.8, 2)
         } finally { await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) }
       } else {

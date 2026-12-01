@@ -8,14 +8,14 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, FORCE_ATTACK, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { MOBILE_SPELL_HEIGHT, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -24,11 +24,12 @@ import { installFullscreenButton } from './fullscreen'
 import { settingsGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
-import { SHORTCUTS } from './touch-shortcuts'
-import { touchHints } from './touch-hints'
+import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
+import { SHORTCUTS, shortcutAvailableWhileTargeting } from './touch-shortcuts'
+import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
+import { CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
 import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -42,13 +43,12 @@ import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
 import { NearDeath } from './near-death'
 import { LevelUp } from './level-up'
+import { ItemSearchHistory } from './item-search-history'
 
 /** at rest the frame loop sleeps, waking to run its body this often, so nothing that changed without waking it waits longer */
 const IDLE_TICK_MS = 250
 /** how long crawl and we must have said nothing before the spell bar looks its list up (spell-bar.ts) */
 const SPELL_LOOK_STILL_MS = 500
-/** what the spell bar takes from the log's last row down, in css px: a spell's art (hud.ts SPELL_SLOT) and a gap under it */
-const SPELL_ROW_PX = 32 + 6
 /** how long after the last thing that wanted a frame the loop keeps the display's rate before it parks (`awake`) */
 const ACTIVE_MS = 500
 
@@ -62,6 +62,7 @@ const MAP_PAN_RATE = 0.12
 const MAP_SCALE_STEP = 10
 const MAP_SCALE_MIN = 20
 const MAP_SCALE_MAX = 300
+const PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET = 24
 /** DCSS `LOS_DEFAULT_RANGE` is 7. WebTiles `show_diameter` includes the maximum radius of 8. */
 const STANDARD_SIGHT_SPAN = 15
 const SHOW_DIAMETER = 17
@@ -140,6 +141,8 @@ export class GameScreen {
   private grid: GridHost
   /** what the last layout was made from; the split is redone only when it changes */
   private layoutKey = ''
+  private characterPanelPreview: number | null = null
+  private cancelCharacterPinch: () => void
   /** Keep the wider fit once confirmed so passing walls cannot make the zoom jump. */
   private extendedSight = false
   /** The active view; temporary maps include the hold across overview/search prompts. */
@@ -147,6 +150,7 @@ export class GameScreen {
   private get mapShown(): boolean { return this.presentation === 'flat-map' }
   private mapHold = new MapHold()
   private mapFloatingInteract = false
+  private itemSearchHistory = new ItemSearchHistory()
   private session: Session
 
   private heading: import("@orbrun/scene").Dir8 = 0
@@ -258,6 +262,7 @@ export class GameScreen {
   /** A finger down outside a menu: a tap closes it, a sideways swipe turns its tabs. */
   private outsideTouch: { id: number; x: number; y: number; t: number; close: () => void } | null = null
   private moveSwipe: { id: number; x: number; y: number } | null = null
+  private messageTap: { id: number; drag: PointerDrag } | null = null
   private lastCursor: SceneCursor | null = null
   private lastOptKey = ''
   private drag: Drag | null = null
@@ -345,9 +350,9 @@ export class GameScreen {
     this.session = session
     this.feedback = new CombatFeedback(session.state)
     this.unsub.push(audio().attach(session))
-    this.nearDeath = new NearDeath(session.state)
-    this.levelUp = new LevelUp(session.state)
     this.hooks = hooks
+    this.nearDeath = new NearDeath(session.state, this.settings())
+    this.levelUp = new LevelUp(session.state)
     this.loading = hooks.loading ?? new LoadingScreen()
     this.awaitingEntry = this.loading.illustrated
     this.root = h('div', { class: 'screen game' })
@@ -381,6 +386,7 @@ export class GameScreen {
     this.hud = new Hud(this.root, {
       onBarAction: (a) => this.runner.execute(a),
       onMinimapClick: () => this.minimapTap(),
+      onCharacterTap: () => this.openHudScreen(MUTATIONS_COMMAND, 'mutations'),
       onMinimapInspect: point => {
         if (!(this.renderer instanceof Render25d)) return
         this.renderer.inspectCenter = point
@@ -410,13 +416,14 @@ export class GameScreen {
       },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
-      onSpellMore: (describe) => this.spellMore(describe),
+      onSpellbook: () => this.openSpellbook(),
       onTouchSwitch: (key) => {
         this.inputFrom('touch')
         this.overlays.sendSwitch(key)
       },
-      onLayoutSaved: sizingChanged => {
-        if (sizingChanged) this.applySettings()
+      onLayoutSaved: settingsChanged => {
+        if (this.destroyed) return
+        if (settingsChanged) this.applySettings()
         this.wake()
       },
       onEditLayout: () => {
@@ -430,9 +437,12 @@ export class GameScreen {
         this.inputFrom('touch')
         this.prepareInput()
         if (this.overlays.hasClientOverlay || this.session.watching) return
-        if (this.ctx.mode !== 'command' && !(id === 'level-items' && this.ctx.mode === 'levelmap')) return
         const shortcut = SHORTCUTS.get(id)
         if (!shortcut) return
+        const mode = this.ctx.mode
+        if (mode === 'targeting') {
+          if (!shortcutAvailableWhileTargeting(shortcut, this.ctx.examining)) return
+        } else if (mode !== 'command' && !(id === 'level-items' && mode === 'levelmap')) return
         this.inputActed()
         this.wake()
         if (shortcut.source) {
@@ -440,19 +450,40 @@ export class GameScreen {
           if (live && !live.idle) this.executePadAction(live.action)
         } else if (shortcut.tab) this.openActionTab(shortcut.tab)
         else if (id === 'find') this.uiOp('findItems')
-        else if (id === 'level-items') this.runner.findItems(true)
+        else if (id === 'force-attack') this.runner.execute(FORCE_ATTACK)
+        else if (id === 'level-items') this.runner.findItems('.')
         else if (id === 'descend') this.runner.execute(touchExtraAction('descend', this.ctx))
         else if (shortcut.message && shortcut.mode) {
-          if (shortcut.mode === 'command') this.runner.send(shortcut.message)
+          if (shortcut.mode === 'command' || shortcut.mode === mode) this.runner.send(shortcut.message)
           else this.runner.shortcutIn(shortcut.mode, shortcut.message)
         }
       },
       onTouchExtra: (id) => {
         this.inputFrom('touch')
         this.prepareInput()
+        if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.overlays.hasClientOverlay) return
+        if ((id === 'forget-map' || id === 'unforget-map') && deriveMode(this.session.state) !== 'levelmap') return
+        this.inputActed()
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
     }, this.fullscreenButton)
+    this.cancelCharacterPinch = this.hud.attachCharacterPanelPinch({
+      scale: () => this.settings().pinchPanelText ? this.settings().characterPanelScale : null,
+      range: CHARACTER_PANEL_SCALE,
+      preview: scale => {
+        this.characterPanelPreview = scale
+        this.relayout()
+      },
+      finish: (scale, changed) => {
+        if (this.characterPanelPreview === null || this.destroyed) return
+        this.characterPanelPreview = null
+        if (changed) {
+          saveSettings({ ...getSettings(), characterPanelScale: scale })
+          this.settingsCache = null
+        }
+        this.relayout()
+      },
+    })
     // straight to the session: the runner drops what a spectator sends, and chat is a spectator's to send
     this.chat = new Chat(this.root, { send: (m) => this.session.send(m), padKind: () => this.hooks.gamepad.kind })
     this.overlays = new Overlays(this.root, {
@@ -471,6 +502,9 @@ export class GameScreen {
       actionTab: (to) => this.openActionTab(to),
       swipe: (step) => this.touchPress(step > 0 ? 'DR' : 'DL'),
       typed: () => this.wake(),
+      onItemSearchSubmitted: query => {
+        if (this.hasTouchInput || this.touchControls) this.itemSearchHistory.record(query)
+      },
     })
     this.runner = new Runner(session, {
       context: () => this.ctx,
@@ -491,6 +525,10 @@ export class GameScreen {
         this.mapHold.begin(performance.now())
         // a frame after the wait, so a hold nothing came for is let go even on a still screen
         setTimeout(() => this.wake(), 1600)
+      },
+      onItemSearchSubmitted: (query, prompt) => {
+        this.overlays.markSearchSubmitted(prompt)
+        this.itemSearchHistory.record(query)
       },
     })
     this.ctx = deriveContext(session.state, session.scene, this.heading, 'micro')
@@ -615,8 +653,8 @@ export class GameScreen {
     this.onDocPointerEnd = this.onDocPointerEnd.bind(this)
     document.addEventListener('pointerup', this.onDocPointerEnd, true)
     document.addEventListener('pointercancel', this.onDocPointerEnd, true)
-    this.outsideMove = this.outsideMove.bind(this)
-    document.addEventListener('pointermove', this.outsideMove, true)
+    this.onDocPointerMove = this.onDocPointerMove.bind(this)
+    document.addEventListener('pointermove', this.onDocPointerMove, true)
     this.onDocContextMenu = this.onDocContextMenu.bind(this)
     document.addEventListener('contextmenu', this.onDocContextMenu, true)
     this.attachPointer(this.canvas)
@@ -627,6 +665,7 @@ export class GameScreen {
   destroy() {
     setAutoMessageLines(null)
     this.destroyed = true
+    this.cancelCharacterPinch()
     this.cancelDrag()
     // a finger on the touch bar as it goes (a reconnect, the screen torn down under it) never lifts where the page
     // can hear it: let go here, or a held arrow walks on into the next game. The releases land on nothing (`pad`)
@@ -638,7 +677,7 @@ export class GameScreen {
     document.removeEventListener('pointerdown', this.onDocPointer, true)
     document.removeEventListener('pointerup', this.onDocPointerEnd, true)
     document.removeEventListener('pointercancel', this.onDocPointerEnd, true)
-    document.removeEventListener('pointermove', this.outsideMove, true)
+    document.removeEventListener('pointermove', this.onDocPointerMove, true)
     if (this.onWindowBlur) window.removeEventListener('blur', this.onWindowBlur)
     document.removeEventListener('contextmenu', this.onDocContextMenu, true)
     for (const u of this.unsub) u()
@@ -684,6 +723,7 @@ export class GameScreen {
     const st = this.session.state
     const o = st.options
     const settings = this.settings()
+    const characterScale = this.characterPanelPreview ?? settings.characterPanelScale
     const g = this.grid.grid
     this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, this.hasTouchInput))
     const mapView = this.mapShown
@@ -713,9 +753,10 @@ export class GameScreen {
     setAutoMessageLines(st.messages.paneHeight)
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
     const minimap = characterReady && !this.session.loading && this.session.scene.cells.size > 0 && settings.showMinimap
-    // Reserve the spell row while the level map hides its buttons.
-    const spells = this.spellsShown()
-    const spellRows = spells ? Math.max(0, Math.ceil(SPELL_ROW_PX / g.ch) - 1) : 0
+    // Reserve the spell bar's height while the level map hides its buttons.
+    const dockedSpellHeight = this.spellsShown() ? this.hud.spellHeight(mobile) : 0
+    const spellHeight = dockedSpellHeight ? dockedSpellHeight + (mobile ? MOBILE_GAP : 6) : 0
+    const spellRows = Math.max(0, Math.ceil(spellHeight / g.ch) - 1)
     const touch = this.touchControls && (characterReady || barRows > 0)
     const watching = this.session.watching
     const panelCell = mobile && settings.showActionPanel && characterReady && !this.session.loading && !watching && o.action_panel_disabled !== true
@@ -723,19 +764,19 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spells, settings.characterPanelScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
     const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
       stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight: spells ? MOBILE_SPELL_HEIGHT : 0, characterScale: settings.characterPanelScale,
+      spellHeight, characterScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
     this.root.style.setProperty('--landscape-controls-left', phone && !phone.portrait ? phone.controlsLeft + 'px' : '')
-    const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, settings.characterPanelScale)
+    const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, characterScale)
     this.hud.setMinimapAppearance(settings, phone?.portrait ? 'Left' : settings.minimapAlignment)
     this.hud.setMinibarAppearance(settings)
     this.hud.setMinimapEnabled(minimap, rcMapPixels)
@@ -803,14 +844,24 @@ export class GameScreen {
     // what rides the view's edges keeps clear of the panes
     const free = map ?? cells.clear
     const desktopMenuTop = this.grid.px(free).top
+    const insets = this.grid.insets
+    // Keep the default rail clear of the corner controls and any floor action.
+    const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
+    const verticalDrawer = settings.shortcutDrawerDirection === 'Up' || settings.shortcutDrawerDirection === 'Down'
+    const drawerTopInset = verticalDrawer ? Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP) : drawerInset
+    this.hud.placeShortcutDrawer(phone?.portrait ? {
+      left: Math.min(px.left + px.width, this.grid.width - insets.right) - PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET,
+      top: Math.max(px.top, insets.top) + drawerTopInset,
+      bottom: px.top + px.height - drawerInset,
+    } : phone?.landscapeShortcuts, this.grid, phone?.portrait, settings)
     this.root.style.setProperty('--desktop-menu-top', manualDesktop ? desktopMenuTop + 'px' : '')
-    this.hud.spellRow = spells
+    this.hud.spellRow = dockedSpellHeight > 0
     this.hud.layout(this.grid, cells, free, {
       stats: hideStats, sidebar: hideSidebar, messages: hideMessages, levelMap: mapView,
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
       desktopMenu: manualDesktop, editTouchLayout: settings.hideEditTouchLayout,
-    }, settings.characterPanelScale, phone)
+    }, characterScale, phone)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone
@@ -841,11 +892,18 @@ export class GameScreen {
     return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, this.session.gamedata))
   }
 
+  openSpellLayoutSettings() {
+    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
+    return this.hud.openSpellLayoutSettings(spells, this.session.gamedata)
+  }
+
   applySettings() {
     if (this.pinch?.kind === 'dungeon') this.cancelDrag()
+    this.cancelCharacterPinch()
     const wasDesktop = this.settingsCache?.layoutPreset === 'Desktop'
     this.settingsCache = null
     const st = this.settings()
+    this.nearDeath.setOptions(st)
     if (!st.showLevelUpAnimation) this.levelUp.stopAnimation()
     document.documentElement.style.setProperty('--ui-scale', String(st.uiScale))
     this.grid.setTextSize(this.textPx())
@@ -964,7 +1022,7 @@ export class GameScreen {
     this.trackActions(now, true)
     this.spellFrame()
     if (this.padHints.waiting) this.padHints.observe(this.padHintEvidence(), now)
-    if (this.touchHints.waiting) this.touchHints.observe(deriveMode(st), now)
+    if (this.touchHints.waiting) this.touchHints.observe(deriveMode(st), now, topMenu(st)?.title.text)
     const cursor = this.cursorFor()
     const lc = this.lastCursor
     if ((cursor?.x !== lc?.x || cursor?.y !== lc?.y || cursor?.mode !== lc?.mode || cursor?.tile !== lc?.tile) && !(cursor === null && lc === null)) {
@@ -1011,6 +1069,10 @@ export class GameScreen {
     const hadFloatingInteract = this.hud.floatingInteract
     this.hud.update(st, this.session.scene, this.ctx, this.hooks.gamepad.kind, this.session.gamedata, this.session.watching, this.lastInput, settings.hints !== 'off', padLabels, held, !this.overlays.hasClientOverlay && !this.chat.capturing, !!ours, touch?.labels ?? null, touch?.mode)
     if (hadFloatingInteract !== this.hud.floatingInteract) this.relayout()
+    const dungeonInput = this.ctx.mode === 'command' || this.ctx.mode === 'targeting' || passing
+    const shortcutsAvailable = st.phase === 'playing' && dungeonInput && !this.mapShown
+      && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
+    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
     // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
@@ -1029,7 +1091,9 @@ export class GameScreen {
       const id = commandTileId(menuArt, CHARACTER_STATUS_TILE)
       this.systemMenu.replaceChildren(id === undefined ? settingsGlyph() : tileCanvas(menuArt, [{ t: id }]))
     }
-    this.hud.showMinimapTip(this.showTouchMapTip(settings.hints), this.session.gamedata)
+    for (const lesson of ['map', 'mutations'] as const) {
+      this.hud.showTouchTip(lesson, this.showTouchTip(lesson, settings.hints), this.session.gamedata)
+    }
     const book = this.spellBook.spells
     this.hud.renderSpellBar(this.spellsShown() && this.spellsLive() ? {
       spells: book, lit: this.spellBar.lit(), short: book.filter(s => spellShort(s, st.player)).map(s => s.letter),
@@ -1576,11 +1640,11 @@ export class GameScreen {
     return preset !== 'Desktop' && (preset !== 'Auto' || this.lastInput === 'touch')
   }
 
-  private showTouchMapTip(mode: HintMode): boolean {
+  private showTouchTip(lesson: TouchLesson, mode: HintMode): boolean {
     const st = this.session.state
     if (st.inputMode === MouseMode.COMMAND) this.commandedIn = st.player
     if (this.lastInput !== 'touch' || this.session.loading || this.session.watching || this.chat.capturing || this.commandedIn !== st.player) return false
-    return this.touchHints.shown(this.ctx, mode, this.overlays.hasClientOverlay)
+    return this.touchHints.shown(lesson, this.ctx, mode, this.overlays.hasClientOverlay)
   }
 
   private executePadAction(a: Action) {
@@ -1619,7 +1683,7 @@ export class GameScreen {
   private spellFrame() {
     this.spellBook.tick()
     this.spellBar.frame()
-    if (this.tapArmed.size || this.hud?.touchPressPending || this.moveSwipe) return
+    if (this.tapArmed.size || this.hud?.touchPressPending || this.moveSwipe || this.messageTap) return
     const st = this.session.state
     const still = st.inputMode === MouseMode.COMMAND && !st.menus.length && !st.ui.length && !st.textInput && !st.dialog && !st.messages.more
     if (!this.monsterPreview && !this.hud?.editingLayout && this.touchControls && this.session.playing && !this.session.watching && this.session.gamedata && this.ctx.mode === 'command' && still && !this.overlays.hasClientOverlay && performance.now() - Math.max(this.lastSent, this.lastHeard) > SPELL_LOOK_STILL_MS) this.spellBook.look()
@@ -1655,13 +1719,12 @@ export class GameScreen {
     this.needsRender = true
   }
 
-  private spellMore(describe: boolean) {
+  private openSpellbook() {
     this.inputFrom('touch')
     this.prepareInput()
     this.inputActed()
     if (this.ctx.mode !== 'command' || this.spellBook.busy) return
-    if (describe) this.runner.send(cm.input('I'))
-    else this.openActionTab('spells')
+    this.runner.send(cm.input('I'))
   }
 
   private inputActed(disarmSpell = true) {
@@ -1678,13 +1741,17 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
-    if ((ev.target as HTMLElement | null)?.closest?.('.layout-launcher') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    const target = ev.target as HTMLElement | null
+    if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (ev.key === 'Escape' && target?.closest?.('.shortcut-drawer') && this.hud.closeShortcutDrawer(target)) {
+      ev.preventDefault()
+      return
+    }
     this.hud.cancelPendingMonsterHover()
     if ((ev.key === 'Escape' && this.hud.dismissMonsterTooltip()) || this.monsterPreview) {
       ev.preventDefault()
       return
     }
-    const target = ev.target as HTMLElement | null
     if (target?.closest?.('.fullscreen-control, .system-menu-button, .monster-inspect, .spellbar, .minimap-button') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (this.overlays.sectionedSettingsOpen && (ev.key === 'Tab' || isSettingsSliderKey(ev) ||
         target?.matches?.('.setting-control button') && ['Enter', ' '].includes(ev.key))) return
@@ -1889,6 +1956,7 @@ export class GameScreen {
     // sends no pointerup, and coming back should not still be a press
     // (the one listener reads `cancelDrag` when it fires, so it always lets go of the canvas in play; adding it again is a no-op)
     this.onWindowBlur ??= () => {
+      this.messageTap = null
       this.hud.cancelTouchPresses()
       this.hud.cancelMonsterHover()
       this.cancelDrag()
@@ -1947,12 +2015,18 @@ export class GameScreen {
         this.session.watching || this.overlays.hasClientOverlay) return
     this.prepareInput()
     const { scene, state } = this.session
+    if (this.ctx.mode === 'levelmap') {
+      const target = this.ctx.mapSelection
+      if (!target?.item) return
+      const { x, y, item } = target
+      return { mode: 'levelmap', x, y, key: JSON.stringify(['levelmap', scene.levelKey, x, y, item.label]) }
+    }
     if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
     const cell = cellUnder(scene)
     if (cell?.visibility !== 'visible') return
     const { x, y } = cell
     const key = JSON.stringify([scene.levelKey, state.player.turn, x, y, contextualLabel(this.ctx)])
-    return { x, y, key }
+    return { mode: 'command', x, y, key }
   }
 
   private touchInteraction() {
@@ -1962,6 +2036,13 @@ export class GameScreen {
     this.wake()
     return (examine: boolean) => {
       if (this.touchInteractionTarget()?.key !== target.key) return
+      if (target.mode === 'levelmap') {
+        this.inputActed()
+        if (examine) this.runner.send(cm.input('v'))
+        else this.runner.execute({ kind: 'map-interact', target: 'item' })
+        this.wake()
+        return
+      }
       if (!examine) return this.touchPress('A')
       if (this.session.state.inputMode !== MouseMode.COMMAND) return
       this.inputFrom('touch')
@@ -2054,7 +2135,10 @@ export class GameScreen {
     this.hud.cancelMonsterHover()
     const t = ev.target instanceof Element ? ev.target : null
     const touch = ev.pointerType === 'touch'
-    if (touch && !ev.isPrimary) this.cancelMoveSwipe()
+    if (touch && !ev.isPrimary) {
+      this.messageTap = null
+      this.cancelMoveSwipe()
+    }
     if (t?.closest('.fullscreen-control, .system-menu-button')) return
     this.wake()
     this.pointerClosed = false
@@ -2082,6 +2166,11 @@ export class GameScreen {
       return
     }
     if (!this.popupUp(touch)) {
+      // Keep the log transparent to the mouse, but let a finger open its full history.
+      if (touch && ev.isPrimary && (t === this.canvas || t === this.root) &&
+          this.hud.messageContains(ev.clientX, ev.clientY) && this.canOpenHudScreen()) {
+        this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
+      }
       if (touch && ev.isPrimary && this.canSwipeMove() && t && this.root.contains(t) && !this.chat.owns(t) &&
           !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .chip, .action-panel, .perf, .popup, .osk')) {
         this.moveSwipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
@@ -2102,8 +2191,9 @@ export class GameScreen {
     else this.runner.send(cm.key(27))
   }
 
-  /** The finger that came down outside a menu moves: the menu's tabs lean toward the turn it would make (tab-lean.ts). */
-  private outsideMove(ev: PointerEvent) {
+  private onDocPointerMove(ev: PointerEvent) {
+    const tap = this.messageTap
+    if (tap?.id === ev.pointerId) tap.drag.move([{ x: ev.clientX, y: ev.clientY, t: ev.timeStamp }])
     const o = this.outsideTouch
     if (o && ev.pointerId === o.id) this.overlays.tabLean.lean(swipeLean(ev.clientX - o.x, ev.clientY - o.y))
   }
@@ -2125,6 +2215,17 @@ export class GameScreen {
    * the tap that closes it. A movement swipe also waits for the finger to lift.
    */
   private onDocPointerEnd(ev: PointerEvent) {
+    const tap = this.messageTap
+    if (tap?.id === ev.pointerId) {
+      this.messageTap = null
+      tap.drag.move([{ x: ev.clientX, y: ev.clientY, t: ev.timeStamp }])
+      if (ev.type === 'pointerup' && !tap.drag.moved) {
+        if (this.drag?.id === ev.pointerId) this.cancelDrag()
+        else this.cancelMoveSwipe()
+        if (this.hud.messageContains(ev.clientX, ev.clientY)) this.openHudScreen(MESSAGE_HISTORY_COMMAND)
+        return
+      }
+    }
     const swipe = this.moveSwipe
     if (swipe?.id === ev.pointerId) {
       const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y
@@ -2167,6 +2268,23 @@ export class GameScreen {
       if (MINIMAP_CLOSES.has(this.ctx.mode)) return this.runner.send(cm.key(27))
     }
     this.uiOp('levelmap')
+  }
+
+  private canOpenHudScreen(): boolean {
+    const { state } = this.session
+    if (this.pointerClosed || this.session.closed || this.session.loading || this.session.watching ||
+        state.phase !== 'playing' || !state.player.received || this.hud.editingLayout ||
+        this.overlays.hasClientOverlay || this.chat.capturing || this.monsterPreview) return false
+    this.prepareInput()
+    return this.ctx.mode === 'command'
+  }
+
+  private openHudScreen(command: CommandEntry, lesson?: TouchLesson) {
+    if (!this.canOpenHudScreen()) return
+    this.inputActed()
+    if (lesson) this.touchHints.attempt(lesson, performance.now())
+    this.runner.execute(command.action)
+    this.wake()
   }
 
   /** ui.js context_disable: no browser context menu while a popup is up, except on a text input. */
@@ -2483,16 +2601,37 @@ export class GameScreen {
         this.overlays.showBindings(this.hooks.gamepad.kind)
         break
       case 'levelmap':
-        if (this.lastInput === 'touch' && !this.session.watching) this.touchHints.attempt(deriveMode(this.session.state), performance.now())
+        if (this.lastInput === 'touch' && !this.session.watching && deriveMode(this.session.state) !== 'levelmap') {
+          this.touchHints.attempt('map', performance.now())
+        }
         this.runner.execute(LEVEL_MAP)
         break
-      case 'findItems':
-        if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
-        this.overlays.showChoices('Find items', [
-          { label: 'Items on this level', sub: 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems(true) },
-          { label: 'Search items…', sub: 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems(false) },
-        ])
+      case 'forceAttack': {
+        if (this.ctx.mode !== 'command' || this.session.watching) break
+        const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+        this.overlays.showChoices('Force attack', directions.map((label, dir) => ({
+          label,
+          run: () => {
+            if (deriveMode(this.session.state) === 'command') this.runner.step(dir as RelDir, { attack: true })
+          },
+        })))
         break
+      }
+      case 'findItems': {
+        if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
+        const recent = this.touchControls ? this.itemSearchHistory.recent() : []
+        this.overlays.showChoices('Find items', [
+          { label: 'Items on this level', sub: 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems('.') },
+          { label: 'Search items…', sub: 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
+        ], undefined, recent.length ? {
+          title: 'Recent searches',
+          choices: recent.map(query => ({
+            label: query,
+            run: () => this.runner.findItems(query),
+          })),
+        } : undefined)
+        break
+      }
       case 'scrollLog':
         if (arg) this.hud.scrollLog(arg)
         break

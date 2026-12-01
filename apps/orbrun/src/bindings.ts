@@ -1,6 +1,6 @@
 import { SLOT_CELLS } from './touch-arrangement'
 import { Keys, MenuFlag, colouredText, formattedStringToText, type InvItem } from '@orbrun/webtiles'
-import type { Dir8 } from '@orbrun/scene'
+import type { Dir8, Feature } from '@orbrun/scene'
 import type { Button, DiagonalButton, PadEvent } from './gamepad'
 import { DEFAULT_YESNO, LOG_DEFAULT_COLOUR, isFocusMode, type Context, type MenuContext, type ParsedPrompt, type ShopContext, type Switch } from './context'
 import { escapeHtml } from './dom'
@@ -36,6 +36,7 @@ export type Action =
   | { kind: 'step'; dir: RelDir; run?: boolean; attack?: boolean; held?: boolean } // held: a repeat tick of a held direction
   /** A: act underfoot, then ahead. Overlapping interactions open a chooser. */
   | { kind: 'contextual'; alt?: boolean }
+  | { kind: 'map-interact'; target: 'feature' | 'item' }
   /** RT: one normal DCSS autofight step, including the server's safety checks. */
   | { kind: 'fight' }
   /** Open look mode ahead, or describe the cursor's cell when already looking. */
@@ -58,7 +59,7 @@ export type Action =
   | { kind: 'prompt'; hotkey: string }
   /** the focus layer's cursor over the top overlay (popup, prompt, CRT screen, dialog) */
   | { kind: 'focus'; op: FocusOp }
-  | { kind: 'ui'; op: 'commands' | 'actionTab' | 'equipment' | 'palette' | 'system' | 'keyboard' | 'levelmap' | 'findItems' | 'bindings' | 'scrollLog' | 'popupAction'; arg?: number; category?: CommandCategory; section?: string }
+  | { kind: 'ui'; op: 'commands' | 'actionTab' | 'equipment' | 'palette' | 'system' | 'keyboard' | 'levelmap' | 'findItems' | 'forceAttack' | 'bindings' | 'scrollLog' | 'popupAction'; arg?: number; category?: CommandCategory; section?: string }
   | { kind: 'osk'; op: 'move' | 'type' | 'backspace' | 'space' | 'submit' | 'cancel' | 'shift'; dir?: Dir8 }
 
 /** Which section of the command palette applies: the cmd-keys.h key table for the mode. */
@@ -101,6 +102,7 @@ const ENTER: Action = kc(Keys.ENTER, 'Confirm')
  */
 export const CONTINUE: Action = kc(Keys.SPACE, '--more--')
 const SPACE = CONTINUE
+export const FORCE_ATTACK: Action = { kind: 'ui', op: 'forceAttack' }
 const SYSTEM: Action = { kind: 'ui', op: 'system' }
 const hold = (tap: Action, hold: Action): Action => ({ kind: 'hold', tap, hold })
 /** A keys binding the situation created (a shop with rows marked): the bar shows it unasked (`isContextual`). */
@@ -579,7 +581,7 @@ export function bindingTable(ctx: Context): Partial<Record<Button, Action>> {
   }
   switch (ctx.mode) {
     case 'command':
-      return COMMAND
+      return ctx.confused ? { ...COMMAND, RT: FORCE_ATTACK } : COMMAND
     case 'macro':
       // macro capture: the server reads raw keys; only the system menu is ours
       return { B: ESC, START: ENTER }
@@ -654,10 +656,10 @@ export const TOUCH_CELLS = [
 ] as const
 
 const TOUCH_DIAGONALS = ['upLeft', 'upRight', 'downLeft', 'downRight'] as const
-export type TouchCell = (typeof TOUCH_CELLS)[number][number] | (typeof TOUCH_DIAGONALS)[number] | 'map' | (typeof SLOT_CELLS)[number]
+export type TouchCell = (typeof TOUCH_CELLS)[number][number] | (typeof TOUCH_DIAGONALS)[number] | 'map' | 'mapItem' | (typeof SLOT_CELLS)[number]
 
 export function isTouchCell(s: string): s is TouchCell {
-  return s === 'map' || (SLOT_CELLS as readonly string[]).includes(s) || (TOUCH_DIAGONALS as readonly string[]).includes(s) || TOUCH_CELLS.some((row) => (row as readonly string[]).includes(s))
+  return s === 'map' || s === 'mapItem' || (SLOT_CELLS as readonly string[]).includes(s) || (TOUCH_DIAGONALS as readonly string[]).includes(s) || TOUCH_CELLS.some((row) => (row as readonly string[]).includes(s))
 }
 
 /**
@@ -734,7 +736,8 @@ export function isSwitchButton(b: string): b is SwitchButton {
  * own where a finger wants it at once (`TOUCH_EXTRAS`). The bar runs its
  * action as it goes down (hud.ts, game.ts `touchExtra`).
  */
-export type TouchExtra = 'inview' | 'descend' | 'exclude' | 'skills'
+type ShortcutExtra = 'inview' | 'descend' | 'exclude' | 'forget-map' | 'unforget-map' | 'skills'
+export type TouchExtra = ShortcutExtra | 'map-feature' | 'map-item'
 export type ExtraButton = `do:${TouchExtra}`
 
 export function isExtraButton(b: string): b is ExtraButton {
@@ -757,18 +760,20 @@ const UNEXCLUDE: KeyOrText[] = [{ text: 'R' }, { text: '0' }, { text: 'e' }]
  * as its other main-map commands do (`offMap`), but for `inMap`, a command
  * of the map's own.
  */
-const TOUCH_EXTRAS: Record<TouchExtra, TouchIcon & { label: string; seq: KeyOrText[]; inMap?: boolean }> = {
+const TOUCH_EXTRAS: Record<ShortcutExtra, TouchIcon & { label: string; seq: KeyOrText[]; inMap?: boolean }> = {
   // Ctrl-X, crawl's list of the monsters, items and features in view (CMD_FULL_VIEW), under an eye of crawl's
   inview: { label: 'In view', icon: 'MONS_GLASS_EYE', seq: [{ key: 24 }] },
   descend: { label: 'Descend', icon: 'CMD_MAP_NEXT_LEVEL', seq: travelLevel('>') },
   // `e` at the map's cursor, an exclusion as wide as sight (CMD_MAP_EXCLUDE_AREA); `touchExtraFace` turns it to Unexclude on one's centre
   exclude: { label: 'Exclude', icon: 'CMD_MAP_EXCLUDE_AREA', seq: [{ text: 'e' }], inMap: true },
+  'forget-map': { label: 'Forget map', shortcutIcon: 'CMD_MAP_FORGET', seq: [{ key: 6 }], inMap: true },
+  'unforget-map': { label: 'Unforget map', shortcutIcon: 'CMD_MAP_UNFORGET', seq: [{ key: 21 }], inMap: true },
   // `m`, the skills screen, which a pad reaches from the Start menu's Character tab
   skills: { label: 'Skills', icon: 'CMD_DISPLAY_SKILLS', seq: [{ text: 'm' }] },
 }
 
 /** An extra's word, picture and keys here (`TouchExtra`). */
-function touchExtraFace(id: TouchExtra, ctx: Context): TouchIcon & { label: string; seq: KeyOrText[]; inMap?: boolean } {
+function touchExtraFace(id: ShortcutExtra, ctx: Context): TouchIcon & { label: string; seq: KeyOrText[]; inMap?: boolean } {
   const extra = TOUCH_EXTRAS[id]
   if (id === 'exclude' && ctx.mapCursorExcluded) return { ...extra, label: 'Unexclude', seq: UNEXCLUDE }
   const u = ctx.under
@@ -780,11 +785,12 @@ function touchExtraFace(id: TouchExtra, ctx: Context): TouchIcon & { label: stri
 
 /** What an extra does here (`TouchExtra`). */
 export function touchExtraAction(id: TouchExtra, ctx: Context): Action {
+  if (id === 'map-feature' || id === 'map-item') return { kind: 'map-interact', target: id === 'map-feature' ? 'feature' : 'item' }
   const { label, seq, inMap } = touchExtraFace(id, ctx)
   return ctx.mode === 'levelmap' && !inMap ? offMap(label, ...seq) : { kind: 'keys', seq, label }
 }
 
-type TouchLayout = readonly (readonly (Button | TouchExtra | null)[])[]
+type TouchLayout = readonly (readonly (Button | ShortcutExtra | null)[])[]
 
 /**
  * The map, cell by cell as the user drew it: the passing of time left of the
@@ -822,12 +828,12 @@ const LOOK_LAYOUT: TouchLayout = [
 ]
 
 /**
- * The level map pairs the stair finders and zoom controls in the action
+ * The level map pairs the stair finders and map memory controls in the action
  * bank, with Exclude in the compass center.
  */
 const LEVELMAP_LAYOUT: TouchLayout = [
   ['LB', 'exclude', 'RB', 'X', 'L3'],
-  ['descend', 'RT', 'DU', 'LT', 'Y'],
+  [null, 'forget-map', 'DU', 'unforget-map', 'Y'],
   ['B', 'DL', 'DD', 'DR', 'A'],
 ]
 
@@ -909,8 +915,9 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
     layout.forEach((row, r) =>
       row.forEach((b, c) => {
         if (b && b in TOUCH_EXTRAS) {
-          const { label, icon, featureTile } = touchExtraFace(b as TouchExtra, ctx)
-          out.push({ button: `do:${b as TouchExtra}`, label, action: touchExtraAction(b as TouchExtra, ctx), contextual: false, icon, featureTile, cell: TOUCH_CELLS[r][c] })
+          const extra = b as ShortcutExtra
+          const { label, icon, shortcutIcon, featureTile } = touchExtraFace(extra, ctx)
+          out.push({ button: `do:${extra}`, label, action: touchExtraAction(extra, ctx), contextual: false, icon, shortcutIcon, featureTile, cell: TOUCH_CELLS[r][c] })
           return
         }
         const l = b && has.get(touchStandIn(b as Button, ctx))
@@ -923,6 +930,17 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
     )
     const map = ctx.mode === 'command' ? has.get('SELECT') : undefined
     if (map) put(map, 'map')
+    if (ctx.mode === 'levelmap') {
+      const { feature, item } = ctx.mapSelection ?? {}
+      const label = featureLabel(feature)
+      if (label && feature) {
+        const key = featureInteractionKey(feature.feature)
+        out.push({ button: 'do:map-feature', cell: 'spare', label, action: touchExtraAction('map-feature', ctx),
+          contextual: true, icon: key ? POPUP_ICONS[key]?.icon : undefined, featureTile: feature.tile })
+      }
+      if (item) out.push({ button: 'do:map-item', cell: 'mapItem', label: touchCaption(item.label), action: touchExtraAction('map-item', ctx),
+        contextual: true, icon: 'CMD_PICKUP', item: item.tile, hold: 'Examine' })
+    }
     return out
   }
   const taken = new Set<TouchCell>()
@@ -1403,6 +1421,7 @@ const UI_ICONS: Partial<Record<Extract<Action, { kind: 'ui' }>['op'], TouchIcon>
   system: { icon: 'CMD_GAME_MENU' },
   levelmap: { icon: 'CMD_DISPLAY_MAP' },
   findItems: { icon: 'CMD_SEARCH_STASHES' },
+  forceAttack: { icon: 'CMD_AUTOFIGHT' },
   scrollLog: LIST,
 }
 
@@ -1541,7 +1560,7 @@ function isContextual(a: Action, ctx: Context): boolean {
       return a.op === 'examine' && !!ctx.menu && menuRowExamines(ctx.menu)
     }
     case 'ui':
-      return a.op === 'findItems' || (a.op === 'popupAction' && !!ctx.popupActions?.[a.arg ?? 0])
+      return a.op === 'findItems' || a.op === 'forceAttack' || (a.op === 'popupAction' && !!ctx.popupActions?.[a.arg ?? 0])
     default:
       return false
   }
@@ -1642,7 +1661,7 @@ function staticLabel(a: Action): string {
     case 'keys':
       return a.label
     case 'ui':
-      return { commands: 'Actions', actionTab: 'Actions tab', equipment: 'Equipment', palette: 'Commands', system: 'Polished Crawl menu', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', bindings: 'Gamepad', scrollLog: 'Log', popupAction: 'Action' }[a.op]
+      return { commands: 'Actions', actionTab: 'Actions tab', equipment: 'Equipment', palette: 'Commands', system: 'Polished Crawl menu', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', forceAttack: 'Force attack', bindings: 'Gamepad', scrollLog: 'Log', popupAction: 'Action' }[a.op]
     default:
       return actionLabel(a, EMPTY_CTX)
   }
@@ -1717,7 +1736,7 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
       // the bumpers on X's actions name the tab they turn to
       if (a.op === 'actionTab') return ((a.arg ?? 1) < 0 ? ctx.menu?.actions?.prev : ctx.menu?.actions?.next) ?? 'Actions tab'
       // X and Y name the first tab of what they open (action-tabs.ts, pack-tabs.ts)
-      return { commands: 'Spells', equipment: 'Gear', palette: 'Commands', system: 'Character', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', bindings: 'Gamepad', scrollLog: 'Log' }[a.op]
+      return { commands: 'Spells', equipment: 'Gear', palette: 'Commands', system: 'Character', keyboard: 'Keyboard', levelmap: 'Level map', findItems: 'Find…', forceAttack: 'Force attack', bindings: 'Gamepad', scrollLog: 'Log' }[a.op]
     case 'osk':
       return { move: 'Move', type: 'Type', backspace: 'Backspace', space: 'Space', submit: 'Done', cancel: 'Cancel', shift: 'Shift' }[a.op]
     case 'step':
@@ -1731,6 +1750,11 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
 
 const TRAVEL_FEATURES = ['stairs', 'hatch', 'portal', 'transporter']
 const INTERACTION_FEATURES = [...TRAVEL_FEATURES, 'shop', 'altar']
+
+export function featureInteractionKey(feature: Feature): '<' | '>' | undefined {
+  if (feature.type === 'stairs' || feature.type === 'hatch') return feature.dir === 'up' ? '<' : '>'
+  if (INTERACTION_FEATURES.includes(feature.type)) return '>'
+}
 
 /** Whether tapping the interaction button picks up items directly. */
 export function picksUpUnderfoot(ctx: Context): boolean {
@@ -1750,6 +1774,17 @@ export const NO_ACTION = 'Nothing'
 /** A label the map names in lower case ("weapon shop"), as a prompt starts it. */
 function sentenceCase(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : s
+}
+
+function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | undefined): string | undefined {
+  if (!target) return
+  const f = target.feature
+  // At the Dungeon entrance, using the upstairs asks whether to end the game.
+  if (f.type === 'stairs' && f.exit) return 'Leave dungeon'
+  if (f.type === 'stairs' || f.type === 'hatch') return f.dir === 'down' ? 'Descend' : 'Ascend'
+  if (f.type === 'portal' || f.type === 'transporter') return 'Enter'
+  if (f.type === 'shop') return sentenceCase(target.label)
+  if (f.type === 'altar') return 'Altar'
 }
 
 /**
@@ -1773,15 +1808,8 @@ export function contextualLabel(ctx: Context, alt = false): string {
   // underfoot the server named the pile ("You see here a +0 halberd."), so the prompt is that name, in the log's own words and colours
   if (alt) return u.kind === 'feature' && u.items ? u.items : NO_ACTION
   if (u.kind === 'feature') {
-    const f = u.feature
-    // the D:1 start square is the way out: `<` there asks "Are you sure you want to leave the Dungeon?
-    // This will make you lose the game!" (main.cc _prompt_stairs), so the prompt says what it is, not Ascend
-    if (f.type === 'stairs' && f.exit) return 'Leave dungeon'
-    if (f.type === 'stairs' || f.type === 'hatch') return f.dir === 'down' ? 'Descend' : 'Ascend'
-    if (f.type === 'portal' || f.type === 'transporter') return 'Enter'
-    // the shop as the tile names it ("weapon shop"): the server never sends the shopkeeper's own name for a square
-    if (f.type === 'shop') return sentenceCase(u.label)
-    if (f.type === 'altar') return 'Altar'
+    const label = featureLabel(u)
+    if (label) return label
   }
   if (u.kind === 'item') return u.label
   if (u.kind === 'feature' && u.items) return u.items

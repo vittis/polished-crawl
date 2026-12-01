@@ -741,7 +741,10 @@ function startGame() {
 function makeGame(GameScreen: typeof import('./game').GameScreen, s: Session, loading?: LoadingScreen): GameScreen {
   return new GameScreen(app, s, {
     settings: getSettings,
-    settingsPanel: (group, back, controls) => settingsPanel(group, { editTouchLayout: () => game?.openTouchLayoutSettings(), onchange: () => game?.applySettings(), back, controls }),
+    settingsPanel: (group, back, controls) => settingsPanel(group, {
+      editTouchLayout: () => game?.openTouchLayoutSettings(), editSpellLayout: () => game?.openSpellLayoutSettings(),
+      onchange: () => game?.applySettings(), back, controls,
+    }),
     gamepad,
     initialInput: lastInput,
     loading,

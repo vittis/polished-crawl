@@ -1,4 +1,5 @@
 import type { Action } from './bindings'
+import { CATALOGUE, commandInput, keyName } from './command-catalogue'
 
 export interface CommandEntry {
   label: string
@@ -22,32 +23,40 @@ export interface CommandEntry {
   action: Action
 }
 
-const command = (label: string, key: string, sub?: string, tile?: string): CommandEntry => ({ label, key, sub, tile, action: { kind: 'keys', label, seq: [{ text: key }] } })
-const control = (label: string, key: string, code: number, sub?: string, tile?: string): CommandEntry => ({ label, key, sub, tile, action: { kind: 'keys', label, seq: [{ key: code }] } })
+function command(id: string, sub?: string, tile?: string): CommandEntry {
+  const entry = CATALOGUE.find(c => c.id === id)
+  const input = entry && commandInput(entry)
+  if (!entry || !input) throw new Error(`Missing command input for ${id}`)
+  const { label } = entry
+  return { label, key: keyName(entry), sub, tile, action: { kind: 'keys', label, seq: [input] } }
+}
 
 // Every list runs from the commands a game reaches for most to the ones it
 // rarely needs, so the usual pick is near the top.
 
+export const MUTATIONS_COMMAND = command('CMD_DISPLAY_MUTATIONS', 'what the dungeon has made of you', 'CMD_DISPLAY_MUTATIONS')
+export const MESSAGE_HISTORY_COMMAND = command('CMD_REPLAY_MESSAGES', 'scroll through previous game messages', 'CMD_REPLAY_MESSAGES')
+
 /** Character includes management screens (skills, memorisation, letter assignments), not just read-only views. */
 export const CHARACTER_COMMANDS: CommandEntry[] = [
-  command('Skills', 'm', 'what you are training, and how fast', 'CMD_DISPLAY_SKILLS'),
-  command('Character status', '@', 'what is on you right now', 'CMD_DISPLAY_CHARACTER_STATUS'),
-  command('Resistances / equipment', '%', 'what you resist, and what you are wearing', 'CMD_RESISTS_SCREEN'),
-  command('Memorise spell', 'M', 'learn a spell out of a book you carry', 'CMD_MEMORISE_SPELL'),
-  command('Spell list', 'I', 'the spells you know, and what they cost', 'BOOK'),
-  command('Religion', '^', 'your god, and what they ask of you', 'CMD_DISPLAY_RELIGION'),
-  command('Mutations', 'A', 'what the dungeon has made of you', 'CMD_DISPLAY_MUTATIONS'),
-  command('Shout / order allies', 't', 'call out, or tell your allies what to do'),
-  control('Message history', 'Ctrl-P', 16, 'everything the game has told you', 'CMD_REPLAY_MESSAGES'),
-  command('Adjust inventory letters', '=', 'move an item to a letter you will remember', 'CMD_DISPLAY_INVENTORY'),
-  command('Known items / autopickup', '\\', 'what you have identified, and what to pick up', 'CMD_KNOWN_ITEMS'),
-  command('Runes collected', '}', 'the runes you are carrying out', 'MISC_RUNE_OF_ZOT'),
-  command('Show gold', '$', 'what you have found, and what you have spent', 'GOLD01'),
+  command('CMD_DISPLAY_SKILLS', 'what you are training, and how fast', 'CMD_DISPLAY_SKILLS'),
+  command('CMD_DISPLAY_CHARACTER_STATUS', 'what is on you right now', 'CMD_DISPLAY_CHARACTER_STATUS'),
+  command('CMD_RESISTS_SCREEN', 'what you resist, and what you are wearing', 'CMD_RESISTS_SCREEN'),
+  command('CMD_MEMORISE_SPELL', 'memorise spells you have found', 'CMD_MEMORISE_SPELL'),
+  command('CMD_DISPLAY_SPELLS', 'spell levels, failure rates and descriptions', 'BOOK'),
+  command('CMD_DISPLAY_RELIGION', 'your god, and what they ask of you', 'CMD_DISPLAY_RELIGION'),
+  MUTATIONS_COMMAND,
+  command('CMD_SHOUT', 'call out, or tell your allies what to do'),
+  MESSAGE_HISTORY_COMMAND,
+  command('CMD_ADJUST_INVENTORY', 'change hotkeys for items, spells or abilities', 'CMD_DISPLAY_INVENTORY'),
+  command('CMD_DISPLAY_KNOWN_OBJECTS', 'what you have identified, and what to pick up', 'CMD_KNOWN_ITEMS'),
+  command('CMD_DISPLAY_RUNES', 'the runes you are carrying out', 'MISC_RUNE_OF_ZOT'),
+  command('CMD_LIST_GOLD', 'view saved shop items, or your balance if the list is empty', 'GOLD01'),
 ]
 
 /** Repeat and Help live on the Start menu's System tab (Overlays.showSystem), with the game options. */
-export const REPEAT_COMMAND: CommandEntry = command('Repeat previous command', '`')
-export const HELP_COMMAND: CommandEntry = command('Help', '?')
+export const REPEAT_COMMAND = command('CMD_PREV_CMD_AGAIN')
+export const HELP_COMMAND = command('CMD_DISPLAY_COMMANDS')
 
 /**
  * X's actions: crawl's own spell, ability, evoke and quiver menus as tabs

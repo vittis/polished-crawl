@@ -22,7 +22,7 @@ async function start(args: string[]): Promise<E2e> {
   return g
 }
 
-const spellButtons = (g: E2e) => Array.from(g.root.querySelectorAll<HTMLElement>('.spellbar .tb'))
+const spellButtons = (g: E2e) => Array.from(g.root.querySelectorAll<HTMLElement>('.spellbar [data-spell]'))
 const sentText = (g: E2e) => g.sent.map((m) => ('text' in m ? m.text : 'keycode' in m ? m.keycode : m.msg))
 
 describe.skipIf(!builtChannels.includes('stable'))('the spell bar', () => {
@@ -40,7 +40,8 @@ describe.skipIf(!builtChannels.includes('stable'))('the spell bar', () => {
       expect(menus).toEqual([])
       expect(g.state().menus).toEqual([])
       expect(g.ctx().mode).toBe('command')
-      expect(spellButtons(g).map((b) => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Magic Dart, \d+% fail$/), 'Spellbook'])
+      expect(spellButtons(g).map((b) => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Magic Dart, \d+% fail$/)])
+      expect(g.root.querySelector('.spellbar button[aria-label="Spell layout settings"]')).not.toBeNull()
     } finally {
       g.close()
     }

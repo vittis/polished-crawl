@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { initialState, reduce, MouseMode, MenuFlag, Keys, type ClientMessage, type GameState } from '@orbrun/webtiles'
 import { Overlays } from '../src/overlays'
 import { deriveContext, type Context } from '../src/context'
@@ -75,6 +75,27 @@ function setup(watching = false) {
 
 beforeEach(() => {
   document.body.innerHTML = ''
+})
+
+it('reports a menu page only while Crawl still has that menu open', () => {
+  vi.useFakeTimers()
+  const { ov, st, sent, open, frame } = setup()
+  try {
+    open(inventory)
+    frame()
+    // The network can close the menu between frames, just before its pending scroll report.
+    reduce(st, { msg: 'close_menu' })
+    vi.advanceTimersByTime(100)
+    expect(sent).not.toContainEqual(expect.objectContaining({ msg: 'menu_scroll' }))
+
+    open(inventory)
+    frame()
+    vi.advanceTimersByTime(100)
+    expect(sent).toContainEqual(expect.objectContaining({ msg: 'menu_scroll' }))
+  } finally {
+    ov.destroy()
+    vi.useRealTimers()
+  }
 })
 
 describe('right-click item descriptions', () => {

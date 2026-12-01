@@ -4,7 +4,7 @@ import { CATALOGUE, commandMessage, keyName } from './command-catalogue'
 import { ACTION_TABS, type ActionTabId } from './action-tabs'
 import type { TouchCell, TouchLabel } from './bindings'
 
-const DEFAULT_SHORTCUTS = ['CMD_DISPLAY_SKILLS', 'CMD_DISPLAY_MAP', 'gear', 'escape', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']
+const DEFAULT_SHORTCUTS = ['CMD_DISPLAY_SKILLS', 'CMD_DISPLAY_MAP', 'gear', 'CMD_LOOK_AROUND', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']
 const STORAGE_KEY = 'orbrun.touch-layout.v1'
 
 export interface Shortcut {
@@ -26,6 +26,7 @@ const shortcuts: Shortcut[] = [
   { id: 'level-items', label: 'Items on this level', group: 'Quick actions' },
   { id: 'interact', label: 'Interact', group: 'Quick actions', source: 'select' },
   { id: 'descend', label: 'Descend', group: 'Quick actions' },
+  { id: 'force-attack', label: 'Force attack', group: 'Quick actions', aliases: 'melee swing without moving' },
   ...ACTION_TABS.map(t => ({ id: t.id, label: t.label, group: 'Quick actions', tab: t.id })),
 ]
 const overrides: Record<string, Partial<Shortcut>> = {
@@ -33,7 +34,7 @@ const overrides: Record<string, Partial<Shortcut>> = {
   CMD_DISPLAY_MAP: { label: 'Map', source: 'map' },
   CMD_EXPLORE: { label: 'Explore', source: 'explore' },
   CMD_AUTOFIGHT: { label: 'Fight', source: 'fight' },
-  CMD_AUTOFIRE: { label: 'Autofire', group: 'Quick actions', key: 'Shift+Tab', message: cm.key(Keys.CK_SHIFT_TAB) },
+  CMD_AUTOFIRE: { group: 'Quick actions', key: 'Shift+Tab', message: cm.key(Keys.CK_SHIFT_TAB) },
   CMD_FIRE: { label: 'Fire', source: 'quiver' },
   CMD_FIRE_ITEM_NO_QUIVER: { label: 'Throw item', aliases: 'fire throw missile without changing quiver' },
   CMD_LOOK_AROUND: { label: 'Examine', source: 'examine' },
@@ -41,7 +42,7 @@ const overrides: Record<string, Partial<Shortcut>> = {
   CMD_MAP_FIND_DOWNSTAIR: { label: 'Find down' },
   CMD_MAP_FIND_UPSTAIR: { label: 'Find up' },
   CMD_SEARCH_STASHES: { label: 'Search items…' },
-  CMD_REST: { label: 'Rest', message: cm.key(Keys.CK_SHIFT_CLEAR) },
+  CMD_REST: { message: cm.key(Keys.CK_SHIFT_CLEAR) },
   CMD_PRIMARY_ATTACK: { label: 'Reach' },
 }
 for (const c of CATALOGUE) {
@@ -53,6 +54,26 @@ for (const c of CATALOGUE) {
 }
 
 export const SHORTCUTS = new Map(shortcuts.map(s => [s.id, s]))
+
+/** The targeter uses its own key table and only these contextual touch actions. */
+export function shortcutAvailableWhileTargeting(shortcut: Shortcut, examining?: boolean): boolean {
+  return shortcut.mode === 'targeting' || shortcut.id === 'escape' || shortcut.id === 'CMD_LOOK_AROUND'
+    || (shortcut.id === 'CMD_FIRE' && !examining)
+}
+
+// Keep the original key so the two portrait shortcut assignments carry over.
+const DRAWER_SHORTCUTS_KEY = 'orbrun.portrait-shortcuts.v1'
+export function loadDrawerShortcuts(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(DRAWER_SHORTCUTS_KEY) ?? 'null')
+    if (Array.isArray(saved)) return saved.filter((id): id is string => typeof id === 'string' && SHORTCUTS.has(id))
+  } catch { /* Start with no assignments if storage is unavailable. */ }
+  return []
+}
+
+export function saveDrawerShortcuts(shortcuts: string[]) {
+  try { localStorage.setItem(DRAWER_SHORTCUTS_KEY, JSON.stringify(shortcuts)) } catch { /* Keep the in-game assignments. */ }
+}
 
 export interface TouchLayout {
   arrangement: Arrangement
@@ -81,11 +102,12 @@ function pairedLayout(slots: readonly string[]): TouchLayout {
     'abilities', 'CMD_QUAFF', 'spells', 'quiver', 'CMD_LOOK_AROUND', 'CMD_AUTOFIRE',
     'CMD_AUTOFIGHT', 'CMD_FIRE', 'CMD_FIRE_ITEM_NO_QUIVER', 'CMD_WEAPON_SWAP', 'evocables',
     'CMD_EXPLORE', 'CMD_DISPLAY_MAP', 'find', 'CMD_MAP_FIND_DOWNSTAIR', 'CMD_MAP_FIND_UPSTAIR', 'CMD_INTERLEVEL_TRAVEL', 'CMD_REST',
-    'gear', 'CMD_PICKUP', 'CMD_READ', 'CMD_DISPLAY_SKILLS', 'interact', 'escape',
+    'gear', 'CMD_READ', 'CMD_DISPLAY_SKILLS',
   ]
   return { arrangement: 'pair', slots: [...new Set([...slots, ...extras])].slice(0, SLOT_CELLS.length) }
 }
 export const BUILTIN_PRESETS: readonly TouchPreset[] = [
+  { name: 'Default', ...defaultTouchLayout() },
   {
     name: 'Melee',
     ...pairedLayout(['CMD_DISPLAY_SKILLS', 'gear', 'abilities', 'CMD_EVOKE', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']),
@@ -189,7 +211,8 @@ export function showsQuiveredArt(id: string | null): boolean {
 export function shortcutLabel(id: string, cell: TouchCell, labels?: ReadonlyMap<TouchCell, TouchLabel>, hold?: string | null): TouchLabel {
   const s = SHORTCUTS.get(id)!
   const live = s.source && labels?.get(s.source)
-  const face: TouchLabel = live ? { ...live, cell, label: id === 'interact' ? live.label : s.label } : {
+  const contextual = id === 'interact' || id === 'CMD_AUTOFIGHT' && live?.action.kind === 'ui' && live.action.op === 'forceAttack'
+  const face: TouchLabel = live ? { ...live, cell, label: contextual ? live.label : s.label } : {
     cell, button: `shortcut:${id}`, label: s.label,
     contextual: false, idle: !!labels && !!s.source, action: { kind: 'keys', label: s.label, seq: [] },
   }

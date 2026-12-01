@@ -1,8 +1,8 @@
 import { expect, type Locator } from '@playwright/test'
-import { Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { cm, Keys, MenuFlag, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
 import describes from '../../apps/orbrun/test/fixtures/describes.json' with { type: 'json' }
-import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
+import { androidUserAgent, openHudSettings, openTouchHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
 const projectionTolerance = 0.001
@@ -120,7 +120,7 @@ for (const { name, viewport, swapped } of [
       const [center, nw, se] = await Promise.all([exclude.boundingBox(), button('Northwest').boundingBox(), button('Southeast').boundingBox()])
       expect(center!.x).toBeCloseTo((nw!.x + se!.x) / 2)
       expect(center!.y).toBeCloseTo((nw!.y + se!.y) / 2)
-      for (const [first, second] of [['Find up', 'Find down'], ['Zoom in', 'Zoom out']]) {
+      for (const [first, second] of [['Find up', 'Find down'], ['Forget map', 'Unforget map']]) {
         const a = (await button(first).boundingBox())!
         const b = (await button(second).boundingBox())!
         expect(a.y).toBeCloseTo(b.y)
@@ -128,8 +128,10 @@ for (const { name, viewport, swapped } of [
         expect(b.x).toBeGreaterThan(a.x)
       }
       await exclude.tap()
-      const excluded = [{ msg: 'input', text: 'e' }]
-      await expect.poll(sent).toEqual(excluded)
+      await button('Forget map').tap()
+      await button('Unforget map').tap()
+      const mapActions = [{ msg: 'input', text: 'e' }, cm.key(6), cm.key(21)]
+      await expect.poll(sent).toEqual(mapActions)
       await find.tap()
       const levelItems = page.getByRole('button', { name: 'Items on this level', exact: true })
       await expect(levelItems).toBeVisible()
@@ -139,15 +141,45 @@ for (const { name, viewport, swapped } of [
       const { x, y, width, height } = (await find.boundingBox())!
       const device = await page.context().newCDPSession(page)
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
-      expect(await sent()).toEqual(excluded)
+      expect(await sent()).toEqual(mapActions)
       await page.clock.runFor(450)
-      const search = [...excluded, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
+      const search = [...mapActions, { msg: 'key', keycode: Keys.ESC }, { msg: 'key', keycode: 6 }]
       await expect.poll(sent).toEqual(search)
       await expect(levelItems).toBeHidden()
       await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await receive({ msg: 'ui_state', state: UiState.NORMAL })
       await receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', prefill: 'old search' })
       await expect.poll(sent).toEqual([...search, { msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '.\r' }])
+    })
+
+    test('stacks the highlighted tile action above Travel here on the level map', smoke, async ({ page }) => {
+      const controls = page.locator('.hud .touchbar.split')
+      const actions = controls.locator('button.map-action')
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const highlight = (x: number, y: number) => receive({ msg: 'cursor', id: 2, loc: { x, y } })
+      await expect(controls.getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
+      await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+      await highlight(10, 4)
+      const travel = controls.getByRole('button', { name: 'Travel here', exact: true })
+      await expect(travel).toBeInViewport({ ratio: 1 })
+      await expect(actions).toHaveCount(1)
+      const stackedAboveTravel = async (action: Locator) => {
+        await expect(action).toBeInViewport({ ratio: 1 })
+        const [top, bottom] = await Promise.all([action.boundingBox(), travel.boundingBox()])
+        expect(top!.x).toBeCloseTo(bottom!.x)
+        expect(top!.y + top!.height).toBeLessThan(bottom!.y)
+      }
+
+      await highlight(11, 1)
+      await stackedAboveTravel(controls.getByRole('button', { name: 'Descend', exact: true }))
+      await highlight(12, 3)
+      const item = controls.getByRole('button', { name: 'Scroll', exact: true })
+      await stackedAboveTravel(item)
+      await expect(item).toHaveAccessibleDescription('Hold for Examine')
+      await expect(item.locator('canvas.tile')).toBeVisible()
+      await expect(controls.getByRole('button', { name: 'Descend', exact: true })).toHaveCount(0)
+      await travel.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'input', text: '.' }])
     })
 
     test('gives the highlighted item action a two-by-two touch target', async ({ page }) => {
@@ -357,6 +389,313 @@ test.describe('dungeon view on touch screens', () => {
 test.describe('touch layout editor', () => {
   test.use({ viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true })
 
+  test('shows useful shortcuts by default, with extra actions behind the toggle', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
+    await open.tap()
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const showAll = editor.getByRole('checkbox', { name: 'Show all actions' })
+    const search = editor.getByRole('searchbox')
+    const actions = editor.getByRole('group', { name: 'Available actions' })
+    const gold = actions.getByRole('button', { name: /^Shopping list & gold\b/ })
+    await expect(showAll).not.toBeChecked()
+    const makeNote = actions.getByRole('button', { name: /^Make a note\b/ })
+    await search.fill('gold')
+    await expect(gold).toBeVisible()
+    await search.fill('note')
+    await expect(actions.getByText('No matching actions.')).toBeVisible()
+    await showAll.check()
+    await expect(search).toHaveValue('note')
+    await expect(makeNote).toBeVisible()
+    await search.fill('gold')
+    await expect(gold).toBeVisible()
+    await search.fill('shopping list')
+    await expect(gold).toBeVisible()
+
+    await editor.getByRole('button', { name: 'Hold action', exact: true }).tap()
+    await search.fill('note')
+    await expect(makeNote).toBeVisible()
+    await showAll.uncheck()
+    await expect(makeNote).toHaveCount(0)
+    await search.fill('gold')
+    await expect(gold).toBeVisible()
+    await showAll.check()
+    await editor.getByRole('button', { name: 'Close layout editor' }).tap()
+    await open.tap()
+    await expect(showAll).not.toBeChecked()
+  })
+
+  test('keeps saved actions usable after removing redundant picker choices', smoke, async ({ page }) => {
+    await page.addInitScript(() => {
+      const key = 'orbrun.touch-layout.v1'
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify([
+        'CMD_PICKUP', 'interact', 'gear', 'escape', 'CMD_EXPLORE', 'CMD_AUTOFIGHT',
+      ]))
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const deck = page.locator('.command-deck')
+    const open = deck.getByRole('button', { name: 'Edit touch layout' })
+    await open.tap()
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const preview = editor.getByRole('group', { name: 'Button positions' })
+    const actions = editor.getByRole('group', { name: 'Available actions' })
+    const retired = /^(?:Pick up\b|Interact\b|Esc$|Exit map\b|Cancel Esc$|Close Esc$)/
+    await expect(preview.getByRole('button', { name: 'Top left, Pick up' })).toBeVisible()
+    await expect(preview.getByRole('button', { name: 'Top middle left, Interact' })).toBeVisible()
+    await expect(preview.getByRole('button', { name: 'Top right, Esc' })).toBeVisible()
+    await expect(actions.getByRole('button', { name: retired })).toHaveCount(0)
+    await editor.getByRole('checkbox', { name: 'Show all actions' }).check()
+    await expect(actions.getByRole('button', { name: retired })).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Hold action', exact: true }).tap()
+    await expect(actions.getByRole('button', { name: retired })).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Tap action', exact: true }).tap()
+    await preview.getByRole('button', { name: 'Top right, Esc' }).tap()
+    await editor.getByRole('checkbox', { name: 'Show all actions' }).uncheck()
+    await editor.getByRole('searchbox').fill('toggle autopickup')
+    await actions.getByRole('button', { name: 'Toggle autopickup Ctrl-A' }).tap()
+    await editor.getByRole('button', { name: 'Close layout editor' }).tap()
+    await page.reload()
+    await deck.getByRole('button', { name: 'Toggle autopickup', exact: true }).tap()
+    await deck.getByRole('button', { name: 'Pick up', exact: true }).tap()
+    await expect.poll(async () => (await result(page)).sent).toEqual([
+      { msg: 'key', keycode: 1 }, { msg: 'input', text: ',' },
+    ])
+  })
+
+  test('starts expanded with one empty shortcut and appends without shifting the other buttons', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install()
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const add = slots.getByRole('button', { name: 'Add shortcut' })
+    const list = slots.locator('.shortcut-drawer-list')
+    const dialog = page.getByRole('dialog', { name: /^(Add shortcut|Configure shortcut)/ })
+    const search = dialog.getByRole('searchbox')
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const device = await page.context().newCDPSession(page)
+    const choose = async (query: string, action: RegExp) => {
+      await search.fill(query)
+      await dialog.getByRole('button', { name: action }).tap()
+      await expect(dialog).toBeHidden()
+    }
+    const hold = async (button: Locator) => {
+      const { x, y, width, height } = (await button.boundingBox())!
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      await page.clock.runFor(450)
+      await expect(dialog).toBeVisible()
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    const rest = slots.getByRole('button', { name: 'Shortcut 1: Rest', exact: true })
+    const gold = slots.getByRole('button', { name: 'Shortcut 2: Shopping list & gold', exact: true })
+    const third = slots.getByRole('button', { name: 'Shortcut 3: Quaff', exact: true })
+    const fourth = slots.getByRole('button', { name: 'Shortcut 4: Rest', exact: true })
+
+    await expect(toggle).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const handle = (await toggle.boundingBox())!
+    expect(page.viewportSize()!.width - (handle.x + handle.width)).toBeGreaterThanOrEqual(24)
+    await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(list.getByRole('button')).toHaveCount(1)
+    const firstBounds = (await add.boundingBox())!
+    expect(firstBounds.y).toBeCloseTo(handle.y + handle.height + 4)
+    await add.tap()
+    await choose('rest', /^Rest 5$/)
+    await expect(list.getByRole('button')).toHaveCount(2)
+    expect(await rest.boundingBox()).toEqual(firstBounds)
+    expect(await sent()).toEqual([])
+    await rest.tap()
+    const restKey = { msg: 'key', keycode: Keys.CK_SHIFT_CLEAR }
+    await expect.poll(sent).toEqual([restKey])
+
+    const secondBounds = await add.boundingBox()
+    await add.tap()
+    await dialog.getByRole('checkbox', { name: 'Show all actions' }).check()
+    await choose('gold', /^Shopping list & gold\b/)
+    expect(await gold.boundingBox()).toEqual(secondBounds)
+    const thirdBounds = await add.boundingBox()
+    await add.tap()
+    await choose('quaff', /^Quaff\b/)
+    expect(await third.boundingBox()).toEqual(thirdBounds)
+    for (const button of [rest, gold, third]) await expect(button).toBeInViewport({ ratio: 1 })
+    await expect(add).not.toBeInViewport()
+    expect(await rest.boundingBox()).toEqual(firstBounds)
+    expect(await gold.boundingBox()).toEqual(secondBounds)
+
+    await add.scrollIntoViewIfNeeded()
+    const fourthBounds = await add.boundingBox()
+    const goldBeforeAdding = await gold.boundingBox()
+    const thirdBeforeAdding = await third.boundingBox()
+    await add.tap()
+    await choose('rest', /^Rest 5$/)
+    expect(await fourth.boundingBox()).toEqual(fourthBounds)
+    expect(await gold.boundingBox()).toEqual(goldBeforeAdding)
+    expect(await third.boundingBox()).toEqual(thirdBeforeAdding)
+    await expect(list.getByRole('button').last()).toHaveAccessibleName('Add shortcut')
+    const scroll = (await list.boundingBox())!
+    const touchPoint = { x: scroll.x + scroll.width / 2, y: scroll.y + 14 }
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint] })
+    for (const dy of [18, 35, 60, 85]) {
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touchPoint, y: touchPoint.y + dy }] })
+    }
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(rest).toBeInViewport({ ratio: 1 })
+    await expect(fourth).not.toBeInViewport()
+    expect(await sent()).toEqual([restKey])
+
+    await hold(rest)
+    await expect(dialog.getByRole('button', { name: 'Rest Selected' })).toBeDisabled()
+    await choose('quaff', /^Quaff\b/)
+    const quaff = slots.getByRole('button', { name: 'Shortcut 1: Quaff' })
+    expect(await quaff.boundingBox()).toEqual(firstBounds)
+    await hold(quaff)
+    await dialog.getByRole('button', { name: 'Unmap shortcut' }).tap()
+    await expect(list.getByRole('button')).toHaveCount(4)
+    await expect(list.getByRole('button').last()).toHaveAccessibleName('Add shortcut')
+    expect(await sent()).toEqual([restKey])
+
+    await page.reload()
+    const saved = slots.getByRole('button', { name: 'Shortcut 1: Shopping list & gold' })
+    await expect(saved).toBeInViewport({ ratio: 1 })
+    await saved.tap()
+    await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
+  })
+
+  test('drags the toggle past the dungeon without scrolling the page and remembers the drop', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const add = slots.getByRole('button', { name: 'Add shortcut' })
+    const device = await page.context().newCDPSession(page)
+    const pageScroll = () => page.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.scrollingElement!
+      return [scrollWidth, scrollHeight, window.scrollX, window.scrollY]
+    })
+    const dragToggle = async (target: { x: number; y: number }) => {
+      const { x, y, width, height } = (await toggle.boundingBox())!
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [target] })
+      const moved = (await toggle.boundingBox())!
+      expect(moved.x + moved.width / 2).toBeCloseTo(target.x)
+      expect(moved.y + moved.height / 2).toBeCloseTo(target.y)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      return moved
+    }
+
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const originalScroll = await pageScroll()
+    const systemMenu = page.getByRole('button', { name: 'Open system menu', exact: true })
+    await expect(systemMenu).toBeVisible()
+    const corner = (await systemMenu.boundingBox())!
+    await dragToggle({ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const closed = await dragToggle({ x: 300, y: 200 })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(slots).toHaveCSS('transform', 'none')
+    await expect(add).toBeInViewport({ ratio: 1 })
+    expect(await toggle.boundingBox()).toEqual(closed)
+
+    const bottom = page.viewportSize()!.height - 13
+    const atEdge = await dragToggle({ x: 22, y: bottom })
+    expect(await pageScroll()).toEqual(originalScroll)
+    await expect(add).not.toBeInViewport()
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(await toggle.boundingBox()).toEqual(atEdge)
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const moved = await dragToggle({ x: 22, y: 170 })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(add).toBeInViewport({ ratio: 1 })
+    expect(await pageScroll()).toEqual(originalScroll)
+    expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([])
+
+    await toggle.tap()
+    await expect(slots).toBeHidden()
+    await page.reload()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(add).toBeInViewport({ ratio: 1 })
+    expect(await toggle.boundingBox()).toEqual(moved)
+  })
+
+  test('shares the drawer direction and visible count while opening from a stationary toggle', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      localStorage.setItem('orbrun.portrait-shortcuts.v1', JSON.stringify(['CMD_REST', 'CMD_QUAFF', 'CMD_LIST_GOLD', 'CMD_REST']))
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const edit = page.locator('.touchbar').getByRole('button', { name: 'Edit touch layout' })
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const drawerTab = editor.getByRole('tab', { name: 'Drawer', exact: true })
+    const select = editor.getByRole('combobox', { name: 'Shortcut drawer direction' })
+    const visibleCount = editor.getByRole('combobox', { name: 'Visible shortcut buttons' })
+    const close = editor.getByRole('button', { name: 'Close layout editor' })
+    const arrow = () => toggle.evaluate(button => Number.parseFloat(getComputedStyle(button, '::after').rotate) % 360)
+    const testOpening = async (axis: 'x' | 'y', sign: number, angle: number, count: number) => {
+      await expect(toggle).toBeVisible()
+      const handle = (await toggle.boundingBox())!
+      await toggle.tap()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(await toggle.boundingBox()).toEqual(handle)
+      expect(await arrow()).toBe(angle)
+      await toggle.tap()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      const buttons = slots.getByRole('button')
+      for (let index = 0; index < count; index++) await expect(buttons.nth(index)).toBeInViewport({ ratio: 1 })
+      await expect(buttons.nth(count)).not.toBeInViewport()
+      expect(await arrow()).toBe((angle + 180) % 360)
+      expect(await toggle.boundingBox()).toEqual(handle)
+      const first = (await buttons.first().boundingBox())!
+      const second = (await buttons.nth(1).boundingBox())!
+      expect((second[axis] - first[axis]) * sign).toBeGreaterThan(0)
+      const panel = (await slots.boundingBox())!
+      const size = axis === 'x' ? 'width' : 'height'
+      if (sign > 0) expect(handle[axis] + handle[size] + 4).toBeCloseTo(panel[axis])
+      else expect(panel[axis] + panel[size] + 4).toBeCloseTo(handle[axis])
+    }
+
+    await testOpening('y', 1, 315, 3)
+    await openTouchHudSettings(page)
+    const settings = page.getByRole('dialog', { name: 'Interface settings' })
+    const next = settings.getByRole('button', { name: 'Shortcut drawer direction next', exact: true })
+    await next.tap()
+    const countSlider = settings.getByRole('slider', { name: 'Visible shortcut buttons', exact: true })
+    await countSlider.fill('1')
+    await settings.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
+    await editor.getByRole('tab', { name: 'Tiles', exact: true }).press('End')
+    await expect(drawerTab).toBeFocused()
+    await expect(select).toHaveValue('Up')
+    await expect(visibleCount).toHaveValue('2')
+    await select.selectOption('Right')
+    await visibleCount.selectOption('4')
+    await close.tap()
+    await expect(settings.getByRole('button', { name: 'Shortcut drawer direction: Right. Advance value' })).toBeVisible()
+    await expect(countSlider).toHaveAttribute('aria-valuetext', '4')
+    await page.reload()
+    await testOpening('x', 1, 225, 4)
+    for (const [value, axis, sign, angle] of [['Left', 'x', -1, 45], ['Up', 'y', -1, 135]] as const) {
+      await edit.tap()
+      await drawerTab.tap()
+      await select.selectOption(value)
+      await close.tap()
+      await testOpening(axis, sign, angle, 4)
+    }
+    await edit.tap()
+    await drawerTab.tap()
+    await editor.getByRole('button', { name: 'Reset to defaults', exact: true }).tap()
+    await expect(select).toHaveValue('Down')
+    await expect(visibleCount).toHaveValue('3')
+    await close.tap()
+    await testOpening('y', 1, 315, 3)
+  })
+
   test('keeps the action list scroll position when assigning actions and switching tiles', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
@@ -406,7 +745,7 @@ test.describe('touch layout editor', () => {
     await page.clock.runFor(500)
     expect(await sent()).toEqual([autoExplore, map])
     await mapState(UiState.VIEW_MAP)
-    await expect(page.locator('.touchbar.split').getByRole('button', { name: 'Zoom in' })).toBeVisible()
+    await expect(page.locator('.touchbar.split').getByRole('button', { name: 'Forget map', exact: true })).toBeVisible()
     await release()
     expect(await sent()).toEqual([autoExplore, map])
     await mapState(UiState.NORMAL)
@@ -427,10 +766,10 @@ test.describe('touch layout editor', () => {
     await editor.getByRole('textbox', { name: 'Preset name' }).fill('Hold shortcuts')
     await button('Save preset').tap()
     const presets = editor.getByRole('combobox', { name: 'Layout preset' })
-    await button('Restore defaults').tap()
+    await presets.selectOption('Default')
     await expect(button('Bottom left, Explore')).toHaveAccessibleDescription('Hold for Map')
     await presets.selectOption({ label: 'Hold shortcuts' })
-    await button('Save layout').tap()
+    await button('Close layout editor').tap()
 
     await page.reload()
     await expect(explore).not.toHaveAccessibleDescription('Hold for Map')
@@ -448,11 +787,37 @@ test.describe('touch layout editor', () => {
     expect(await sent()).toEqual([rest])
   })
 
+  test('defaults to taller controls only when portrait has room and preserves a saved height', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const compass = page.locator('.touchbar.split').getByRole('button', { name: 'Northwest', exact: true })
+    const rowHeight = () => compass.boundingBox().then(box => box?.height)
+    const tall = { width: 390, height: 735 }
+    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+    for (const viewport of [{ width: 320, height: 560 }, { width: 944, height: 735 }]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(rowHeight).toBe(44)
+    }
+    await page.setViewportSize(tall)
+    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+    await openHudSettings(page)
+    const height = page.getByRole('slider', { name: 'Button height', exact: true })
+    await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
+    await height.press('ArrowRight')
+    await expect(height).toHaveAttribute('aria-valuetext', '100%')
+    await page.reload()
+    await expect.poll(rowHeight).toBe(44)
+    await openHudSettings(page)
+    await page.getByRole('button', { name: 'Reset Button height to default' }).click()
+    await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
+    await page.reload()
+    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+  })
+
   test('maximum control height persists and the size preview matches the deck in both orientations', async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
     const controls = page.locator('.touchbar.split')
     const button = (name: string) => controls.getByRole('button', { name, exact: true })
-    await expect(button('Northwest')).toHaveCSS('height', '44px')
+    await expect(button('Northwest')).toBeVisible()
     await openHudSettings(page)
     const height = page.getByRole('slider', { name: 'Button height', exact: true })
     await height.press('End')
@@ -473,7 +838,7 @@ test.describe('touch layout editor', () => {
 
       await button('Edit touch layout').tap()
       const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
-      await dialog.getByRole('tab', { name: 'Edit size' }).tap()
+      await dialog.getByRole('tab', { name: 'Size' }).tap()
       await expect(dialog.getByRole('slider', { name: 'Button height' })).toHaveAttribute('aria-valuetext', '200%')
       const small = (await dialog.locator('.movement-bank i').first().boundingBox())!
       const large = (await dialog.locator('.size-bank:not(.movement-bank) i').last().boundingBox())!
@@ -481,7 +846,7 @@ test.describe('touch layout editor', () => {
       expect(small.height).toBeCloseTo(compass.height * scale, 0)
       expect(large.width).toBeCloseTo(fight.width * scale, 0)
       expect(large.height).toBeCloseTo(fight.height * scale, 0)
-      await dialog.getByRole('button', { name: 'Cancel changes' }).tap()
+      await dialog.getByRole('button', { name: 'Close layout editor' }).tap()
     }
   })
 
@@ -492,19 +857,19 @@ test.describe('touch layout editor', () => {
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const openSize = async () => {
       await button('Edit touch layout').tap()
-      await dialog.getByRole('tab', { name: 'Edit size' }).tap()
+      await dialog.getByRole('tab', { name: 'Size' }).tap()
     }
     const swap = dialog.getByRole('checkbox', { name: 'Swap D-pad and actions' })
-    const save = dialog.getByRole('button', { name: 'Save layout' })
-    const order = () => controls.getByRole('button', { name: /^(Northwest|Northeast|Skills|Esc)$/ }).evaluateAll(buttons => {
+    const close = dialog.getByRole('button', { name: 'Close layout editor' })
+    const order = () => controls.getByRole('button', { name: /^(Northwest|Northeast|Skills|Examine)$/ }).evaluateAll(buttons => {
       const bounds = new Map(buttons.map(el => [el.getAttribute('aria-label'), el.getBoundingClientRect()]))
       const nw = bounds.get('Northwest'), ne = bounds.get('Northeast')
-      const skills = bounds.get('Skills'), esc = bounds.get('Esc')
-      if (!nw || !ne || !skills || !esc) return null
+      const skills = bounds.get('Skills'), examine = bounds.get('Examine')
+      if (!nw || !ne || !skills || !examine) return null
       return {
         movementOrdered: nw.left < ne.left,
-        actionsOrdered: skills.left < esc.left,
-        actionsOnLeft: esc.right <= nw.left,
+        actionsOrdered: skills.left < examine.left,
+        actionsOnLeft: examine.right <= nw.left,
         movementOnLeft: ne.right <= skills.left,
       }
     })
@@ -518,12 +883,7 @@ test.describe('touch layout editor', () => {
     const actions = (await dialog.locator('.size-bank:not(.movement-bank)').boundingBox())!
     expect(actions.x + actions.width).toBeLessThanOrEqual(movement.x)
     expect(actions.y).toBe(movement.y)
-    await dialog.getByRole('button', { name: 'Cancel changes' }).tap()
-    await expectOrder(false)
-    await openSize()
-    await expect(swap).not.toBeChecked()
-    await swap.check()
-    await save.tap()
+    await close.tap()
     await expectOrder(true)
     await page.setViewportSize({ width: 979, height: 883 })
     await page.reload()
@@ -535,9 +895,9 @@ test.describe('touch layout editor', () => {
     ])
     await openSize()
     await expect(swap).toBeChecked()
-    await dialog.getByRole('button', { name: 'Reset size' }).tap()
+    await dialog.getByRole('button', { name: 'Reset to defaults' }).tap()
     await expect(swap).not.toBeChecked()
-    await save.tap()
+    await close.tap()
     await expectOrder(false)
   })
 
@@ -546,45 +906,36 @@ test.describe('touch layout editor', () => {
     const controls = page.locator('.touchbar.command-deck')
     const edit = controls.getByRole('button', { name: 'Edit touch layout' })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
-    const size = dialog.getByRole('tab', { name: 'Edit size' })
+    const size = dialog.getByRole('tab', { name: 'Size' })
     const movement = 'D-pad width', actions = 'Action grid width', height = 'Button height'
     const slider = (name: string) => dialog.getByRole('slider', { name, exact: true })
     const openSize = async () => { await edit.tap(); await size.tap() }
-    const save = () => dialog.getByRole('button', { name: 'Save layout' }).tap()
+    const close = () => dialog.getByRole('button', { name: 'Close layout editor' }).tap()
     const widths = async () => {
       const rect = async (name: string) => (await controls.getByRole('button', { name, exact: true }).boundingBox())!
-      const nw = await rect('Northwest'), ne = await rect('Northeast'), skills = await rect('Skills'), esc = await rect('Esc')
-      return { movement: ne.x + ne.width - nw.x, actions: esc.x + esc.width - skills.x }
+      const nw = await rect('Northwest'), ne = await rect('Northeast'), skills = await rect('Skills'), examine = await rect('Examine')
+      return { movement: ne.x + ne.width - nw.x, actions: examine.x + examine.width - skills.x }
     }
     await openSize()
-    await slider(movement).fill('30')
-    await slider(actions).fill('77')
-    await slider(height).fill('1')
-    await dialog.getByRole('button', { name: 'Cancel changes' }).tap()
-    await openSize()
     for (const name of [movement, actions]) await expect(slider(name)).toHaveAttribute('aria-valuetext', 'Auto')
-    await expect(slider(height)).toHaveAttribute('aria-valuetext', '100%')
+    await expect(slider(height)).toHaveAttribute('aria-valuetext', 'Auto')
     // Values need not sum to 100. Here 51:34 normalizes to 60:40.
     await slider(movement).fill('51')
     await slider(actions).fill('34')
-    await slider(height).fill('26')
+    await slider(height).fill('27')
     await expect(dialog.getByText('Movement · 60%', { exact: true })).toBeVisible()
-    await save()
+    await close()
     await expect.poll(async () => { const w = await widths(); return w.movement / w.actions }).toBeCloseTo(1.5, 2)
     await page.setViewportSize({ width: 844, height: 390 })
     await expect(controls).toHaveClass(/landscape/)
     const before = await widths()
     await openSize()
     await slider(movement).fill('52')
-    await save()
+    await close()
     const moved = await widths()
     expect(moved.movement).toBeGreaterThan(before.movement)
     expect(moved.actions).toBeCloseTo(before.actions, 2)
-    // Open with touch so switching input devices cannot move the panel during the first adjustment.
-    await page.getByRole('button', { name: 'Open system menu', exact: true }).tap()
-    await page.getByRole('tab', { name: 'System', exact: true }).tap()
-    await page.getByRole('button', { name: 'Settings', exact: true }).tap()
-    await page.getByRole('button', { name: 'Interface', exact: true }).tap()
+    await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const actionWidth = settings.getByRole('slider', { name: actions, exact: true })
     const buttonHeight = settings.getByRole('slider', { name: height, exact: true })
@@ -602,9 +953,9 @@ test.describe('touch layout editor', () => {
     await expect(slider(movement)).toHaveAttribute('aria-valuetext', '52%')
     await expect(slider(actions)).toHaveAttribute('aria-valuetext', '35%')
     await expect(slider(height)).toHaveAttribute('aria-valuetext', '127%')
-    await dialog.getByRole('button', { name: 'Reset size' }).tap()
+    await dialog.getByRole('button', { name: 'Reset to defaults' }).tap()
     for (const name of [movement, actions]) await expect(slider(name)).toHaveAttribute('aria-valuetext', 'Auto')
-    await dialog.getByRole('tab', { name: 'Edit tiles' }).tap()
+    await dialog.getByRole('tab', { name: 'Tiles' }).tap()
     await expect(dialog.getByRole('button', { name: 'Top middle left, Map', exact: true })).toBeVisible()
   })
 
@@ -663,7 +1014,7 @@ test.describe('touch layout editor', () => {
     const fallback = await autofireOption.locator('.shortcut-icon').evaluate(icon => getComputedStyle(icon).backgroundPosition)
     await expect(autofire.locator('.shortcut-icon')).toHaveCSS('background-position', fallback)
     await expect.poll(compare).toEqual({ count: 12, mismatches: [] })
-    await dialog.getByRole('button', { name: 'Cancel changes' }).tap()
+    await dialog.getByRole('button', { name: 'Close layout editor' }).tap()
     await page.locator('.command-deck').getByRole('button', { name: 'Autofire', exact: true }).tap()
     expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([{ msg: 'key', keycode: Keys.CK_SHIFT_TAB }])
   })
@@ -672,27 +1023,34 @@ test.describe('touch layout editor', () => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const edit = page.getByRole('button', { name: 'Edit touch layout' })
     const toggle = page.getByRole('button', { name: 'Hide in-game editor button next', exact: true })
+    const stats = page.locator('.hud .stats')
+    const examine = page.locator('.touchbar.command-deck').getByRole('button', { name: 'Examine', exact: true })
     await expect(edit).toBeVisible()
-    await openHudSettings(page)
+    const [sheet, icon, command] = await Promise.all([stats.boundingBox(), edit.boundingBox(), examine.boundingBox()])
+    expect(sheet!.x + sheet!.width).toBeCloseTo(command!.x + command!.width)
+    expect(icon!.x + icon!.width).toBeCloseTo(command!.x + command!.width)
+    expect(icon!.y + icon!.height + 4).toBeCloseTo(command!.y)
+    await openTouchHudSettings(page)
     await toggle.tap()
     await page.reload()
     await expect(page.getByRole('button', { name: 'Northwest' })).toBeVisible()
     await expect(edit).toBeHidden()
-    await openHudSettings(page)
+    expect(await stats.boundingBox()).toEqual(sheet)
+    await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const open = settings.getByRole('button', { name: 'Edit touch layout', exact: true })
     await open.tap()
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     await editor.getByRole('combobox', { name: 'Layout preset' }).selectOption('Ranged')
-    await editor.getByRole('tab', { name: 'Edit size' }).tap()
-    await editor.getByRole('slider', { name: 'Button height' }).fill('15')
-    await editor.getByRole('button', { name: 'Save layout' }).tap()
+    await editor.getByRole('tab', { name: 'Size' }).tap()
+    await editor.getByRole('slider', { name: 'Button height' }).fill('16')
+    await editor.getByRole('button', { name: 'Close layout editor' }).tap()
     await expect(open).toBeFocused()
     await expect(settings.getByRole('slider', { name: 'Button height' })).toHaveAttribute('aria-valuetext', '115%')
     await page.reload()
     await expect(page.getByRole('button', { name: 'Autofire', exact: true })).toBeVisible()
     await expect(edit).toBeHidden()
-    await openHudSettings(page)
+    await openTouchHudSettings(page)
     await toggle.tap()
     await page.reload()
     await edit.tap()
@@ -714,11 +1072,14 @@ test.describe('touch layout editor', () => {
     const button = (name: string) => dialog.getByRole('button', { name, exact: true })
     const preview = dialog.getByRole('group', { name: 'Button positions' })
     await edit.tap()
-    await expect(button('Top left, Show gold')).toBeVisible()
-    await expect(select.locator('optgroup[label="Built-in"] option')).toHaveText(['Melee', 'Caster', 'Ranged'])
+    await expect(button('Top left, Shopping list & gold')).toBeVisible()
+    const showAll = dialog.getByRole('checkbox', { name: 'Show all actions' })
+    await expect(showAll).not.toBeChecked()
+    await expect(button('Shopping list & gold Selected')).toBeVisible()
+    await expect(select.locator('optgroup[label="Built-in"] option')).toHaveText(['Default', 'Melee', 'Caster', 'Ranged'])
     for (const [name, actions, holds] of [
       ['Melee', ['Skills', 'Gear', 'Abilities', 'Evoke', 'Explore', 'Fight'], ['Hold Map']],
-      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Memorise spell', 'Hold Map']],
+      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Spell library', 'Hold Map']],
       ['Ranged', ['Skills', 'Gear', 'Quiver', 'Fire', 'Explore', 'Autofire'], ['Hold Throw item', 'Hold Map']],
     ] as const) {
       await select.selectOption(name)
@@ -729,41 +1090,35 @@ test.describe('touch layout editor', () => {
       await expect(button('Save as preset…')).toBeHidden()
     }
     await dialog.getByRole('searchbox').fill('gold')
-    await dialog.getByRole('button', { name: /^Show gold/ }).tap()
-    await expect(button('Top left, Show gold')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Show gold Selected' })).toBeDisabled()
+    await showAll.check()
+    await dialog.getByRole('button', { name: /^Shopping list & gold/ }).tap()
+    await expect(button('Top left, Shopping list & gold')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Shopping list & gold Selected' })).toBeDisabled()
     await button('Top middle left, Gear').tap()
     await dialog.getByRole('searchbox').fill('find down')
     await button('Find down >').tap()
     await expect(select).toHaveValue('')
-    const saveLayout = button('Save layout')
-    const restore = button('Restore defaults')
-    await button('Save as preset…').tap()
-    await expect(saveLayout).toBeDisabled()
-    await expect(restore).toBeDisabled()
-    await button('Cancel naming preset').tap()
-    await expect(saveLayout).toBeEnabled()
-    await expect(restore).toBeEnabled()
-    await button('Save as preset…').tap()
     const name = dialog.getByRole('textbox', { name: 'Preset name' })
+    await button('Save as preset…').tap()
+    await expect(name).toBeFocused()
+    await button('Cancel naming preset').tap()
+    await expect(name).toBeHidden()
+    await button('Save as preset…').tap()
     await name.fill(' Ranged ')
     await button('Save preset').tap()
     await expect(dialog.getByRole('alert')).toHaveText('That name is already in use.')
-    await expect(saveLayout).toBeDisabled()
-    await expect(restore).toBeDisabled()
+    await expect(name).toBeFocused()
     await name.fill('Javelins')
     await button('Save preset').tap()
     await expect(select).toHaveValue('personal:Javelins')
-    await expect(saveLayout).toBeEnabled()
-    await expect(restore).toBeEnabled()
     await expect(button('Save as preset…')).toBeHidden()
-    await button('Cancel changes').tap()
-    await expect(hud.getByRole('button', { name: 'Show gold' })).toBeVisible()
+    await button('Close layout editor').tap()
+    await expect(hud.getByRole('button', { name: 'Shopping list & gold' })).toBeVisible()
     await page.reload()
     await edit.tap()
     await select.selectOption({ label: 'Javelins' })
     await expect(button('Top middle left, Find down')).toBeVisible()
-    await button('Save layout').tap()
+    await button('Close layout editor').tap()
     const fire = hud.getByRole('button', { name: 'Fire', exact: true })
     await expect(fire).toHaveAccessibleDescription('Hold for Throw item')
     const device = await page.context().newCDPSession(page)
@@ -798,7 +1153,7 @@ test.describe('touch layout editor', () => {
     await button('Save as preset…').tap()
     await dialog.getByRole('textbox', { name: 'Preset name' }).fill('One large')
     await button('Save preset').tap()
-    await button('Save layout').tap()
+    await button('Close layout editor').tap()
     await page.reload()
     const primary = controls.getByRole('button', { name: 'Fight', exact: true })
     for (const size of [{ width: 390, height: 735 }, { width: 740, height: 320 }]) {
@@ -855,15 +1210,15 @@ test.describe('touch layout editor', () => {
     await search.fill('find down')
     await button('Find down >').tap()
     await page.setViewportSize({ width: 740, height: 265 })
-    await expect(button('Save layout')).toBeInViewport({ ratio: 1 })
+    await expect(button('Close layout editor')).toBeInViewport({ ratio: 1 })
     await search.fill('')
     await page.setViewportSize({ width: 800, height: 1080 })
-    await button('Save layout').tap()
+    await button('Close layout editor').tap()
     expect(await sent()).toEqual([])
     await page.reload()
     await ready()
     await edit.tap()
-    await button('Restore defaults').tap()
+    await expect(button('Bottom right, Autofire')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await hud.getByRole('button', { name: 'Autofire', exact: true }).tap()
@@ -882,6 +1237,95 @@ test.describe('touch layout editor', () => {
     await find.tap()
     await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
     await expect.poll(sent).toEqual([autofire, map, map, { msg: 'input', text: '>' }])
+  })
+})
+
+test('puts the drawer beside swapped movement controls and restores existing assignments', smoke, async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('orbrun.portrait-shortcuts.v1', JSON.stringify([null, 'CMD_LIST_GOLD', null]))
+    localStorage.setItem('orbrun.settings', JSON.stringify({ swapTouchControls: true }))
+  })
+  await page.goto('/testbed/map-lifecycle.html')
+  const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+  const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+  const gold = slots.getByRole('button', { name: 'Shortcut 1: Shopping list & gold' })
+  const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+  await expect(page.locator('canvas.view')).toBeVisible()
+  await expect(toggle).toBeHidden()
+  await page.goto('/testbed/map-lifecycle.html?preview-touch')
+  const dpad = page.getByRole('button', { name: 'Southwest', exact: true })
+  await expect(toggle).toBeVisible()
+  const [handle, movement] = await Promise.all([toggle.boundingBox(), dpad.boundingBox()])
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(slots).toBeHidden()
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(slots).toHaveCSS('transform', 'none')
+  const drawer = (await slots.boundingBox())!
+  expect(drawer.x + drawer.width + 4).toBeCloseTo(movement!.x, 0)
+  expect(handle!.x + handle!.width / 2).toBeCloseTo(drawer.x + drawer.width / 2)
+  expect(handle!.y + handle!.height + 4).toBeCloseTo(drawer.y)
+  await page.keyboard.press('Tab')
+  await expect(gold).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
+  await page.keyboard.press('Escape')
+  await expect(toggle).toBeFocused()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(slots).toBeHidden()
+  await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
+})
+
+test.describe('shortcut drawer targeting', () => {
+  test.use({ viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true })
+
+  test('keeps the drawer visible while aiming and examining', smoke, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('orbrun.portrait-shortcuts.v1', JSON.stringify(['CMD_FIRE', 'CMD_LOOK_AROUND', 'CMD_REST', 'CMD_TARGET_CYCLE_FORWARD']))
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const fire = slots.getByRole('button', { name: 'Shortcut 1: Fire' })
+    const examine = slots.getByRole('button', { name: 'Shortcut 2: Examine' })
+    const rest = slots.getByRole('button', { name: 'Shortcut 3: Rest' })
+    const nextTarget = slots.getByRole('button', { name: 'Shortcut 4: Next target' })
+    const add = slots.getByRole('button', { name: 'Add shortcut' })
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const fireKey = { msg: 'input', text: 'f' }
+    const lookKey = { msg: 'input', text: 'x' }
+
+    await fire.tap()
+    await expect.poll(sent).toEqual([fireKey])
+    await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
+    await expect(rest).toBeDisabled()
+    await expect(add).toBeDisabled()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(slots).toBeVisible()
+    await expect(fire).toBeEnabled()
+
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(slots).toBeHidden()
+    await toggle.tap()
+    await nextTarget.tap()
+    await fire.tap()
+    const aimKeys = [fireKey, { msg: 'input', text: '+' }, fireKey]
+    await expect.poll(sent).toEqual(aimKeys)
+    await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
+    await expect(rest).toBeEnabled()
+    await expect(add).toBeEnabled()
+
+    await examine.tap()
+    await expect.poll(sent).toEqual([...aimKeys, lookKey])
+    await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
+    await expect(fire).toBeDisabled()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await examine.tap()
+    await expect.poll(sent).toEqual([...aimKeys, lookKey, { msg: 'input', text: 'v' }])
   })
 })
 
@@ -1114,7 +1558,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const nearby = page.locator('.hud .monsters')
       const controls = page.locator('.touchbar.split')
       const cog = page.getByRole('button', { name: 'Open system menu' })
-      const commands = ['Explore', 'Fight', 'Skills', 'Esc', 'Gear', 'Map']
+      const commands = ['Explore', 'Fight', 'Skills', 'Examine', 'Gear', 'Map']
       const button = (name: string) => controls.getByRole('button', { name, exact: true })
       const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
       const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
@@ -1199,11 +1643,11 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const readied = (await readiedItem.boundingBox())!
       expect(readied.y + readied.height).toBeLessThanOrEqual(sheet.y + sheet.height)
       if (!portrait) await stats.evaluate(el => { el.scrollTop = 0 })
-      const upper = await Promise.all(['Skills', 'Map', 'Gear', 'Esc'].map(name => button(name).boundingBox()))
+      const upper = await Promise.all(['Skills', 'Map', 'Gear', 'Examine'].map(name => button(name).boundingBox()))
       const primary = await Promise.all(['Explore', 'Fight'].map(name => button(name).boundingBox()))
       expect(upper.every(box => box && box.y === upper[0]?.y)).toBe(true)
       expect(primary.every(box => box && box.y > upper[0]!.y && box.height >= 2 * upper[0]!.height && box.width >= 2 * upper[0]!.width)).toBe(true)
-      expect((await button('Wait').boundingBox())!.height).toBe(44)
+      expect((await button('Wait').boundingBox())!.height).toBeCloseTo(portrait ? 44 * 1.4 : 44, 1)
       if (wide) {
         const expand = page.getByTitle('Show the action panel')
         await expand.tap()
@@ -1269,7 +1713,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await dialog.getByRole('button', { name: 'Top left, Skills' }).tap()
         await dialog.getByRole('searchbox').fill('Fire')
         await dialog.getByRole('button', { name: 'Fire f', exact: true }).tap()
-        await dialog.getByRole('button', { name: 'Save layout' }).tap()
+        await dialog.getByRole('button', { name: 'Close layout editor' }).tap()
       }
       await assignFire()
       await fireTwice()
@@ -1277,7 +1721,11 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await page.getByRole('button', { name: 'Dungeon minimap, open level map' }).tap()
         await expect.poll(sent).toContainEqual({ msg: 'input', text: 'X' })
         await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
-        for (const name of ['Northwest', 'Find…', 'Find down', 'Zoom in', 'Zoom out', 'Descend']) await expect(button(name)).toBeVisible()
+        await receive({ msg: 'cursor', id: 2, loc: { x: 10, y: 4 } })
+        for (const name of ['Northwest', 'Find…', 'Find down', 'Forget map', 'Unforget map']) await expect(button(name)).toBeVisible()
+        await expect(button('Travel here')).toBeInViewport({ ratio: 1 })
+        await expect(button('Descend')).toHaveCount(0)
+        await receive({ msg: 'cursor', id: 2 })
         await receive({ msg: 'ui_state', state: UiState.NORMAL })
         await expect(button('Northwest')).toBeVisible()
         await page.setViewportSize({ width: 800, height: 1080 })
@@ -1290,8 +1738,8 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const dimension = portrait ? 'width' : 'height'
       await expect.poll(async () => (await dungeon.boundingBox())![dimension]).toBe(short[dimension])
       await edit.tap()
-      await dialog.getByRole('button', { name: 'Restore defaults' }).tap()
-      await dialog.getByRole('button', { name: 'Save layout' }).tap()
+      await dialog.getByRole('combobox', { name: 'Layout preset' }).selectOption('Default')
+      await dialog.getByRole('button', { name: 'Close layout editor' }).tap()
       await fit(short.width, short.height)
       if (portrait) {
         await assignFire()
@@ -1387,11 +1835,11 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       expect((await sent()).length).toBe(3)
 
       const rail = page.getByRole('group', { name: 'Spell shortcuts' })
-      const book = rail.getByRole('button', { name: 'Spellbook' })
+      const settings = rail.getByRole('button', { name: 'Spell layout settings' })
       await expect(rail.getByRole('button')).toHaveCount(9)
       await expect(rail.getByRole('button', { name: /Foxfire/ })).toBeVisible()
-      await expect(book).toBeVisible()
-      await expect(rail).toHaveText('')
+      await expect(settings).toBeVisible()
+      await expect(rail).toHaveText('', { useInnerText: true })
       const cog = page.getByRole('button', { name: 'Open system menu', exact: true })
       await expect(cog).toBeVisible()
       const order = async (short = false) => {
@@ -1410,18 +1858,18 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
           const monsters = (await page.locator('.hud .monsters').boundingBox())!
           expect(monsters.y + monsters.height).toBeLessThanOrEqual(shortcuts.y)
           if (short) {
-            const esc = (await page.locator('.touchbar.split').getByRole('button', { name: 'Esc', exact: true }).boundingBox())!
+            const examine = (await page.locator('.command-deck').getByRole('button', { name: 'Examine', exact: true }).boundingBox())!
             const vitals = (await page.locator('.hud .stats .line:has(.stat-bar)').boundingBox())!
-            expect(shortcuts.y).toBeCloseTo(esc.y)
+            expect(shortcuts.y).toBeCloseTo(examine.y)
             expect(shortcuts.x + shortcuts.width).toBeLessThan(map.x)
-            expect(map.y).toBeCloseTo(esc.y)
-            expect(map.x + map.width).toBeLessThan(esc.x)
+            expect(map.y).toBeCloseTo(examine.y)
+            expect(map.x + map.width).toBeLessThan(examine.x)
             expect(vitals.y + vitals.height).toBeLessThan(sheet.y + sheet.height)
           } else {
             const actions = (await page.locator('.command-deck').getByRole('button', { name: 'Skills', exact: true }).boundingBox())!
-            const esc = (await page.locator('.command-deck').getByRole('button', { name: 'Esc', exact: true }).boundingBox())!
+            const examine = (await page.locator('.command-deck').getByRole('button', { name: 'Examine', exact: true }).boundingBox())!
             expect(shortcuts.x).toBeCloseTo(actions.x, 0)
-            expect(shortcuts.x + shortcuts.width).toBeCloseTo(esc.x + esc.width, 0)
+            expect(shortcuts.x + shortcuts.width).toBeCloseTo(examine.x + examine.width, 0)
             expect(shortcuts.y + shortcuts.height).toBeLessThan(compass.y)
             const edit = (await page.getByRole('button', { name: 'Edit touch layout' }).boundingBox())!
             expect(edit.y + edit.height).toBeCloseTo(compass.y + compass.height)
@@ -1452,7 +1900,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
 
       const track = rail.locator('.spell-track')
       const trackBox = (await track.boundingBox())!
-      const bookBox = await book.boundingBox()
+      const settingsBox = await settings.boundingBox()
       const x = trackBox.x + trackBox.width - 15, y = trackBox.y + trackBox.height / 2
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       for (let i = 1; i <= 5; i++) {
@@ -1460,7 +1908,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       }
       await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await expect.poll(() => track.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
-      expect(await book.boundingBox()).toEqual(bookBox)
+      expect(await settings.boundingBox()).toEqual(settingsBox)
       expect((await sent()).at(-1)).toEqual(rest)
       await track.evaluate(el => { el.scrollLeft = 0 })
 
@@ -1471,16 +1919,23 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await receive({ msg: 'msgs', messages: [{ text: 'You conjure some foxfire!' }] })
       await receive({ msg: 'player', turn: 382, mp: 4 })
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
-      await expect(book).toBeEnabled()
+      await expect(settings).toBeEnabled()
 
       const dart = rail.getByRole('button', { name: /Magic Dart/ })
+      const drawerToggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+      const firstShortcut = page.getByRole('group', { name: 'Canvas shortcuts' }).getByRole('button', { name: 'Add shortcut' })
       await dart.tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'z' })
       await receive({ msg: 'msgs', messages: [{ text: 'Cast which spell? (? or * to list)', channel: MSGCH.PROMPT }] })
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'b' })
+      await receive({ msg: 'input_mode', mode: MouseMode.PROMPT })
+      if (portrait) {
+        await expect(firstShortcut).toBeDisabled()
+        await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true')
+      }
       await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
       await expect(dart).toHaveAttribute('aria-current', 'true')
-      await expect(book).toBeDisabled()
+      await expect(settings).toBeDisabled()
       await receive({ msg: 'cursor', id: 0, loc: { x: 12, y: 3 } })
       const aimControls = page.locator('.touchbar.split')
       const aim = aimControls.getByRole('button', { name: 'Fire at goblin', exact: true })
@@ -1490,7 +1945,8 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'f' })
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
 
-      await book.tap()
+      await settings.tap()
+      await page.getByRole('dialog', { name: 'Spell layout' }).getByRole('button', { name: 'Spellbook' }).tap()
       await expect.poll(async () => (await sent()).at(-1)).toEqual({ msg: 'input', text: 'I' })
       await showSpellbook()
       await expect(page.getByText('Your spells (describe)', { exact: true })).toBeVisible()
@@ -1509,7 +1965,6 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await receive({ msg: 'close_menu' })
       await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
       const beforeMenu = await sent()
-      await page.locator('.hud .stats .line').first().tap()
       const system = page.getByRole('tab', { name: 'System', exact: true })
       await expect(system).toBeHidden()
       await cog.tap()

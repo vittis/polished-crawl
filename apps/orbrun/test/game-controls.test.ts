@@ -71,6 +71,77 @@ describe('touch interactions', () => {
   })
 })
 
+describe('level map actions', () => {
+  const cursor = (x: number, y = 0): ServerMessage => ({ msg: 'cursor', id: 2, loc: { x, y } })
+  const normal = { msg: 'input_mode', mode: MouseMode.NORMAL }
+  const mapClosed = { msg: 'ui_state', state: UiState.NORMAL }
+  const travel = cm.input('.')
+  const touch = { pointerType: 'touch' }
+  const pick = (game: ReturnType<typeof mountGame>, selector: string) => {
+    const button = game.element(selector)
+    game.pointer('pointerdown', button, touch)
+    game.pointer('pointerup', button, touch)
+  }
+
+  it.each([
+    ['UP', 'Ascend', '<', MapFeature.STAIR_UP],
+    ['DOWN', 'Descend', '>', MapFeature.STAIR_DOWN],
+  ] as const)('travels to the highlighted %s staircase before using it', async (dir, caption, key, mf) => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id(`DNGN_STONE_STAIRS_${dir}`)
+    game.receive({ msg: 'map', cells: [{ x: 2, y: 0, g: key, mf, t: { bg } }] }, normal, map, cursor(2))
+    game.frame()
+    pick(game, `button.map-action[aria-label="${caption}"]`)
+    expect(game.sent).toEqual([travel])
+
+    game.receive(mapClosed, { msg: 'player', pos: { x: 1, y: 0 } }, command)
+    await Promise.resolve()
+    expect(game.sent).toEqual([travel])
+    game.receive({ msg: 'player', pos: { x: 2, y: 0 } })
+    await Promise.resolve()
+    expect(game.sent).toEqual([travel, cm.input(key)])
+  })
+
+  it('examines a highlighted item on hold and picks it up only after arrival on tap', async () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const fg = game.session.gamedata!.main.id('WPN_WHIP')!
+    expect(fg).toBeDefined()
+    game.receive({ msg: 'map', cells: [{ x: 2, y: 0, g: ')', t: { fg, doll: null } }] }, normal, map, cursor(2),
+      { msg: 'msgs', messages: [
+        { text: 'Press: ? - help, v - describe, . - travel', channel: MSGCH.PROMPT },
+        { text: '<cyan>Item here:</cyan> <green>a +3 whip</green>.', channel: MSGCH.EXAMINE },
+      ] })
+    game.frame()
+    const item = game.element('button.map-action[aria-label="+3 whip"]')
+    expect(item.getAttribute('aria-description')).toBe('Hold for Examine')
+    game.pointer('pointerdown', item, touch)
+    game.frame(HOLD_MS)
+    game.pointer('pointerup', item, touch)
+    expect(game.sent).toEqual([cm.input('v')])
+
+    pick(game, 'button.map-action[aria-label="+3 whip"]')
+    expect(game.sent).toEqual([cm.input('v'), travel])
+    game.receive(mapClosed, { msg: 'player', pos: { x: 2, y: 0 } })
+    await Promise.resolve()
+    expect(game.sent).toEqual([cm.input('v'), travel])
+    game.receive(command)
+    await Promise.resolve()
+    expect(game.sent).toEqual([cm.input('v'), travel, cm.input(',')])
+  })
+
+  it('drops the follow-up when Crawl interrupts travel with a prompt', async () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id('DNGN_STONE_STAIRS_DOWN')
+    game.receive({ msg: 'map', cells: [{ x: 2, y: 0, g: '>', mf: MapFeature.STAIR_DOWN, t: { bg } }] }, normal, map, cursor(2))
+    game.frame()
+    pick(game, 'button.map-action[aria-label="Descend"]')
+    game.receive(mapClosed, { msg: 'input_mode', mode: MouseMode.MORE })
+    game.receive({ msg: 'player', pos: { x: 2, y: 0 } }, command)
+    await Promise.resolve()
+    expect(game.sent).toEqual([travel])
+  })
+})
+
 describe('hold and repeat at the game screen', () => {
   it('sends Escape once on B press and cancels a pending rest', () => {
     const game = mountGame()

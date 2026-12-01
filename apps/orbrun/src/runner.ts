@@ -1,7 +1,7 @@
-import { cm, Keys, MouseMode, MSGCH, UiState, type ClientMessage } from '@orbrun/webtiles'
-import { dirFromDelta, type Dir8 } from '@orbrun/scene'
+import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage, type TextInputState } from '@orbrun/webtiles'
+import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
-import { AUTOFIGHT, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
+import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
 import { deriveMode, type Context, type Mode } from './context'
 import type { FocusOp } from './focus'
 import { isSpellCastMenu, isSpellPrompt } from './spell-bar'
@@ -11,6 +11,8 @@ const MOVE_KEYS = ['k', 'u', 'l', 'n', 'j', 'b', 'h', 'y'] as const
 
 /** How long a first press of a dangerous action stays armed for its confirming second press. */
 const CONFIRM_WINDOW_MS = 2000
+const MAP_TRAVEL_IDLE_MS = 30_000
+const TRAVEL_REDRAW_TIMEOUT_MS = 1000
 
 /** How long after an `x` went out the targeting mode that follows may still be its look mode. */
 export const LOOK_WINDOW_MS = 1500
@@ -34,6 +36,7 @@ export interface RunnerHooks {
   now(): number
   /** Keys that leave the level map for another screen went out: keep the map drawn till it is up (map-hold.ts). */
   keepMap?(): void
+  onItemSearchSubmitted?(query: string, prompt: TextInputState): void
 }
 
 /**
@@ -45,6 +48,7 @@ export class Runner {
   private hooks: RunnerHooks
   private sequence: { steps: (() => Promise<boolean>)[]; abort: () => void } | null = null
   private cancelOnInput = false
+  private mapTravelPending = false
   private shortcutScreen?: { mode: Mode; message: ClientMessage }
   /** Last manual step, used by movement teaching feedback. */
   lastStep: LastStep | null = null
@@ -145,12 +149,12 @@ export class Runner {
   /** Leave the level map before Ctrl-F (which would forget the map there).
    * The shortcut answers only Crawl's stash-search field, never a generic prompt.
    */
-  findItems(onLevel: boolean) {
+  findItems(query?: string) {
     const map = this.session.state.uiState === UiState.VIEW_MAP
     if (this.session.watching || (!map && this.hooks.context().mode !== 'command')) return
     this.abortSequence()
     if (map) this.hooks.keepMap?.()
-    if (onLevel) {
+    if (query !== undefined) {
       let done = false
       const finish = () => {
         done = true
@@ -171,18 +175,24 @@ export class Runner {
         if (st.messages.more || st.menus.length || st.ui.length || (st.textInput && st.textInput.tag !== 'stash_search')) {
           finish()
         } else if (st.textInput?.tag === 'stash_search') {
+          const prompt = st.textInput
           finish()
+          if (prompt.maxlen && query.length > prompt.maxlen) {
+            this.hooks.status('Recent search is too long for this game')
+            return
+          }
           // Match the ordinary text field's submission, including clearing RC/history prefill.
           this.send(cm.key(21))
           this.send(cm.key(11))
-          this.send(cm.textInput('.\r'))
+          this.send(cm.textInput(query + '\r'))
+          this.hooks.onItemSearchSubmitted?.(query, prompt)
         }
       })
       this.sequence = { steps: [], abort: finish }
     }
     if (map) this.send(cm.key(Keys.ESC))
     this.send(cm.key(6))
-    this.cancelOnInput = onLevel && this.sequence !== null
+    this.cancelOnInput = query !== undefined && this.sequence !== null
   }
 
   /**
@@ -199,19 +209,20 @@ export class Runner {
       done = true
       unsub()
       clearTimeout(timer)
+      this.cancelOnInput = false
       this.sequence = null
     }
     const timer = setTimeout(() => {
       if (done) return
       finish()
-      this.hooks.status('Aborted: no prompt')
+      if (!spell) this.hooks.status('Aborted: no prompt')
     }, 1500)
     const check = () => {
       if (done) return
       const st = this.session.state
       if (st.messages.more) {
         finish()
-        this.hooks.status('Aborted: --more--')
+        if (!spell) this.hooks.status('Aborted: --more--')
         return
       }
       const lines = st.messages.lines ?? []
@@ -223,6 +234,9 @@ export class Runner {
         } else if (st.menus.length || prompted) {
           finish()
           if (st.menus.length ? isSpellCastMenu(st.menus.at(-1)) : isSpellPrompt(last)) then()
+        } else if (st.rev?.messages !== rev0 && last && formattedStringToText(last.text).trim() === "You're too confused to cast spells.") {
+          // Crawl prints this refusal before asking for a spell letter.
+          finish()
         }
         return
       }
@@ -232,9 +246,11 @@ export class Runner {
       }
     }
     const unsub = this.session.on((e) => {
-      if (e.type === 'state') check()
+      if (e.type === 'closed') finish()
+      else if (e.type === 'state') check()
     })
     this.sequence = { steps: [], abort: finish }
+    this.cancelOnInput = spell
     check()
   }
 
@@ -289,6 +305,9 @@ export class Runner {
       case 'contextual':
         this.contextual(a.alt)
         break
+      case 'map-interact':
+        this.interactAtMap(a.target)
+        break
       case 'fight':
         this.fight()
         break
@@ -322,6 +341,71 @@ export class Runner {
         this.execute(a.tap)
         break
     }
+  }
+
+  /** Let Crawl travel first and wait for the command prompt at the requested square. */
+  private interactAtMap(target: 'feature' | 'item') {
+    const ctx = this.hooks.context()
+    const selection = ctx.mapSelection
+    if (this.session.watching || ctx.mode !== 'levelmap' || !selection || this.mapTravelPending) return
+    const { x, y } = selection
+    const feature = target === 'feature' ? selection.feature?.feature : undefined
+    const key = target === 'item' && selection.item ? ',' : feature && featureInteractionKey(feature)
+    if (!key) return
+    if ((feature?.type === 'stairs' || feature?.type === 'hatch') && !this.confirmed(`stairs:${x},${y}:${key}`, ctx)) return
+
+    const st = this.session.state
+    const { place, depth } = st.player
+    let ready = false
+    let done = false
+    let timer: ReturnType<typeof setTimeout>
+    const finish = () => {
+      done = true
+      unsub()
+      clearTimeout(timer)
+      this.mapTravelPending = false
+      this.cancelOnInput = false
+      this.sequence = null
+    }
+    const checkArrival = () => {
+      if (done || !ready || deriveMode(st) !== 'command' || !st.map.playerOnLevel || st.player.pos.x !== x || st.player.pos.y !== y) return
+      finish()
+      if (feature) {
+        this.session.flushScene()
+        const arrived = cellUnder(this.session.scene)?.feature
+        if (!arrived || arrived.type !== feature.type || featureInteractionKey(arrived) !== key ||
+            (feature.type === 'stairs' && arrived.type === 'stairs' && !!feature.exit !== !!arrived.exit)) return
+      }
+      this.send(cm.input(key))
+    }
+    this.abortSequence()
+    const unsub = this.session.on(e => {
+      if (e.type === 'closed') { finish(); return }
+      if (e.type !== 'state') return
+      const mode = deriveMode(st)
+      if (st.player.place !== place || st.player.depth !== depth || (mode !== 'levelmap' && mode !== 'command')) {
+        finish()
+        return
+      }
+      if (!ready && e.msg.msg === 'input_mode' && st.inputMode === MouseMode.COMMAND) {
+        ready = true
+        // The final position and map can follow the prompt in the redraw.
+        clearTimeout(timer)
+        timer = setTimeout(finish, TRAVEL_REDRAW_TIMEOUT_MS)
+      }
+      if (ready) {
+        if (st.inputMode !== MouseMode.COMMAND) finish()
+        else queueMicrotask(checkArrival)
+      } else if (e.msg.msg === 'player' && e.msg.pos) {
+        clearTimeout(timer)
+        timer = setTimeout(finish, MAP_TRAVEL_IDLE_MS)
+      }
+    })
+    timer = setTimeout(finish, MAP_TRAVEL_IDLE_MS)
+    this.sequence = { steps: [], abort: finish }
+    this.mapTravelPending = true
+    this.send(ctx.mapCursorHome ? cm.key(Keys.ESC) : cm.input('.'))
+    this.cancelOnInput = !done
   }
 
   /** RT always uses Crawl's autofight, including its HP cutoff and target selection. */
@@ -384,12 +468,11 @@ export class Runner {
     const u = ctx.under
     if (u.kind === 'feature') {
       const f = u.feature
-      if (f.type === 'stairs' || f.type === 'hatch') {
-        if (!this.confirmed('stairs', ctx)) return
-        return this.send(cm.input(f.dir === 'down' ? '>' : '<'))
+      const key = featureInteractionKey(f)
+      if (key) {
+        if ((f.type === 'stairs' || f.type === 'hatch') && !this.confirmed('stairs', ctx)) return
+        return this.send(cm.input(key))
       }
-      // altars: DCSS 0.29+ converts with '>' (there is no pray command)
-      if (f.type === 'portal' || f.type === 'shop' || f.type === 'transporter' || f.type === 'altar') return this.send(cm.input('>'))
     }
     if (u.kind === 'item' || (u.kind === 'feature' && u.items)) return this.send(cm.input(','))
     if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return this.closeAhead()

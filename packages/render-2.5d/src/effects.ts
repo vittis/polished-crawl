@@ -1,7 +1,7 @@
 import { DungeonProjectiles, type ProjectileContact } from './projectiles.js'
 import { DungeonSpawns } from './spawns.js'
 import { nativeSpellArt } from './spell-presentation.js'
-import { cellKey, combatActorId, creatureMaterial, emittersFor, bumpPose, bumpTiming, impactStrength, HitEffects, type HitEffect, type DeathEffect, type Billboard, type Emitter, type CombatBump, type Scene, type ProjectileAppearance, type SpellEffect } from '@orbrun/scene'
+import { cellKey, combatActorId, creatureMaterial, emittersFor, bumpPose, bumpTiming, hasRedViewFlash, impactStrength, HitEffects, type HitEffect, type DeathEffect, type Billboard, type Emitter, type CombatBump, type Scene, type ProjectileAppearance, type SpellEffect } from '@orbrun/scene'
 import { HIT_SPRAY_DURATION, type HitSpray } from './hit-spray.js'
 
 export interface BodyBump extends CombatBump { born: number; duration: number }
@@ -57,7 +57,8 @@ export class DungeonEffects {
     this.nativeCells = new Set(scene.billboards.filter(b => this.nativeArea(b) && visible(scene, b)).map(b => cellKey(b.x, b.y)))
     for (const cell of scene.cells.values()) if (cell.life?.spawn && cell.visibility === 'visible') this.nativeCells.add(cellKey(cell.x, cell.y))
     const flashes = new Map<ReturnType<typeof cellKey>, string>()
-    if (animate && scene.playerOnLevel) for (const cell of scene.cells.values()) {
+    // Crawl's HP warning can flash the view at a server-configured threshold.
+    if (animate && scene.playerOnLevel && !hasRedViewFlash(scene)) for (const cell of scene.cells.values()) {
       const f = cell.flash
       if (cell.visibility !== 'visible' || !f || f.a <= 0) continue
       const key = cellKey(cell.x, cell.y), value = `${f.r},${f.g},${f.b},${f.a}`

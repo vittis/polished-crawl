@@ -52,7 +52,7 @@ export function screen(g: E2e): Screen {
     button: l.button,
     label: formattedStringToText(l.label),
     enabled: !l.idle,
-    picture: l.item !== undefined ? 'item' : l.keycap !== undefined ? `key ${l.keycap}` : (l.icon ?? l.glyph),
+    picture: l.item !== undefined ? 'item' : l.keycap !== undefined ? `key ${l.keycap}` : (l.shortcutIcon ?? l.icon ?? l.glyph),
   }))
   return {
     mode: ctx.mode,

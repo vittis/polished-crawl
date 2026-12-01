@@ -8,11 +8,14 @@ import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, HOLD_MS, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, touchLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
-import { defaultShortcutHold, loadShortcuts, saveShortcuts, shortcutLabel, showsQuiveredArt } from './touch-shortcuts'
+import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS } from './touch-shortcuts'
+import { ShortcutDrawerPosition } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout } from './touch-layout-editor'
+import { editDrawerShortcut } from './touch-action-picker'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
 import { touchMenuLayout } from './touch-menu-layout'
+import type { TouchLesson } from './touch-hints'
 import { floorItemArt } from './floor-item-art'
 
 /** A tap-or-hold button down: which, and the press's length as a fraction of the hold (bindings.ts HOLD_MS). */
@@ -29,20 +32,22 @@ import { chatCaptionHeight, PORTRAIT_MAP_COLS, TOUCH_BUTTON_H, TOUCH_BUTTON_W, i
 import type { GridHost } from './grid/host'
 import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon } from './grid/mobile'
 import type { Spell } from './spell-bar'
+import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
+import { attachPinchZoom, type PinchZoomOptions } from './pinch-zoom'
 interface PxRect { left: number; top: number; width: number; height: number }
 
 export interface HudHooks {
   onBarAction(a: Action): void
   onMinimapClick(): void
   onMinimapInspect?(point: { x: number; y: number } | null): void
+  onCharacterTap(): void
   onInspectMonster(x: number, y: number, monster: Monster): void
   onPreviewMonster(x: number, y: number, monster: Monster, preview: MonsterHoverPreview): boolean
   onPanelHover?(): void
-  /** anywhere on the stats pane, the portrait and the name with it: the character screen, as the Character button opens it */
   /** action_panel.js: a left click uses the item (`inv_item_action`), a right click describes it (`inv_item_describe`). */
   onPanelItem(slot: number, describe: boolean): void
   /** action_panel.js show_panel: the placeholder brings a folded panel (`action_panel_show` off) back. */
@@ -59,15 +64,14 @@ export interface HudHooks {
   onTouchInteract(): ((examine: boolean) => void) | undefined
   /** a touch button for a menu's more-line switch or a popup's verb was tapped: send its key (Overlays.sendSwitch) */
   onTouchSwitch(key: string): void
-  onLayoutSaved(sizingChanged: boolean): void
+  onLayoutSaved(settingsChanged: boolean): void
   onEditLayout(): void
   onShortcut(id: string): void
   /** A contextual button of the bar's own (bindings.ts `TouchExtra`). */
   onTouchExtra(id: TouchExtra): void
   /** a spell on the spell bar was tapped (spell-bar.ts SpellBar) */
   onSpellTap(spell: Spell): void
-  /** The spellbook, or the non-phone bar's More button. */
-  onSpellMore(describe: boolean): void
+  onSpellbook(): void
 }
 
 export interface MonsterHoverPreview {
@@ -75,7 +79,6 @@ export interface MonsterHoverPreview {
   show(description: string): void
 }
 
-type SpellBarView = { spells: Spell[]; lit: string | null; short: string[]; commands: boolean }
 type TouchPress = {
   pointer: number
   hold?: { tap: () => void; run: () => void; deadline: number; timer: ReturnType<typeof setTimeout>; fired: boolean }
@@ -211,6 +214,7 @@ export class Hud {
   /** the WebTiles `#stats` pane (player.js / game.html) as text rows on the grid (grid/stats.ts) */
   private stats = h('div', { class: 'stats' })
   private statsRowPx = 0
+  private statsCols = 0
   private statusTooltip = h('div', { class: 'tooltip status-tooltip', role: 'tooltip', hidden: true })
   private statusTooltipAnchor: HTMLElement | null = null
   /**
@@ -270,8 +274,8 @@ export class Hud {
   /** What the minimap was last drawn for; empty when it must draw again (a resize, the level map closing, a new cursor). */
   private minimapKey = ''
   private minimapEnabled = true
-  /** the finger's lessons standing (touch-hints.ts): a ring on the pane a tap opens something from, and its word under it */
-  private minimapTip?: { ring: HTMLElement; caption: HTMLElement; key: string }
+  /** Touch lessons highlight tappable panes with a ring and caption. */
+  private touchTips: Partial<Record<TouchLesson, { ring: HTMLElement; caption: HTMLElement; key: string }>> = {}
   /** the WebTiles `#monster_list` */
   private monsters = h('div', { class: 'monsters' })
   private monsterRows: MonsterRow[] = []
@@ -316,9 +320,36 @@ export class Hud {
   private menubar = h('div', { class: 'menubar', hidden: true })
   private previewShortcut?: ReturnType<typeof shortcutPreview>
   private shortcuts = loadShortcuts()
+  private drawerShortcuts = loadDrawerShortcuts()
+  private drawerPreview?: ReturnType<typeof shortcutPreview>
+  private drawerKey = ''
+  private drawerEditable = false
+  private drawerToggle = h('button', {
+    type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
+    'aria-description': 'Drag to move the shortcut drawer.',
+    'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
+  })
+  private drawerAdd = h('button', {
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled: true,
+  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
+  private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
+  private drawerPanel = h('div', {
+    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
+  }, this.drawerList)
+  private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true, style: {
+    '--tb-w': TOUCH_BUTTON_H + 'px', '--drawer-gap': MOBILE_GAP + 'px',
+  } }, this.drawerToggle, this.drawerPanel)
+  private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
+    () => this.setShortcutDrawerOpen(this.drawerPanel.inert))
+  private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout>
-  get editingLayout() { return !!this.editor?.dialog.open }
-  closeLayoutEditor() { this.editor?.dialog.close() }
+  private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
+  get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open || this.spellLayout.editing) }
+  closeLayoutEditor() {
+    this.editor?.close()
+    this.shortcutEditor?.dialog.close()
+    this.spellLayout.closeEditor()
+  }
 
   floatingInteract = false
   private readonly editLayout = h('button', {
@@ -327,13 +358,16 @@ export class Hud {
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
   private touchPointers = new Map<HTMLElement, TouchPress>()
-  get touchPressPending() { return this.touchPointers.size > 0 }
-  /** the spell bar (renderSpellBar): the touch bar's buttons, one row of them, under the messages */
-  /** the layout keeps the spell bar's row under the messages (game.ts relayout) */
+  get touchPressPending() { return this.touchPointers.size > 0 || this.spellLayout.pressing }
   spellRow = false
-  private spellbar = h('div', { class: 'touchbar spellbar', hidden: true, style: { '--sb': SPELL_SLOT + 'px', '--sb-gap': SPELL_GAP + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
-  private spellTrack = h('div', { class: 'spell-track' })
-  private spellTrackKey = ''
+  private spellLayout = new SpellLayout({
+    tap: spell => this.hooks.onSpellTap(spell),
+    book: () => this.hooks.onSpellbook(),
+    edit: () => { this.cancelTouchPresses(); this.hooks.onEditLayout() },
+    changed: () => this.hooks.onLayoutSaved(false),
+  })
+  private spellbar = this.spellLayout.root
+  spellHeight(mobile: boolean) { return this.spellLayout.dockedHeight(mobile) }
   /** the touch bar stands at the right column's foot, under the minimap, not along the view's (console.ts touchBeside) */
   touchBeside = false
   private mobile: MobileDungeon | null = null
@@ -380,10 +414,10 @@ export class Hud {
     this.editorFromSettings = !!settingsPreview
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
-    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) => (settingsPreview ?? this.previewShortcut ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, sizingChanged) => {
+    const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) => (settingsPreview ?? this.previewShortcut ?? previewTouchShortcut)(...args), () => this.mobile?.controlSpace, (layout, settingsChanged) => {
       this.shortcuts = layout
       saveShortcuts(layout)
-      this.hooks.onLayoutSaved(sizingChanged)
+      this.hooks.onLayoutSaved(settingsChanged)
     })
     this.editor = editor
     editor.dialog.addEventListener('close', () => {
@@ -392,11 +426,151 @@ export class Hud {
     return editor.dialog
   }
 
+  private openDrawerShortcut(index: number, held = false) {
+    if (!this.drawerEditable || this.editingLayout || this.shortcutDrawer.hidden || this.drawerPanel.inert) return
+    this.cancelTouchPresses()
+    this.hooks.onEditLayout()
+    const sample = h('span')
+    const adding = index === this.drawerShortcuts.length
+    const editor = editDrawerShortcut(this.root.parentElement!, adding ? null : index, this.drawerShortcuts[index] ?? null, id => {
+      this.drawerPreview?.(sample, id, SLOT_CELLS[0], null)
+      return sample.querySelector('canvas')
+    }, id => {
+      if (id === null) this.drawerShortcuts.splice(index, 1)
+      else this.drawerShortcuts[index] = id
+      saveDrawerShortcuts(this.drawerShortcuts)
+      this.hooks.onLayoutSaved(false)
+    })
+    this.shortcutEditor = editor
+    if (held) {
+      // Releasing the finger that opened the picker can click the option underneath it.
+      const ignoreReleaseClick = (ev: MouseEvent) => {
+        if (!ev.detail) return
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+      }
+      editor.dialog.addEventListener('click', ignoreReleaseClick, true)
+      editor.dialog.addEventListener('pointerdown', () => editor.dialog.removeEventListener('click', ignoreReleaseClick, true),
+        { capture: true, once: true })
+    }
+    editor.dialog.addEventListener('close', () => {
+      if (this.shortcutEditor === editor) this.shortcutEditor = undefined
+    }, { once: true })
+  }
+
+  private drawerShortcutButton(index: number) {
+    const button = h('button', { type: 'button' })
+    let x = 0, y = 0
+    button.addEventListener('pointerdown', ev => {
+      const id = this.drawerShortcuts[index]
+      if (!id || ev.button !== 0 || this.touchPointers.has(button)) return
+      ev.preventDefault()
+      x = ev.clientX
+      y = ev.clientY
+      const press = this.captureTouchPress(button, ev.pointerId)
+      this.armTouchHold(button, press, () => this.hooks.onShortcut(id), () => this.openDrawerShortcut(index, true))
+    })
+    button.addEventListener('pointermove', ev => {
+      if (this.touchPointers.get(button)?.pointer === ev.pointerId && Math.hypot(ev.clientX - x, ev.clientY - y) >= 8) {
+        this.releaseTouchButton(button, true)
+      }
+    })
+    this.listenForTouchRelease(button)
+    button.addEventListener('click', ev => {
+      const id = this.drawerShortcuts[index]
+      if (id && !ev.detail) this.hooks.onShortcut(id)
+    })
+    button.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && ev.shiftKey) {
+        ev.preventDefault()
+        this.openDrawerShortcut(index)
+      }
+    })
+    return button
+  }
+
+  private setShortcutDrawerOpen(open: boolean) {
+    if (!open) {
+      for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
+      if (this.drawerPanel.contains(document.activeElement)) this.drawerToggle.focus({ preventScroll: true })
+    }
+    this.drawerToggle.setAttribute('aria-expanded', String(open))
+    this.drawerPanel.inert = !open
+  }
+
+  closeShortcutDrawer(target: HTMLElement) {
+    if (this.spellLayout.drawer.contains(target)) return this.spellLayout.closeDrawer()
+    if (this.drawerPanel.inert) return false
+    this.setShortcutDrawerOpen(false)
+    return true
+  }
+
+  placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, settings: Settings) {
+    const { left, right, top, bottom } = grid.insets
+    this.drawerPosition.place(bounds, portrait === undefined ? null : {
+      left, right: grid.width - right, top, bottom: grid.height - bottom,
+    }, portrait === false, {
+      direction: settings.shortcutDrawerDirection,
+      span: settings.shortcutDrawerVisibleCount * (TOUCH_BUTTON_H + MOBILE_GAP) - MOBILE_GAP,
+      thickness: TOUCH_BUTTON_H,
+    })
+  }
+
+  renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
+    const visible = available && this.drawerPosition.placed
+    if (this.shortcutDrawer.hidden !== !visible) {
+      this.shortcutDrawer.hidden = !visible
+      if (!visible) {
+        this.drawerPosition.cancel()
+        this.shortcutEditor?.dialog.close()
+        for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
+      }
+    }
+    if (!visible) return
+    const editable = ctx.mode === 'command'
+    if (this.drawerEditable !== editable) {
+      this.drawerEditable = editable
+      this.drawerAdd.disabled = !editable
+      for (const button of this.drawerButtons) this.releaseTouchButton(button, true)
+      if (!editable) this.shortcutEditor?.dialog.close()
+    }
+    const key = JSON.stringify([gd?.version, window.devicePixelRatio, ctx.mode, ctx.examining, ctx.readiedAction, ctx.readiedTile, this.drawerShortcuts])
+    if (this.drawerKey === key) return
+    this.drawerKey = key
+    while (this.drawerButtons.length > this.drawerShortcuts.length) {
+      const button = this.drawerButtons.pop()!
+      this.releaseTouchButton(button, true)
+      if (button === document.activeElement) (editable ? this.drawerAdd : this.drawerToggle).focus({ preventScroll: true })
+      button.remove()
+    }
+    while (this.drawerButtons.length < this.drawerShortcuts.length) {
+      const button = this.drawerShortcutButton(this.drawerButtons.length)
+      this.drawerButtons.push(button)
+      this.drawerList.insertBefore(button, this.drawerAdd)
+    }
+    const preview = this.drawerPreview = commandShortcutPreview(ctx, gd)
+    this.drawerButtons.forEach((button, index) => {
+      const id = this.drawerShortcuts[index]
+      const shortcut = id && SHORTCUTS.get(id)
+      const disabled = !editable && !(shortcut && ctx.mode === 'targeting' && shortcutAvailableWhileTargeting(shortcut, ctx.examining))
+      if (disabled && !button.disabled) this.releaseTouchButton(button, true)
+      button.disabled = disabled
+      const slot = 'Shortcut ' + (index + 1)
+      preview(button, id, SLOT_CELLS[0], null)
+      button.classList.add('drawer-shortcut')
+      button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
+      if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
+      else button.removeAttribute('aria-description')
+    })
+    if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
+  }
+
   constructor(host: HTMLElement, hooks: HudHooks, private fullscreenButton?: HTMLButtonElement) {
     this.hooks = hooks
     this.root = h('div', { class: 'hud' })
     this.editLayout.addEventListener('click', () => this.openLayoutEditor())
-    this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar)
+    this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
+    this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer, this.spellLayout.drawer)
     this.minimapButton.append(this.minimapCanvas, this.minimapWindow)
     this.sidebar.append(this.minimapButton, this.monsters, this.sidebarFoot)
     // Layout changes can fire pointerover under a stationary cursor when a
@@ -424,6 +598,15 @@ export class Hud {
     this.minimapButton.addEventListener('pointerup', () => this.endMapInspection())
     this.minimapButton.addEventListener('pointercancel', () => this.endMapInspection())
     window.addEventListener('blur', this.endMapInspection)
+    let statsTouch = false
+    this.stats.addEventListener('pointerdown', ev => { statsTouch = ev.isPrimary && ev.pointerType === 'touch' })
+    this.stats.addEventListener('pointercancel', () => { statsTouch = false })
+    this.stats.addEventListener('click', () => {
+      // Let the browser distinguish a tap from scrolling, including on browsers with MouseEvent clicks.
+      if (!statsTouch) return
+      statsTouch = false
+      hooks.onCharacterTap()
+    })
     this.stats.addEventListener('pointerover', (ev) => {
       if (ev.pointerType === 'touch' || !(ev.target instanceof HTMLElement)) return
       const anchor = ev.target.closest<HTMLElement>('[data-status-description]')
@@ -440,6 +623,10 @@ export class Hud {
     this.messages.addEventListener('click', () => {
       if (this.messages.classList.contains('dismissable')) hooks.onBarAction(CONTINUE)
     })
+  }
+
+  attachCharacterPanelPinch(options: PinchZoomOptions): () => void {
+    return attachPinchZoom(this.stats, options)
   }
 
   /**
@@ -474,10 +661,11 @@ export class Hud {
       cells = { ...cells, sidebar: { ...cells.sidebar, x: host.grid.cols - width, w: width } }
     }
     this.cells = cells
-    this.spellbarW = null
     this.touchbarH = null
     const statsOnRight = cells.stats.x > cells.view.x
-    const statsWidth = cells.stats.w * characterPanelScale
+    const maxStatsWidth = mobile ? cells.stats.w : host.grid.cols
+    const statsWidth = Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
+    this.statsCols = Math.max(0, mobile?.statsCols ?? Math.min(cells.stats.w, maxStatsWidth / characterPanelScale) - (cells.stackedDesktop ? 2 : 0))
     const statsX = cells.stats.x + (!mobile && (statsOnRight || cells.stackedDesktop) ? cells.stats.w - statsWidth : 0)
     const statsRect = { ...cells.stats, x: statsX, w: statsWidth }
     host.place(this.stats, statsRect)
@@ -583,6 +771,11 @@ export class Hud {
     this.menubar.style.top = at.top + at.height + 'px'
     this.menubar.style.transform = 'translateY(-100%)'
     this.menuKey = ''
+    const { left, right, top, bottom: insetBottom } = host.insets
+    this.spellLayout.placeDrawer({ left, right: host.width - right, top, bottom: host.height - insetBottom }, !portrait, {
+      left: viewPx.left, right: viewPx.left + viewPx.width, top: Math.max(top, viewPx.top),
+      bottom: mobile && !portrait ? mobile.barTop : viewPx.top + viewPx.height,
+    })
     this.spellbar.classList.toggle('beside', this.touchBeside)
     if (mobile) {
       this.touchbar.classList.toggle('dock-interact', mobile.dockInteract)
@@ -593,12 +786,15 @@ export class Hud {
       css.setProperty('--mobile-right', (host.width - mobile.right) + 'px')
       css.setProperty('--mobile-bottom', (host.height - mobile.bottom) + 'px')
       css.setProperty('--mobile-interact-bottom', mobile.interactBottom + 'px')
+      css.setProperty('--map-action-bottom', (mobile.portrait ? mobile.barTop - viewPx.top - viewPx.height + MOBILE_GAP : MOBILE_GAP) + 'px')
+      css.setProperty('--map-action-right', Math.max(0, mobile.right - viewPx.left - viewPx.width + MOBILE_GAP) + 'px')
       css.setProperty('--mobile-row-height', mobile.rowHeight + 'px')
       css.setProperty('--mobile-dpad', mobile.dpadWidth + 'px')
       css.setProperty('--mobile-actions', mobile.actionWidth + 'px')
       css.setProperty('--mobile-separator', mobile.bankGap + 'px')
       css.setProperty('--mobile-right-bank', mobile.rightBankWidth + 'px')
       css.setProperty('--mobile-gap', MOBILE_GAP + 'px')
+      css.setProperty('--drawer-clearance', mobile.landscapeShortcuts ? (TOUCH_BUTTON_H + MOBILE_GAP) + 'px' : '0px')
       this.touchbar.classList.toggle('landscape', !mobile.portrait)
       this.spellbar.style.left = mobile.spellLeft + 'px'
       this.spellbar.style.width = mobile.spellWidth + 'px'
@@ -607,13 +803,12 @@ export class Hud {
     } else {
       this.spellbar.style.left = ''
       const barPad = Number.parseFloat(getComputedStyle(this.touchbar).paddingBottom) || 0
-      const foot = (this.touchbar.hidden ? bottom - SPELL_FOOT_GAP : this.touchBeside ? bottom - Math.max(SPELL_FOOT_GAP, barPad) : bottom - this.touchbar.offsetHeight) - SPELL_SLOT
+      const foot = (this.touchbar.hidden ? bottom - SPELL_FOOT_GAP : this.touchBeside ? bottom - Math.max(SPELL_FOOT_GAP, barPad) : bottom - this.touchbar.offsetHeight) - this.spellHeight(false)
       this.spellbar.style.top = foot + 'px'
       this.spellbar.style.width = (this.touchBeside ? sidePx.left : across) + 'px'
       this.logPlace = this.spellRow ? { cellsFoot: msgPx.top + msgPx.height, logFoot: foot - SPELL_LOG_GAP, row: host.grid.ch } : null
     }
     this.placeLog()
-    this.spellKey = null
     // the action panel stands in the strip along the top between the stats pane and the minimap (grid/panel.ts), each a
     // cell's gutter away; the minimap's left edge is where it hangs from the column's right edge, not the column's own
     const minimapLeft = this.sidebar.hidden || w === 0 ? null : sidePx.left + mapOffset
@@ -732,7 +927,8 @@ export class Hud {
     this.renderBar(ctx, padKind, spectating, device, hints, padLabels, under)
     this.placeBar(under)
     const touchLayout = !panel && (touchMode === 'command' || touchMode === 'targeting' || touchMode === 'levelmap' || touchMode === 'more') ? touchMode : null
-    const pickup = touchLayout === 'command' && touch?.find(l => l.cell === 'select' && l.action.kind === 'contextual' && l.hold)
+    const pickup = touch?.find(l => (touchLayout === 'command' && l.cell === 'select' && l.action.kind === 'contextual' && l.hold) ||
+      (touchLayout === 'levelmap' && ctx.mapCursorHome && l.cell === 'mapItem' && l.item === undefined))
     const item = pickup && gd ? floorItemArt(gd, state) : undefined
     this.renderTouchBar(item === undefined ? touch : touch!.map(l => l === pickup ? { ...l, item } : l), gd, touchLayout)
     this.showHold(holding)
@@ -772,8 +968,7 @@ export class Hud {
     if (!this.cells) return
     const mobile = this.mobile
     const corner = !mobile && !!this.host && isPortrait(this.host.grid)
-    const width = Math.max(0, mobile?.statsCols ?? this.cells.stats.w - (this.cells.stackedDesktop ? 2 : 0))
-    const { rows, prev } = statsRows(state.player, state.options, this.bars, width, this.portraitCols, corner, !!mobile)
+    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile)
     this.bars = prev
     // the canvas keeps its drawing across the move; the rows beside it left its cells blank. Only the rows that read
     // differently are painted again: a turn changes a line or two, and a pane rebuilt whole is the page laid out again
@@ -1660,7 +1855,7 @@ export class Hud {
     const split = mode === 'more' ? null : mode
     const art = (l: TouchLabel) => '#' + (l.icon ?? '') + (l.art?.join() ?? '') + '+' + (l.glyph ?? '') + JSON.stringify(l.item ?? null) + 'x' + (l.count ?? '') + '#' + (l.featureTile ?? '') + (l.keycapHtml ?? '') + (l.labelHtml ?? '') + (l.pressed ?? '')
     const deck = split === 'command' && !!labels?.length
-    if (this.editingLayout && !this.editorFromSettings && !deck) this.closeLayoutEditor()
+    if (this.editor?.dialog.open && !this.editorFromSettings && !deck) this.editor.close()
     const positions = TILE_POSITIONS[this.shortcuts.arrangement]
     const slots = this.shortcuts.slots
     const hasShortcut = (id: string) => positions.some(p => slots[p.index] === id)
@@ -1687,7 +1882,7 @@ export class Hud {
     previous.delete(undefined) // The layout launcher has no gameplay cell.
     const byCell = new Map(labels?.map(l => [l.cell, l]))
     this.previewShortcut = deck ? shortcutPreview(byCell, gd) : undefined
-    if (this.editingLayout) this.editor?.refreshQuiveredArt()
+    if (this.editor?.dialog.open) this.editor.refreshQuiveredArt()
     let last: HTMLElement | null = null
     const place = (covers: readonly TouchCell[], row: number, col: number, rows = 1, cols = covers.length) => {
       const cell = covers[0]
@@ -1754,16 +1949,22 @@ export class Hud {
           if (label === confirm) button.classList.add('target-confirm')
         }
       } else {
-        const commands: readonly (readonly TouchCell[])[] = split === 'levelmap'
-          ? [['corner', 'examine', 'quiver'], ['explore', 'fight', 'actions'], ['esc', 'select', 'gear']]
+        const commands: readonly (readonly (TouchCell | null)[])[] = split === 'levelmap'
+          ? [['corner', 'examine', 'quiver'], ['explore', 'fight', 'actions'], ['esc', null, 'gear']]
           : [['examine', 'spare', 'gear'], ['explore', 'fight', 'actions'], ['esc', 'select', 'quiver']]
-        commands.forEach((row, r) => row.forEach((cell, c) => place([cell], r + 1, c + 5)))
+        commands.forEach((row, r) => row.forEach((cell, c) => { if (cell) place([cell], r + 1, c + 5) }))
       }
-      const special = split === 'command' ? 'select' : split === 'levelmap' ? 'spare' : null
-      if (special && byCell.has(special) && !(deck && hasShortcut('interact'))) {
+      if (split === 'levelmap') {
+        const actions = (['select', 'mapItem', 'spare'] as const).filter(cell => byCell.has(cell))
+        actions.forEach((cell, index) => {
+          const button = place([cell], 3, 7)
+          button.classList.add('map-action')
+          button.style.gridArea = 'auto'
+          button.style.setProperty('--map-action-index', String(index))
+        })
+      } else if (split === 'command' && byCell.has('select') && !hasShortcut('interact')) {
         this.floatingInteract = deck
-        place([special], 3, 7)
-        const interact = this.touchbar.querySelector<HTMLElement>(`[data-cell="${special}"]`)!
+        const interact = place(['select'], 3, 7)
         interact.classList.add('touch-interact')
         interact.style.gridArea = 'auto'
       }
@@ -1799,84 +2000,12 @@ export class Hud {
     }
   }
 
-  /** what the spell bar last drew, '' for nothing; null draws it again, shown or not (`layout`) */
-  private spellKey: string | null = ''
-  /** the spell bar's width as last measured, null when its place or its showing has changed since (`renderSpellBar`) */
-  private spellbarW: number | null = null
-
-  /**
-   * The spell bar (spell-bar.ts): one row of small buttons under the
-   * messages, a spell each in crawl's letter order, its art alone, the lit
-   * one (armed, or being aimed) marked. It stands centred across its
-   * width, upright and on its side alike. Too
-   * many for the row: the last button is More, every spell in crawl's cast
-   * list. Null leaves the row bare (its rows stay, so the messages hold still).
-   */
   renderSpellBar(view: SpellBarView | null, gd: Gamedata | null) {
-    this.spellbar.classList.toggle('mobile-spells', !!this.mobile)
-    if (this.mobile) {
-      this.renderMobileSpells(view, gd)
-      return
-    }
-    // measured once a change (`spellbarW`), not once a frame: the read forces the frame's layout
-    const width = (this.spellbarW ??= this.spellbar.clientWidth)
-    const key = view ? view.spells.map((s) => s.letter + s.name + JSON.stringify(s.tile)).join(',') + '|' + view.lit + '|' + view.short.join('') + '|' + width + '|' + (window.devicePixelRatio || 1) + (gd ? '#' + gd.version : '') : ''
-    if (key === this.spellKey) return
-    this.spellKey = key
-    // a bar shown again has its width again
-    if (this.spellbar.hidden !== !view) this.spellbarW = null
-    this.spellbar.hidden = !view
-    if (!view) return clear(this.spellbar)
-    const css = getComputedStyle(this.spellbar)
-    const pad = (Number.parseFloat(css.paddingLeft) || 0) + (Number.parseFloat(css.paddingRight) || 0)
-    const fit = Math.max(1, Math.floor((width - pad + SPELL_GAP) / (SPELL_SLOT + SPELL_GAP)))
-    const more = view.spells.length > fit
-    const shown = more ? view.spells.slice(0, fit - 1) : view.spells
-    const buttons = shown.map((s) => this.spellButton(s, s.letter === view.lit, gd, view.short.includes(s.letter)))
-    if (more) buttons.push(this.spellButton(null, false, gd))
-    this.spellbar.replaceChildren(...buttons)
+    this.spellLayout.render(view, gd, !!this.mobile)
   }
 
-  private renderMobileSpells(view: SpellBarView | null, gd: Gamedata | null) {
-    this.spellbar.hidden = !view
-    if (!view) return
-    const { spells, lit, short } = view
-    const key = JSON.stringify(spells) + '@' + window.devicePixelRatio + '#' + gd?.version
-    if (this.spellTrackKey !== key) {
-      this.spellTrackKey = key
-      const scroll = this.spellTrack.scrollLeft
-      this.spellTrack.replaceChildren(...spells.map(spell => this.spellButton(spell, false, gd, false, true)))
-      this.spellTrack.scrollLeft = scroll
-    }
-    if (this.spellTrack.parentElement !== this.spellbar) {
-      this.spellbar.replaceChildren(this.spellTrack, this.spellButton(null, false, gd, false, true))
-      this.spellbar.setAttribute('role', 'group')
-      this.spellbar.setAttribute('aria-label', 'Spell shortcuts')
-    }
-    for (const [i, button] of Array.from(this.spellTrack.children).entries()) {
-      const active = spells[i].letter === lit
-      button.classList.toggle('lit', active)
-      button.classList.toggle('short', short.includes(spells[i].letter))
-      if (active) button.setAttribute('aria-current', 'true')
-      else button.removeAttribute('aria-current')
-    }
-    const book = this.spellTrack.nextElementSibling as HTMLButtonElement
-    book.disabled = !view.commands
-  }
-
-  private spellButton(spell: Spell | null, lit: boolean, gd: Gamedata | null, short = false, mobile = false): HTMLElement {
-    // the spell's own art, whole (crawl's GUI tile, 32px); More is crawl's icon for casting with an ellipsis' dots
-    const more = gd ? commandTileId(gd, 'CMD_CAST_SPELL') : undefined
-    const size = mobile ? 30 : SPELL_SLOT
-    const icon = spell ? tileCanvas(gd, spell.tile, 1, size) : more === undefined ? touchGlyph('action') : tileCanvas(gd, [{ t: more }], 1, size)
-    const label = spell?.name ?? (mobile ? 'Spellbook' : 'More spells')
-    const name = spell?.fail ? label + ', ' + spell.fail + ' fail' : label
-    const btn = h('button', { type: 'button', class: 'tb' + (lit ? ' lit' : '') + (short ? ' short' : '') + (spell ? '' : ' more'), title: name, 'aria-label': name }, icon)
-    btn.addEventListener('pointerdown', () => btn.classList.add('down'))
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => btn.classList.remove('down'))
-    btn.addEventListener('click', () => (spell ? this.hooks.onSpellTap(spell) : this.hooks.onSpellMore(mobile)))
-    btn.addEventListener('contextmenu', (ev) => ev.preventDefault())
-    return btn
+  openSpellLayoutSettings(spells: readonly Spell[], gd: Gamedata | null) {
+    if (!this.editingLayout) return this.spellLayout.openSettingsEditor(spells, gd)
   }
 
   /** A touch button's press or release: a pad button's goes to the game as the pad's would, a menu switch sends its key and the bar's own runs as it goes down. */
@@ -1891,6 +2020,8 @@ export class Hud {
   }
 
   cancelTouchPresses() {
+    this.spellLayout.cancelDrag()
+    this.drawerPosition.cancel()
     for (const btn of this.touchPointers.keys()) this.releaseTouchButton(btn, true)
   }
 
@@ -1910,6 +2041,38 @@ export class Hud {
     else press.hold.tap()
   }
 
+  private captureTouchPress(btn: HTMLElement, pointer: number) {
+    const press: TouchPress = { pointer }
+    this.touchPointers.set(btn, press)
+    // Pointer capture keeps the release with the button even if the finger slides off it.
+    try { btn.setPointerCapture(pointer) } catch { /* A synthetic pointer may have no capture. */ }
+    btn.classList.add('down')
+    return press
+  }
+
+  private armTouchHold(btn: HTMLElement, press: TouchPress, tap: () => void, run: () => void) {
+    btn.style.setProperty('--hold-duration', HOLD_MS + 'ms')
+    btn.classList.add('hold-pending')
+    const deadline = performance.now() + HOLD_MS
+    const timer = setTimeout(() => {
+      if (!press.hold) return
+      press.hold.fired = true
+      run()
+    }, HOLD_MS)
+    press.hold = { tap, run, deadline, timer, fired: false }
+  }
+
+  private listenForTouchRelease(btn: HTMLElement) {
+    const up = (ev: PointerEvent) => {
+      if (this.touchPointers.get(btn)?.pointer !== ev.pointerId) return
+      this.releaseTouchButton(btn, ev.type !== 'pointerup')
+    }
+    btn.addEventListener('pointerup', up)
+    btn.addEventListener('pointercancel', up)
+    btn.addEventListener('lostpointercapture', up)
+    btn.addEventListener('contextmenu', ev => ev.preventDefault())
+  }
+
   /** A touch bar button pressing `l.button` for as long as the finger stays on it, over the cells `covers`. */
   private touchButton(covers: readonly TouchCell[], l: TouchLabel, gd: Gamedata | null, split: boolean): HTMLElement {
     const b = l.button
@@ -1920,13 +2083,7 @@ export class Hud {
       const contextual = btn.hasAttribute('data-hold-examine')
       const interact = contextual ? this.hooks.onTouchInteract() : undefined
       if (contextual && !interact) return
-      const press: TouchPress = { pointer: ev.pointerId }
-      this.touchPointers.set(btn, press)
-      // the finger may slide off before it lifts: its pointerup still comes here (a pointer the page never saw cannot be captured)
-      try {
-        btn.setPointerCapture(ev.pointerId)
-      } catch {}
-      btn.classList.add('down')
+      const press = this.captureTouchPress(btn, ev.pointerId)
       const id = btn.dataset.holdShortcut
       const run = interact ? () => interact(true) : id ? () => this.hooks.onShortcut(id) : undefined
       if (!run) {
@@ -1937,24 +2094,9 @@ export class Hud {
         this.pressTouch(b, true)
         this.pressTouch(b, false)
       }
-      btn.style.setProperty('--hold-duration', HOLD_MS + 'ms')
-      btn.classList.add('hold-pending')
-      const deadline = performance.now() + HOLD_MS
-      const timer = setTimeout(() => {
-        if (!press.hold) return
-        press.hold.fired = true
-        run()
-      }, HOLD_MS)
-      press.hold = { tap, run, deadline, timer, fired: false }
+      this.armTouchHold(btn, press, tap, run)
     })
-    const up = (ev: PointerEvent) => {
-      if (this.touchPointers.get(btn)?.pointer !== ev.pointerId) return
-      this.releaseTouchButton(btn, ev.type !== 'pointerup')
-    }
-    btn.addEventListener('pointerup', up)
-    btn.addEventListener('pointercancel', up)
-    btn.addEventListener('lostpointercapture', up)
-    btn.addEventListener('contextmenu', (ev) => ev.preventDefault())
+    this.listenForTouchRelease(btn)
     fillTouchButton(btn, covers, l, gd, split)
     return btn
   }
@@ -1990,42 +2132,50 @@ export class Hud {
 
   /** A tap through the log still dismisses a pending --more--. */
   dismissesMoreAt(clientX: number, clientY: number): boolean {
-    if (this.messages.hidden || !this.messages.classList.contains('dismissable')) return false
-    const r = this.messages.getBoundingClientRect()
-    return clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom
+    return this.messages.classList.contains('dismissable') && this.messageContains(clientX, clientY)
   }
 
-  showMinimapTip(show: boolean, gd: Gamedata | null) {
-    if (!show || !this.minimapShown) {
-      this.minimapTip?.ring.remove()
-      this.minimapTip?.caption.remove()
-      this.minimapTip = undefined
+  messageContains(clientX: number, clientY: number): boolean {
+    const r = this.logRect()
+    return !!r && clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom
+  }
+
+  showTouchTip(lesson: TouchLesson, show: boolean, gd: Gamedata | null) {
+    const map = lesson === 'map'
+    let tip = this.touchTips[lesson]
+    if (!show || (map ? !this.minimapShown : this.stats.hidden)) {
+      tip?.ring.remove()
+      tip?.caption.remove()
+      delete this.touchTips[lesson]
       return
     }
     const hud = this.root.getBoundingClientRect()
-    const map = this.minimapButton.getBoundingClientRect()
-    const x = map.left - hud.left
-    const y = map.top - hud.top
-    const landscape = this.mobile && !this.mobile.portrait
-    const key = [x, y, map.width, map.height, hud.width, landscape].join(',')
-    if (this.minimapTip?.key === key) return
+    const target = (map ? this.minimapButton : this.stats).getBoundingClientRect()
+    const x = target.left - hud.left
+    const y = target.top - hud.top
+    const landscapeMap = map && this.mobile?.portrait === false
+    const key = [x, y, target.width, target.height, hud.width, landscapeMap].join(',')
+    if (tip?.key === key) return
 
-    if (!this.minimapTip) {
+    if (!tip) {
       const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
       const ring = h('div', { class: 'touch-ring' })
-      const caption = h('div', { class: 'touch-caption' }, icon, h('span', {}, 'Tap for the level map'))
+      const caption = h('div', { class: map ? 'touch-caption' : 'touch-caption over-stats' }, icon,
+        h('span', null, map ? 'Tap for the level map' : 'Tap for innate abilities'))
       this.root.append(ring, caption)
-      this.minimapTip = { ring, caption, key }
+      tip = this.touchTips[lesson] = { ring, caption, key }
     }
-    const { ring, caption } = this.minimapTip
-    this.minimapTip.key = key
+    const { ring, caption } = tip
+    tip.key = key
+    if (!map) caption.style.maxWidth = target.width + 'px'
     const width = caption.offsetWidth
-    const leftOfMap = x - width - 8
-    const beside = landscape && leftOfMap >= 4
-    const anchor = beside ? leftOfMap : x + (map.width - width) / 2
+    const leftOfTarget = x - width - 8
+    const beside = landscapeMap && leftOfTarget >= 4
+    const anchor = beside ? leftOfTarget : x + (target.width - width) / 2
     const left = Math.max(4, Math.min(hud.width - width - 4, anchor))
-    const top = beside ? y + (map.height - caption.offsetHeight) / 2 : y + map.height + 4
-    Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: map.width + 'px', height: map.height + 'px' })
+    const height = caption.offsetHeight
+    const top = !map || beside ? y + (target.height - height) / 2 : y + target.height + 4
+    Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: target.width + 'px', height: target.height + 'px' })
     Object.assign(caption.style, { left: Math.round(left) + 'px', top: Math.round(top) + 'px' })
   }
 
@@ -2162,10 +2312,6 @@ function touchArt(gd: Gamedata | null, icon: string | undefined, item: TouchLabe
 /** each touch picture as `touchArt` drew it, by gamedata, then by scale and art (`touchArt`) */
 const touchArtDrawn = new WeakMap<Gamedata, Map<string, HTMLCanvasElement>>()
 
-/** a spell bar button, in css px: a spell's 32px art alone, which wears crawl's own frame, small so a row holds many */
-const SPELL_SLOT = 32
-/** the gap between the spell bar's buttons, in css px */
-const SPELL_GAP = 4
 /** between the log's last line and the spell bar, and between the bar and the screen's foot on its side, in css px */
 const SPELL_LOG_GAP = 4
 const SPELL_FOOT_GAP = 6
@@ -2221,7 +2367,7 @@ const TOUCH_MENU_NAVIGATION: Partial<Record<TouchCell, string>> = {
  */
 function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: TouchLabel, gd: Gamedata | null, split: boolean) {
   const arrow = TOUCH_ARROW_ROT[covers[0]]
-  const examine = split && l.action.kind === 'contextual' && !!l.hold && !l.holdShortcut
+  const examine = split && (l.action.kind === 'contextual' || l.button === 'do:map-item') && !!l.hold && !l.holdShortcut
   const pickupArt = examine && l.item !== undefined && !l.shortcutIcon
   // the key as the screen prints it, in its colours
   const keycap = () =>

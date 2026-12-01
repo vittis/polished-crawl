@@ -754,6 +754,40 @@ test('nearby hover stays reachable above chat in a short desktop with the minima
   await expect(tooltip).toBeVisible()
 })
 
+test('confused players can choose a force-attack direction with touch or a controller', smoke, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 735 })
+  await page.goto('/testbed/map-lifecycle.html?preview-touch')
+  await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+  await page.addStyleTag({ content: '#controls { display: none }' })
+  const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+  const pad = (button: 'RT' | 'B' | 'A') => page.evaluate(button =>
+    window.__orbrunMapLifecycle.pad({ type: 'press', button, t: performance.now() }), button)
+  const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+  const panel = page.locator('.command-menu').filter({ hasText: 'Force attack' })
+
+  await receive({ msg: 'player', status: [{ light: 'Conf', col: 12 }] })
+  await page.getByRole('button', { name: 'Force attack', exact: true }).click()
+  await expect(panel).toBeVisible()
+  expect(await sent()).toEqual([])
+  await panel.getByRole('button', { name: 'Southwest', exact: true }).click()
+  expect(await sent()).toEqual([cm.key(2)])
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await pad('RT')
+  await expect(panel).toBeVisible()
+  await pad('B')
+  await expect(panel).toBeHidden()
+  expect(await sent()).toEqual([cm.key(2)])
+  await pad('RT')
+  await expect(panel).toBeVisible()
+  await pad('A')
+  expect(await sent()).toEqual([cm.key(2), cm.key(2)])
+
+  await receive({ msg: 'player', status: [] })
+  await pad('RT')
+  expect(await sent()).toEqual([cm.key(2), cm.key(2), cm.key(Keys.TAB)])
+})
+
 test('each status light shows its server description without sending a game command', async ({ page }) => {
   await page.goto('/testbed/map-lifecycle.html')
   await page.addStyleTag({ content: '#controls { display: none }' })
@@ -893,6 +927,54 @@ for (const touch of [false, true]) {
     })
   })
 }
+
+test.describe('mobile item search history', () => {
+  test.use({ viewport: { width: 320, height: 560 }, isMobile: true, hasTouch: true })
+
+  test('remembers submitted searches and reruns one from the map in a single tap', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const field = page.locator('.tag-stash_search input')
+    const prompt = () => receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', prefill: 'server prefill', maxlen: 99 })
+    const enterSearch = async (query: string, key: 'Enter' | 'Escape') => {
+      await page.keyboard.press('Control+f')
+      await prompt()
+      await expect(field).toBeFocused()
+      await field.fill(query)
+      await field.press(key)
+      await receive({ msg: 'close_input' })
+      await expect(field).toBeHidden()
+    }
+    await expect(page.locator('.hud .stats')).toContainText('Mara the Slasher')
+    await enterSearch('blink', 'Enter')
+    await enterSearch('heal wounds', 'Enter')
+    await enterSearch('cancelled draft', 'Escape')
+
+    await page.reload()
+    await expect(page.locator('.hud .stats')).toContainText('Mara the Slasher')
+    await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+    const find = page.locator('.touchbar.split').getByRole('button', { name: 'Find…', exact: true })
+    const recent = page.getByRole('list', { name: 'Recent searches' })
+    await find.tap()
+    await expect(recent.getByRole('button')).toHaveText(['heal wounds', 'blink'])
+    const before = await sent()
+    await recent.getByRole('button', { name: 'blink', exact: true }).tap()
+    const opening = [...before, cm.key(Keys.ESC), cm.key(6)]
+    await expect.poll(sent).toEqual(opening)
+    await page.clock.install()
+    await receive({ msg: 'ui_state', state: UiState.NORMAL })
+    await prompt()
+    await expect.poll(sent).toEqual([...opening, cm.key(21), cm.key(11), cm.textInput('blink\r')])
+    await expect(field).toBeVisible()
+    await page.clock.runFor(40)
+    await expect(field).not.toBeFocused()
+    await receive({ msg: 'close_input' })
+    await receive({ msg: 'ui_state', state: UiState.VIEW_MAP })
+    await find.tap()
+    await expect(recent.getByRole('button')).toHaveText(['blink', 'heal wounds'])
+  })
+})
 
 test.describe('Android fullscreen', () => {
   test.use({

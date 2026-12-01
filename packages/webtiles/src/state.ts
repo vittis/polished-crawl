@@ -421,6 +421,8 @@ export const MSGCH = {
   WARN: 6,
   /** `item_check` (items.cc): "You see here X.", "Items here: ...", "Things that are here:", "There are many items here." */
   FLOOR_ITEMS: 21,
+  /** Map and targeting descriptions of items and monsters. */
+  EXAMINE: 23,
   /** "Foo comes into view", "You encounter Foo." (player-notices.cc, delay.cc) */
   MONSTER_WARNING: 31,
 } as const
@@ -1632,15 +1634,21 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
         const echo = top.type === 'newgame-choice' && m.from_client === true && !state.watching
         Object.assign(top.state, m)
         if (echo) break
-        if (m.type === 'formatted-scroller' && typeof m.text === 'string') top.data = { ...top.data, text: m.text }
+        if (top.type === 'formatted-scroller' && m.type === 'formatted-scroller') {
+          const textChanged = typeof m.text === 'string' && m.text !== top.data.text
+          const scroll = typeof m.scroll === 'number' ? m.scroll : undefined
+          const scrollEcho = scroll !== undefined && !!m.from_webtiles && !state.watching
+          // An acknowledgement would replace the scrolling element mid-gesture.
+          if (scrollEcho && !textChanged) break
+          if (textChanged) top.data = { ...top.data, text: m.text }
+          if (scroll !== undefined && !scrollEcho) {
+            top.scroll = scroll
+            top.scrollFromWebtiles = !!m.from_webtiles
+            top.scrollSeq = (top.scrollSeq ?? 0) + 1
+          }
+        }
         // describe_item_spell_success: `!` on an item's description turns its body to the spells it would change, and back
         if (m.type === 'describe-spell-success' && typeof m.body === 'string') top.data = { ...top.data, body: m.body }
-        // formatted_scroller_update: the scroller's own scroll line rides on its ui-state
-        if (m.type === 'formatted-scroller' && typeof m.scroll === 'number') {
-          top.scroll = m.scroll
-          top.scrollFromWebtiles = !!m.from_webtiles
-          top.scrollSeq = (top.scrollSeq ?? 0) + 1
-        }
       }
       state.rev.ui++
       break
@@ -1663,19 +1671,19 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
       break
     }
     case 'ui-scroller-scroll': {
-      // ui-layouts.js recv_ui_scroll: a line number for the top popup's
-      // scroller (formatted scrollers and menus sync their own way)
       if (typeof m.scroll !== 'number') {
         diag(state, 'ui-scroller-scroll without a numeric scroll; ignored', m)
         break
       }
       state.uiScroll = { scroll: m.scroll, from_webtiles: !!m.from_webtiles, seq: (state.uiScroll?.seq ?? 0) + 1 }
       const top = state.ui[state.ui.length - 1]
-      if (top && top.type !== 'formatted-scroller' && top.type !== 'menu') {
-        top.scroll = m.scroll
-        top.scrollFromWebtiles = !!m.from_webtiles
-        top.scrollSeq = (top.scrollSeq ?? 0) + 1
-      }
+      // Crawl's formatted scroller sends this base scroller notice alongside
+      // its own ui-state. Only ui-state can change its scroll position, so
+      // leave the live scrolling element mounted when the base notice arrives.
+      if (!top || top.type === 'formatted-scroller' || top.type === 'menu') break
+      top.scroll = m.scroll
+      top.scrollFromWebtiles = !!m.from_webtiles
+      top.scrollSeq = (top.scrollSeq ?? 0) + 1
       state.rev.ui++
       break
     }
