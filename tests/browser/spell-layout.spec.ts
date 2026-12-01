@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { MouseMode } from '../../packages/webtiles/src/protocol'
 import { MSGCH } from '../../packages/webtiles/src/state'
-import { androidUserAgent, smoke, test } from './fixtures'
+import { androidUserAgent, openTouchHudSettings, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
 const original = ['Foxfire', 'Magic Dart', 'Blink', 'Flame Wave', 'Fireball', 'Slow', 'Summon Small Mammal', 'Iron Shot']
@@ -79,8 +79,44 @@ test('reorders spell shortcuts with a mouse and persists layout preferences', sm
   await expect.poll(() => order(track)).toEqual(original)
 })
 
+test('opens spell layout from main-menu Interface settings before a run', smoke, async ({ page }) => {
+  await page.routeWebSocket(/wss?:\/\//, socket => socket.close())
+  await page.goto('/settings/interface')
+  const open = page.getByRole('region', { name: 'Touch controls' }).getByRole('button', { name: 'Edit spell layout' })
+  await open.press('Enter')
+  const editor = page.getByRole('dialog', { name: 'Spell layout' })
+  await expect(editor.getByRole('group', { name: 'Spell order' })).toHaveCount(0)
+  await editor.getByRole('radio', { name: 'Two rows' }).check()
+  await page.keyboard.press('Escape')
+  await expect(open).toBeFocused()
+
+  const rail = await loadSpells(page)
+  await rail.getByRole('button', { name: 'Spell layout settings' }).click()
+  await expect(editor.getByRole('radio', { name: 'Two rows' })).toBeChecked()
+  await expect(editor.getByRole('button', { name: /Foxfire/ })).toBeVisible()
+})
+
 test.describe('narrow touch spell bar', () => {
   test.use({ viewport: { width: 320, height: 560 }, hasTouch: true, isMobile: true, userAgent: androidUserAgent })
+
+  test('reorders known spells from the in-game Touch controls section', smoke, async ({ page }) => {
+    const rail = await loadSpells(page)
+    const before = await sent(page)
+    await openTouchHudSettings(page)
+    const settings = page.getByRole('dialog', { name: 'Interface settings' })
+    const open = settings.getByRole('region', { name: 'Touch controls' }).getByRole('button', { name: 'Edit spell layout' })
+    await open.tap()
+    const editor = page.getByRole('dialog', { name: 'Spell layout' })
+    await expect(editor).toBeVisible()
+    await editor.getByRole('button', { name: /Foxfire/ }).tap()
+    await editor.getByRole('button', { name: /Magic Dart/ }).tap()
+    await editor.getByRole('button', { name: 'Done' }).tap()
+    await expect(open).toBeFocused()
+    await page.evaluate(() => window.__orbrunMapLifecycle.pad({ type: 'press', button: 'SELECT', t: performance.now(), touch: true }))
+    await expect(rail).toBeVisible()
+    await expect.poll(() => order(rail)).toEqual(['Magic Dart', 'Foxfire', ...original.slice(2)])
+    expect(await sent(page)).toEqual(before)
+  })
 
   test('holds to reorder and cancels a lifted spell without casting', smoke, async ({ page }) => {
     await page.clock.install()
@@ -194,12 +230,14 @@ test.describe('narrow touch spell bar', () => {
     const reordered = ['Magic Dart', 'Blink', 'Foxfire', ...original.slice(3)]
     await expect.poll(() => order(rail)).toEqual(reordered)
     const track = rail.locator('.spell-track')
+    await track.evaluate(el => el.addEventListener('scrollend', () => { el.dataset.scrollEnded = 'true' }, { once: true }))
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [third] })
     for (const distance of [16, 32, 48, 64]) {
       await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: third.x, y: third.y + distance }] })
     }
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect.poll(() => track.evaluate(el => el.scrollTop)).toBeLessThan(0)
+    await expect(track).toHaveAttribute('data-scroll-ended', 'true')
 
     await settings.tap()
     await expect(direction).toHaveValue('Up')

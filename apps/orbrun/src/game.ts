@@ -881,6 +881,11 @@ export class GameScreen {
     return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, this.session.gamedata))
   }
 
+  openSpellLayoutSettings() {
+    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
+    return this.hud.openSpellLayoutSettings(spells, this.session.gamedata)
+  }
+
   applySettings() {
     if (this.pinch?.kind === 'dungeon') this.cancelDrag()
     this.cancelCharacterPinch()

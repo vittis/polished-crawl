@@ -1,4 +1,5 @@
 import { editTouchLayout } from './touch-layout-editor'
+import { editSpellLayout } from './spell-layout'
 import { loadShortcuts, saveShortcuts } from './touch-shortcuts'
 import { previewTouchShortcut } from './hud'
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
@@ -237,7 +238,7 @@ export class FrontEnd {
   /** pad-driven keyboard for the login, register and add-server fields */
   private osk = new Osk(oskPrompts('Submit'), () => this.hooks.padKind?.() ?? 'generic')
   /** the silent recording behind the screens */
-  private touchLayoutEditor?: ReturnType<typeof editTouchLayout>
+  private layoutEditor?: ReturnType<typeof editTouchLayout> | ReturnType<typeof editSpellLayout>
   private media: MenuBackdrop
   private home: HomeView
   private modal: MenuModal | null = null
@@ -386,7 +387,7 @@ export class FrontEnd {
 
   destroy() {
     this.destroyed = true
-    this.touchLayoutEditor?.close()
+    this.layoutEditor?.close()
     this.aborter.abort()
     this.unsub?.()
     this.unwatchEngines()
@@ -422,8 +423,8 @@ export class FrontEnd {
    * Start confirms like Enter.
    */
   pad(ev: PadEvent) {
-    if (this.touchLayoutEditor?.dialog.open) {
-      if (ev.type === 'press' && ev.button === 'B') this.touchLayoutEditor.close()
+    if (this.layoutEditor?.dialog.open) {
+      if (ev.type === 'press' && ev.button === 'B') this.layoutEditor.close()
       return
     }
     if (ev.type === 'press' || (ev.type === 'dir' && ev.dir !== null)) {
@@ -515,7 +516,7 @@ export class FrontEnd {
 
   /** Keyboard. Returns true when the key was taken. */
   key(ev: KeyboardEvent): boolean {
-    if (this.touchLayoutEditor?.dialog.open) return false
+    if (this.layoutEditor?.dialog.open) return false
     this.root.removeAttribute('data-pad-focus')
     if (this.modal) return this.modal.key(ev)
     if (this.osk.visible) {
@@ -752,7 +753,7 @@ export class FrontEnd {
 
   /** Leave the screen on show: remember the row the cursor was on, put the keyboard away. */
   private setView(v: View, cls: string) {
-    this.touchLayoutEditor?.close()
+    this.layoutEditor?.close()
     this.syncLoginForm = null
     this.refreshSettingsPanel = null
     if (this.modal && !isMainPage(v)) this.closeModal(false)
@@ -1603,13 +1604,23 @@ export class FrontEnd {
   }
 
   private editTouchLayout() {
-    if (this.touchLayoutEditor?.dialog.open) return this.touchLayoutEditor.dialog
+    if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
     const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts)
     window.addEventListener('resize', editor.refreshSize)
-    this.touchLayoutEditor = editor
+    this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
       window.removeEventListener('resize', editor.refreshSize)
-      if (this.touchLayoutEditor === editor) this.touchLayoutEditor = undefined
+      if (this.layoutEditor === editor) this.layoutEditor = undefined
+    }, { once: true })
+    return editor.dialog
+  }
+
+  private editSpellLayout() {
+    if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
+    const editor = editSpellLayout(this.root)
+    this.layoutEditor = editor
+    editor.dialog.addEventListener('close', () => {
+      if (this.layoutEditor === editor) this.layoutEditor = undefined
     }, { once: true })
     return editor.dialog
   }
@@ -1624,7 +1635,11 @@ export class FrontEnd {
     this.settingsGroup = group
     this.setView('settings-group', 'settings')
     this.at({ kind: 'menu', path: 'settings/' + group.toLowerCase() })
-    const panel = settingsPanel(group, { controls: () => this.showControls(), editTouchLayout: () => this.editTouchLayout() })
+    const panel = settingsPanel(group, {
+      controls: () => this.showControls(),
+      editTouchLayout: () => this.editTouchLayout(),
+      editSpellLayout: () => this.editSpellLayout(),
+    })
     this.refreshSettingsPanel = panel.refresh
     // Only the front-end instance gets the title-screen treatment; the pause
     // menu keeps its compact in-game rows and hotkeys.

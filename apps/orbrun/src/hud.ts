@@ -2004,6 +2004,10 @@ export class Hud {
     this.spellLayout.render(view, gd, !!this.mobile)
   }
 
+  openSpellLayoutSettings(spells: readonly Spell[], gd: Gamedata | null) {
+    if (!this.editingLayout) return this.spellLayout.openSettingsEditor(spells, gd)
+  }
+
   /** A touch button's press or release: a pad button's goes to the game as the pad's would, a menu switch sends its key and the bar's own runs as it goes down. */
   private pressTouch(b: string, down: boolean, cancelled = false) {
     if (b.startsWith('shortcut:')) {
