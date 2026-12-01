@@ -1,4 +1,3 @@
-import { HOLD_MS } from './bindings'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
 import { STARTER_DRAWER_SLOTS } from './touch-shortcuts'
@@ -7,13 +6,13 @@ type Point = { x: number; y: number }
 type Edges = { left: number; right: number; top: number; bottom: number }
 type DefaultPlacement = Omit<Edges, 'right'>
 type Orientation = 'portrait' | 'landscape'
-type Press = { pointer: number; start: Point; center: Point; timer: ReturnType<typeof setTimeout>; held: boolean; moved: boolean }
+type Press = { pointer: number; start: Point; center: Point; moved: boolean }
 
 const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
 const TOGGLE_SIZE = 24
 const RADIUS = TOGGLE_SIZE / 2
 const PANEL_GAP = RADIUS + MOBILE_GAP
-const DRAG_SLOP = 8
+const DRAG_SLOP = 6
 
 function loadPositions(): Partial<Record<Orientation, Point>> {
   const positions: Partial<Record<Orientation, Point>> = {}
@@ -52,26 +51,18 @@ export class ShortcutDrawerPosition {
     toggle.addEventListener('contextmenu', ev => ev.preventDefault())
     toggle.addEventListener('pointerdown', ev => {
       if (ev.button !== 0 || !ev.isPrimary || this.press) return
-      const press: Press = {
-        pointer: ev.pointerId, start: { x: ev.clientX, y: ev.clientY }, center: this.center,
-        held: false, moved: false, timer: setTimeout(() => {
-          press.held = true
-          toggle.setAttribute('data-moving', '')
-        }, HOLD_MS),
-      }
-      this.press = press
+      this.press = { pointer: ev.pointerId, start: { x: ev.clientX, y: ev.clientY }, center: this.center, moved: false }
       toggle.setPointerCapture(ev.pointerId)
     })
     toggle.addEventListener('pointermove', ev => {
       const press = this.press
       if (press?.pointer !== ev.pointerId) return
       const dx = ev.clientX - press.start.x, dy = ev.clientY - press.start.y
-      if (!press.held) {
-        if (Math.hypot(dx, dy) >= DRAG_SLOP) this.cancel()
-        return
+      if (!press.moved) {
+        if (Math.hypot(dx, dy) < DRAG_SLOP) return
+        press.moved = true
+        toggle.setAttribute('data-moving', '')
       }
-      if (!press.moved && Math.hypot(dx, dy) < DRAG_SLOP) return
-      press.moved = true
       this.layout({ x: press.center.x + dx, y: press.center.y + dy })
     })
     toggle.addEventListener('pointerup', ev => {
@@ -85,7 +76,7 @@ export class ShortcutDrawerPosition {
         try { localStorage.setItem(POSITION_KEY, JSON.stringify(this.positions)) } catch { /* Keep the current placement. */ }
       }
       this.cancel()
-      if (!press.held) activate()
+      if (!press.moved) activate()
     })
     for (const event of ['pointercancel', 'lostpointercapture'] as const) {
       toggle.addEventListener(event, ev => { if (this.press?.pointer === ev.pointerId) this.cancel() })
@@ -96,7 +87,6 @@ export class ShortcutDrawerPosition {
     const press = this.press
     if (!press) return
     this.press = undefined
-    clearTimeout(press.timer)
     if (this.toggle.hasPointerCapture(press.pointer)) this.toggle.releasePointerCapture(press.pointer)
     this.toggle.removeAttribute('data-moving')
     if (press.moved) this.layout()

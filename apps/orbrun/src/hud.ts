@@ -325,7 +325,7 @@ export class Hud {
   private drawerEditable = false
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
-    'aria-description': 'Hold and drag to move.',
+    'aria-description': 'Drag to move the shortcut drawer.',
     'aria-expanded': 'false', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {

@@ -561,8 +561,7 @@ test.describe('touch layout editor', () => {
     await expect.poll(sent).toEqual([{ msg: 'input', text: '$' }])
   })
 
-  test('moves the circular toggle with a hold while closed or open and remembers the drop', smoke, async ({ page }) => {
-    await page.clock.install()
+  test('drags the circular toggle while closed or open and remembers the drop', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
     const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
@@ -571,12 +570,11 @@ test.describe('touch layout editor', () => {
     const dragToggle = async (target: { x: number; y: number }) => {
       const { x, y, width, height } = (await toggle.boundingBox())!
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
-      await page.clock.runFor(450)
       await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [target] })
-      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       const moved = (await toggle.boundingBox())!
       expect(moved.x + moved.width / 2).toBeCloseTo(target.x)
       expect(moved.y + moved.height / 2).toBeCloseTo(target.y)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       return moved
     }
 

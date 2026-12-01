@@ -2589,7 +2589,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
-  --drawer-button-bg: rgb(10 10 14 / 80%);
+  --drawer-button-bg: rgb(10 10 14 / 65%);
   --drawer-slide-x: 0px;
   --drawer-slide-y: 0px;
   width: 0;
@@ -2614,7 +2614,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-radius: 50%;
   background: var(--drawer-button-bg);
   color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
-  cursor: pointer;
+  cursor: grab;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
