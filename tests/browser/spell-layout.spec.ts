@@ -47,7 +47,6 @@ test('reorders spell shortcuts with a mouse and persists layout preferences', sm
   const editor = page.getByRole('dialog', { name: 'Spell layout' })
   await editor.getByRole('radio', { name: 'Two rows' }).check()
   await editor.getByRole('checkbox', { name: 'Show cast keys' }).check()
-  await editor.getByRole('checkbox', { name: 'Lock order on the spell bar' }).check()
   await editor.getByRole('button', { name: /Foxfire/ }).press('Enter')
   await editor.getByRole('button', { name: /Blink/ }).press('Enter')
   const reordered = ['Magic Dart', 'Foxfire', 'Blink', ...original.slice(3)]
@@ -66,14 +65,7 @@ test('reorders spell shortcuts with a mouse and persists layout preferences', sm
   const movedFox = await center(rail.getByRole('button', { name: /Foxfire/ }))
   expect(dart.x).toBe(movedFox.x)
   expect(dart.y).toBeLessThan(movedFox.y)
-  const lockedBlink = await center(rail.getByRole('button', { name: /Blink/ }))
-  await page.mouse.move(dart.x, dart.y)
-  await page.mouse.down()
-  await page.mouse.move(lockedBlink.x, lockedBlink.y, { steps: 5 })
-  await page.mouse.up()
-  expect(await order(track)).toEqual(reordered)
   await settings.click()
-  await expect(editor.getByRole('checkbox', { name: 'Lock order on the spell bar' })).toBeChecked()
   await editor.getByRole('button', { name: 'Reset order' }).click()
   await editor.getByRole('button', { name: 'Close spell layout' }).click()
   await expect.poll(() => order(track)).toEqual(original)
@@ -101,34 +93,43 @@ test.describe('narrow touch spell bar', () => {
 
   test('resizes spell tiles and persists their spacing in the bar and drawer', smoke, async ({ page }) => {
     const rail = await loadSpells(page)
-    const fox = rail.getByRole('button', { name: /Foxfire/ })
-    const dart = rail.getByRole('button', { name: /Magic Dart/ })
     const editor = page.getByRole('dialog', { name: 'Spell layout' })
-    const size = editor.getByRole('combobox', { name: 'Spell tile size' })
-    const spacing = editor.getByRole('combobox', { name: 'Spell tile spacing' })
+    const size = editor.getByRole('slider', { name: 'Spell tile size' })
+    const spacing = editor.getByRole('slider', { name: 'Spell tile spacing' })
     const edit = rail.getByRole('button', { name: 'Spell layout settings' })
     const close = editor.getByRole('button', { name: 'Close spell layout' })
-    const geometry = async () => ({
-      artWidth: (await fox.locator('canvas').boundingBox())!.width,
-      centerDistance: (await center(dart)).x - (await center(fox)).x,
-    })
-    await expect.poll(geometry).toEqual({ artWidth: 30, centerDistance: 46 })
+    const geometry = async (group: Locator) => {
+      const fox = group.getByRole('button', { name: /Foxfire/ })
+      const origin = await center(fox)
+      const dart = await center(group.getByRole('button', { name: /Magic Dart/ }))
+      const blink = await center(group.getByRole('button', { name: /Blink/ }))
+      return {
+        artWidth: (await fox.locator('canvas').boundingBox())!.width,
+        dart: [dart.x - origin.x, dart.y - origin.y],
+        blink: [blink.x - origin.x, blink.y - origin.y],
+      }
+    }
+    await expect.poll(() => geometry(rail)).toEqual({ artWidth: 30, dart: [46, 0], blink: [92, 0] })
     await edit.tap()
-    await size.selectOption('75')
-    await spacing.selectOption('8')
-    await expect(editor.getByRole('group', { name: 'Spell order' })).toHaveCSS('gap', '8px')
+    const preview = editor.getByRole('group', { name: 'Spell order' })
+    await size.press('Home')
+    await spacing.press('End')
+    await expect.poll(() => geometry(preview)).toEqual({ artWidth: 23, dart: [41, 0], blink: [82, 0] })
+    await editor.getByRole('radio', { name: 'Two rows' }).check()
+    const twoRows = { artWidth: 23, dart: [0, 41], blink: [41, 0] }
+    await expect.poll(() => geometry(preview)).toEqual(twoRows)
     await close.tap()
-    await expect.poll(geometry).toEqual({ artWidth: 23, centerDistance: 41 })
+    await expect.poll(() => geometry(rail)).toEqual(twoRows)
 
     await loadSpells(page)
-    await expect.poll(geometry).toEqual({ artWidth: 23, centerDistance: 41 })
+    await expect.poll(() => geometry(rail)).toEqual(twoRows)
     await edit.tap()
     await expect(size).toHaveValue('75')
     await expect(spacing).toHaveValue('8')
     await editor.getByRole('checkbox', { name: 'Detach spell bar' }).check()
     await close.tap()
-    await page.getByRole('button', { name: 'Spell drawer', exact: true }).tap()
-    await expect.poll(geometry).toEqual({ artWidth: 23, centerDistance: 41 })
+    await expect(page.getByRole('button', { name: 'Spell drawer', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => geometry(rail)).toEqual(twoRows)
   })
 
   test('can hold the drawer toggle to edit while taps and drags still work', smoke, async ({ page }) => {
@@ -147,12 +148,11 @@ test.describe('narrow touch spell bar', () => {
 
     await loadSpells(page, true)
     const border = await toggle.evaluate(button => getComputedStyle(button).borderColor)
-    await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(toggle).toHaveCSS('border-color', border)
     await expect(edit).toBeHidden()
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toHaveCSS('border-color', border)
 
     const device = await page.context().newCDPSession(page)
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await center(toggle)] })
@@ -230,10 +230,12 @@ test.describe('narrow touch spell bar', () => {
     const editor = page.getByRole('dialog', { name: 'Spell layout' })
     await editor.getByText('Two rows', { exact: true }).tap()
     const preview = editor.getByRole('group', { name: 'Spell order' })
+    await preview.scrollIntoViewIfNeeded()
     const dart = await center(preview.getByRole('button', { name: /Magic Dart/ }))
     const summon = await center(preview.getByRole('button', { name: /Summon Small Mammal/ }))
-    expect(summon.y).toBeGreaterThan(dart.y)
+    expect(summon.x).toBeGreaterThan(dart.x)
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [dart] })
+    await page.clock.runFor(300)
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [summon] })
     await expect(page.locator('.spell-drag-ghost')).toBeVisible()
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -284,7 +286,8 @@ test.describe('narrow touch spell bar', () => {
     await layout.getByRole('combobox', { name: 'Visible spells per column' }).selectOption('2')
     await layout.getByRole('radio', { name: 'Two rows' }).check()
     await layout.getByRole('button', { name: 'Close spell layout' }).tap()
-    await expect(rail).toBeHidden()
+    await expect(page.locator('.spellbar')).toBeHidden()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect.poll(async () => (await log.boundingBox())!.y).toBeGreaterThan(dockedLog)
     const canvasPosition = await canvasDrawer.boundingBox()
 
@@ -293,10 +296,8 @@ test.describe('narrow touch spell bar', () => {
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 215, y: 291 }] })
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect.poll(() => center(toggle)).toEqual({ x: 215, y: 291 })
-    await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => center(toggle)).toEqual({ x: 215, y: 291 })
     const spell = (name: string) => rail.getByRole('button', { name: new RegExp(name) })
     const first = await center(spell('Foxfire'))
     const second = await center(spell('Magic Dart'))
