@@ -8,6 +8,9 @@ import type { HintMode } from './gamepad-hints'
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
+export const SHORTCUT_SIZE_PERCENT = { min: 50, max: 200, step: 5 }
+export const SHORTCUT_SPACING = { min: 0, max: 24, step: 1 }
+export const SHORTCUT_TRANSPARENCY = { min: 0, max: 80, step: 5 }
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
 export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
@@ -68,6 +71,9 @@ export interface Settings {
   hideEditTouchLayout: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
+  shortcutDrawerSize: number
+  shortcutDrawerSpacing: number
+  shortcutDrawerTransparency: number
   showActionPanel: boolean
   characterPanelScale: number
   pinchPanelText: boolean
@@ -157,6 +163,9 @@ export const defaultSettings: Settings = {
   hideEditTouchLayout: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
+  shortcutDrawerSize: 100,
+  shortcutDrawerSpacing: 4,
+  shortcutDrawerTransparency: 0,
   showActionPanel: true,
   characterPanelScale: 1,
   pinchPanelText: true,
@@ -223,6 +232,9 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
+  shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
+  shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },
+  shortcutDrawerTransparency: { ...SHORTCUT_TRANSPARENCY, integer: true },
   messageLines: { min: 2, max: 20, integer: true, auto: true },
 }
 

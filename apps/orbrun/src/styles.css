@@ -2675,9 +2675,15 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   touch-action: var(--drawer-pan);
 }
 .drawer-shortcut > * { pointer-events: none; }
+.shortcut-drawer-list > .tb {
+  --drawer-icon-size: calc(var(--tb-w) * 20 / 44);
+  font-size: clamp(7px, calc(var(--tb-w) / 4), 14px);
+  gap: min(2px, calc((var(--tb-w) - 22px) / 11));
+  opacity: var(--drawer-button-opacity);
+}
 .drawer-shortcut > :is(canvas.tile, svg.glyph, .shortcut-icon) {
-  max-width: 20px;
-  max-height: 20px;
+  max-width: var(--drawer-icon-size);
+  max-height: var(--drawer-icon-size);
 }
 .shortcut-drawer-panel button:not(:disabled):hover { border-color: var(--gold); }
 .shortcut-drawer-panel button:disabled { cursor: default; }
@@ -2697,8 +2703,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   .hud > .shortcut-drawer { --drawer-duration: 0ms; }
 }
 .shortcut-plus {
-  width: 14px;
-  height: 14px;
+  width: min(14px, var(--drawer-icon-size));
+  height: min(14px, var(--drawer-icon-size));
   background:
     linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat,
     linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;

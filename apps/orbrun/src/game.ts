@@ -890,7 +890,9 @@ export class GameScreen {
   }
 
   openTouchLayoutSettings() {
-    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, this.session.gamedata))
+    const gd = this.session.gamedata
+    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
+    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, gd), spells, gd)
   }
 
   openSpellLayoutSettings() {

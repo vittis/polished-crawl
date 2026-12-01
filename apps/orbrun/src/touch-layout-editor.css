@@ -223,7 +223,7 @@
 :is(.layout-sizing, .layout-drawer-options) > * { flex-shrink: 0; }
 .layout-reset { align-self: flex-start; margin-block-start: auto; padding-inline: 12px; }
 :is(.size-swap, .layout-drawer-options label:last-of-type) { margin-block-end: 12px; }
-.layout-drawer-options label {
+.layout-drawer-options label:not(.size-control) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   align-items: center;
