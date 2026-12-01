@@ -2591,8 +2591,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --drawer-duration: 180ms;
   --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
   --drawer-tab-span: 34px;
-  --drawer-surface: #17151b;
-  --drawer-border: rgb(255 255 255 / 18%);
+  --drawer-surface: rgb(31 28 36 / 92%);
   width: calc(var(--drawer-tab) + var(--drawer-panel-width));
   transform: translate(-100%, -50%);
   overflow: clip;
@@ -2602,25 +2601,23 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-body {
   display: flex;
   align-items: center;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 50%));
   transition: transform var(--drawer-duration) ease;
 }
 .shortcut-drawer:not([data-open]) .shortcut-drawer-body {
   transform: translateX(var(--drawer-panel-width));
 }
 .shortcut-drawer-toggle {
-  position: relative;
-  z-index: 1;
   flex: none;
   width: var(--drawer-tab);
   height: var(--drawer-tab-span);
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--drawer-border);
-  border-right: 0;
+  border: 0;
   border-radius: 6px 0 0 6px;
   background: var(--drawer-surface);
-  color: var(--ink-dim);
+  color: color-mix(in srgb, var(--ink) 55%, var(--ink-dim));
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
@@ -2648,13 +2645,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-panel {
   flex: none;
-  width: calc(var(--drawer-panel-width) + 1px);
-  margin-inline-start: -1px;
+  width: var(--drawer-panel-width);
   padding: var(--drawer-gap);
-  padding-inline-start: calc(var(--drawer-gap) + 1px);
   border-radius: 9px 0 0 9px;
   background: var(--drawer-surface);
-  box-shadow: inset 0 0 0 1px var(--drawer-border);
 }
 .shortcut-drawer-panel[inert] {
   visibility: hidden;
@@ -2703,17 +2697,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .mobile-landscape .shortcut-drawer-toggle {
   width: var(--drawer-tab-span);
   height: var(--drawer-tab);
-  border-right: 1px solid var(--drawer-border);
-  border-bottom: 0;
   border-radius: 6px 6px 0 0;
 }
 .mobile-landscape .shortcut-drawer-toggle::after { transform: translateY(1px) rotate(135deg); }
 .mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: translateY(-1px) rotate(315deg); }
 .mobile-landscape .shortcut-drawer-panel {
   width: var(--tb-w);
-  margin-inline-start: 0;
-  margin-block-start: -1px;
-  padding: calc(var(--drawer-gap) + 1px) 0 var(--drawer-gap);
+  padding: var(--drawer-gap) 0;
   border-radius: 0;
 }
 .mobile-landscape .shortcut-drawer-list {
