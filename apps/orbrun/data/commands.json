@@ -71,7 +71,7 @@
   },
   {
     "id": "CMD_REST",
-    "label": "Rest / search",
+    "label": "Rest",
     "category": "action",
     "mode": "command",
     "key": "5"
@@ -92,7 +92,7 @@
   },
   {
     "id": "CMD_AUTOFIRE",
-    "label": "Autofire (fire at nearest)",
+    "label": "Autofire",
     "category": "action",
     "mode": "command",
     "key": "p",
@@ -128,7 +128,7 @@
   },
   {
     "id": "CMD_REPEAT_CMD",
-    "label": "Repeat a command",
+    "label": "Repeat next command",
     "category": "action",
     "mode": "command",
     "key": "0"
@@ -156,7 +156,7 @@
   },
   {
     "id": "CMD_FULL_VIEW",
-    "label": "Full view of visible monsters/items",
+    "label": "List monsters, items and features in view",
     "category": "action",
     "mode": "command",
     "key": "\u0018"
@@ -310,7 +310,7 @@
   },
   {
     "id": "CMD_ADJUST_INVENTORY",
-    "label": "Adjust inventory letters",
+    "label": "Reassign letters",
     "category": "items",
     "mode": "command",
     "key": "="
@@ -331,14 +331,14 @@
   },
   {
     "id": "CMD_LIST_GOLD",
-    "label": "Show gold",
+    "label": "Shopping list & gold",
     "category": "items",
     "mode": "command",
     "key": "$"
   },
   {
     "id": "CMD_DISPLAY_KNOWN_OBJECTS",
-    "label": "Known items",
+    "label": "Known items / autopickup",
     "category": "items",
     "mode": "command",
     "key": "\\"
@@ -394,14 +394,14 @@
   },
   {
     "id": "CMD_MEMORISE_SPELL",
-    "label": "Memorise spell",
+    "label": "Spell library",
     "category": "magic",
     "mode": "command",
     "key": "M"
   },
   {
     "id": "CMD_DISPLAY_SPELLS",
-    "label": "Spell list",
+    "label": "Memorised spells",
     "category": "magic",
     "mode": "command",
     "key": "I"
@@ -450,7 +450,7 @@
   },
   {
     "id": "CMD_EXPERIENCE_CHECK",
-    "label": "Experience check",
+    "label": "Experience info",
     "category": "info",
     "mode": "command",
     "key": "E"
@@ -464,14 +464,14 @@
   },
   {
     "id": "CMD_READ_MESSAGES",
-    "label": "Read messages",
+    "label": "Read online chat",
     "category": "info",
     "mode": "command",
     "key": "_"
   },
   {
     "id": "CMD_REPLAY_MESSAGES",
-    "label": "Replay messages",
+    "label": "Message history",
     "category": "info",
     "mode": "command",
     "key": "\u0010"
@@ -513,7 +513,7 @@
   },
   {
     "id": "CMD_SAVE_GAME_NOW",
-    "label": "Save without prompt",
+    "label": "Save and exit without prompt",
     "category": "system",
     "mode": "command",
     "key": "\u0013"
