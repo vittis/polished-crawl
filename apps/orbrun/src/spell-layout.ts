@@ -18,7 +18,8 @@ type Range = typeof SHORTCUT_SIZE_PERCENT
 type Preferences = {
   rows: 1 | 2; order: string[]; showKeys: boolean
   detached: boolean; drawerOpen: boolean; direction: ShortcutDrawerDirection; visibleCount: number
-  tileScale: number; tileSpacing: number; holdToEdit: boolean
+  tileScale: number; tileSpacing: number
+  holdToEdit: boolean // Saved key for hiding the detached drawer's edit button.
 }
 export type SpellBarView = { spells: Spell[]; lit: string | null; short: string[]; commands: boolean }
 
@@ -118,7 +119,8 @@ export class SpellLayout {
   private drawerArt = h('span', { class: 'spell-drawer-art', 'aria-hidden': 'true' })
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
-    'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
+    'aria-description': 'Hold or press Shift+Enter to edit the spell layout. Drag to move the spell drawer.',
+    'aria-keyshortcuts': 'Shift+Enter', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
   }, this.drawerArt)
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
@@ -126,7 +128,7 @@ export class SpellLayout {
   readonly drawer = h('div', { class: 'shortcut-drawer spell-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.drawer, this.drawerToggle,
     () => this.setDrawerOpen(this.drawerPanel.inert), DRAWER_POSITION_KEY, {
-      enabled: () => this.prefs.holdToEdit && !!this.view?.commands,
+      enabled: () => !!this.view?.commands,
       activate: () => this.edit(),
     })
   private drawerSpace?: { bounds: DrawerBounds; landscape: boolean; canvas: DrawerBounds }
@@ -251,11 +253,6 @@ export class SpellLayout {
     setSpellGrid(surface, this.prefs, spellSize(this.prefs, this.mobile))
     surface.classList.toggle('spell-keys', showKeys)
     this.launcher.hidden = detached && holdToEdit
-    this.drawerToggle.setAttribute('aria-description', holdToEdit
-      ? 'Hold or press Shift+Enter to edit the spell layout. Drag to move the spell drawer.'
-      : 'Drag to move the spell drawer.')
-    if (holdToEdit) this.drawerToggle.setAttribute('aria-keyshortcuts', 'Shift+Enter')
-    else this.drawerToggle.removeAttribute('aria-keyshortcuts')
     if (detached && this.track.parentElement !== this.drawerPanel) {
       this.track.append(this.launcher)
       this.drawerPanel.append(this.track)
@@ -417,8 +414,8 @@ export function spellLayoutPanel({
   const visibleLabel = h('span')
   const drawerOptions = h('fieldset', { class: 'spell-drawer-options' },
     h('label', null, 'Spell drawer direction', direction), h('label', null, visibleLabel, visibleCount),
-    toggle('holdToEdit', 'Hold drawer toggle to edit', 'spell-hold-help'),
-    h('p', { id: 'spell-hold-help', class: 'spell-hold-help' }, 'Hides the edit icon at the end of the drawer.'))
+    toggle('holdToEdit', 'Hide edit button', 'spell-hold-help'),
+    h('p', { id: 'spell-hold-help', class: 'spell-hold-help' }, 'You can still open the edit menu by pressing and holding the drawer toggle.'))
   body.append(
     h('fieldset', { class: 'spell-row-choices' }, h('legend', null, 'Shortcut rows'), rowChoice(1), rowChoice(2)),
     h('div', { class: 'spell-placement' }, toggle('detached', 'Detach spell bar'), drawerOptions),
