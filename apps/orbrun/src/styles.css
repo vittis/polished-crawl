@@ -1988,6 +1988,14 @@ a.item.beside {
   flex: none;
   image-rendering: pixelated;
 }
+.touch-caption.over-stats {
+  box-sizing: border-box;
+  width: max-content;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  background: #080a0e;
+  white-space: normal;
+}
 @keyframes touch-ring {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }

@@ -275,7 +275,7 @@ export class Hud {
   /** What the minimap was last drawn for; empty when it must draw again (a resize, the level map closing, a new cursor). */
   private minimapKey = ''
   private minimapEnabled = true
-  /** the finger's lessons standing (touch-hints.ts): a ring on the pane a tap opens something from, and its word under it */
+  /** Touch lessons highlight tappable panes with a ring and caption. */
   private touchTips: Partial<Record<TouchLesson, { ring: HTMLElement; caption: HTMLElement; key: string }>> = {}
   /** the WebTiles `#monster_list` */
   private monsters = h('div', { class: 'monsters' })
@@ -2244,29 +2244,28 @@ export class Hud {
     const target = (map ? this.minimapButton : this.stats).getBoundingClientRect()
     const x = target.left - hud.left
     const y = target.top - hud.top
-    const landscape = this.mobile && !this.mobile.portrait ? this.mobile : null
-    const side = !map && landscape ? Math.min(x, landscape.controlsLeft) : x
-    const above = !map && !landscape ? Math.min(y, (this.logRect()?.top ?? target.top) - hud.top) : y
-    const key = [x, y, target.width, target.height, hud.width, !!landscape, side, above].join(',')
+    const landscapeMap = map && this.mobile?.portrait === false
+    const key = [x, y, target.width, target.height, hud.width, landscapeMap].join(',')
     if (tip?.key === key) return
 
     if (!tip) {
       const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
       const ring = h('div', { class: 'touch-ring' })
-      const caption = h('div', { class: 'touch-caption' }, icon,
+      const caption = h('div', { class: map ? 'touch-caption' : 'touch-caption over-stats' }, icon,
         h('span', null, map ? 'Tap for the level map' : 'Tap for innate abilities'))
       this.root.append(ring, caption)
       tip = this.touchTips[lesson] = { ring, caption, key }
     }
     const { ring, caption } = tip
     tip.key = key
+    if (!map) caption.style.maxWidth = target.width + 'px'
     const width = caption.offsetWidth
-    const leftOfTarget = side - width - 8
-    const beside = landscape && leftOfTarget >= 4
-    const anchor = beside ? leftOfTarget : map ? x + (target.width - width) / 2 : x + target.width - width
+    const leftOfTarget = x - width - 8
+    const beside = landscapeMap && leftOfTarget >= 4
+    const anchor = beside ? leftOfTarget : x + (target.width - width) / 2
     const left = Math.max(4, Math.min(hud.width - width - 4, anchor))
     const height = caption.offsetHeight
-    const top = beside ? y + (target.height - height) / 2 : !map && above >= height + 4 ? above - height - 4 : y + target.height + 4
+    const top = !map || beside ? y + (target.height - height) / 2 : y + target.height + 4
     Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: target.width + 'px', height: target.height + 'px' })
     Object.assign(caption.style, { left: Math.round(left) + 'px', top: Math.round(top) + 'px' })
   }
