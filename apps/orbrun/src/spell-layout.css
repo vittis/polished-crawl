@@ -55,7 +55,6 @@
   outline-offset: -2px;
 }
 .spell-settings {
-  flex: 0 0 24px;
   width: 24px;
   height: var(--spell-slot);
   display: grid;
@@ -81,7 +80,6 @@
 .spell-drawer .spell-drawer-panel {
   display: flex;
   align-items: center;
-  gap: 2px;
   max-width: var(--drawer-list-span);
   overflow: hidden;
   border-radius: 4px;
@@ -93,8 +91,6 @@
   max-width: none;
   max-height: var(--drawer-list-span);
 }
-.spell-drawer[data-side='up'] .spell-drawer-panel { flex-direction: column-reverse; }
-.spell-drawer[data-side='left'] .spell-drawer-panel { flex-direction: row-reverse; }
 .spell-drawer-panel .spell-track { flex: 0 1 auto; min-height: 0; }
 .spell-drawer:is([data-side='up'], [data-side='down']) .spell-track {
   width: var(--spell-height);
@@ -103,6 +99,14 @@
   writing-mode: vertical-lr;
 }
 .spell-drawer:is([data-side='left'], [data-side='up']) .spell-track { direction: rtl; }
+.spell-drawer-panel .spell-settings {
+  grid-row: 1 / -1;
+  place-self: center;
+  width: var(--spell-slot);
+  touch-action: inherit;
+  writing-mode: horizontal-tb;
+  direction: ltr;
+}
 .spell-drawer-panel .spell-track .spell-tile {
   display: grid;
   place-items: center;

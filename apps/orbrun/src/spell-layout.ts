@@ -12,7 +12,6 @@ const STORAGE_KEY = 'orbrun.spell-layout.v1'
 const DRAWER_POSITION_KEY = 'orbrun.spell-drawer-position.v1'
 const DESKTOP_SLOT = 32
 const ROW_GAP = 2
-const SETTINGS_SIZE = 24
 
 type Preferences = {
   rows: 1 | 2; order: string[]; showKeys: boolean; locked: boolean
@@ -139,7 +138,9 @@ export class SpellLayout {
       this.closeBarEditor()
       const { scrollLeft, scrollTop } = this.track
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, mobile ? 30 : DESKTOP_SLOT, () => this.hooks.tap(spell))]))
-      this.track.replaceChildren(...orderedSpells(view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!))
+      const children = orderedSpells(view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!)
+      if (this.launcher.parentElement === this.track) children.push(this.launcher)
+      this.track.replaceChildren(...children)
       this.track.scrollTo(scrollLeft, scrollTop)
       this.root.classList.toggle('mobile-spells', mobile)
       this.applyPreferences()
@@ -166,7 +167,7 @@ export class SpellLayout {
     this.drawerPosition.place({
       anchorX: direction === 'Left' ? canvas.right - 60 : canvas.left + (canvas.right - canvas.left) * 0.65,
       top: Math.min(canvas.top + 72, canvas.bottom), bottom: canvas.bottom,
-    }, bounds, landscape, { direction, span: visibleCount * (slot + ROW_GAP) + SETTINGS_SIZE, thickness: this.height(this.mobile) })
+    }, bounds, landscape, { direction, span: visibleCount * (slot + ROW_GAP) - ROW_GAP, thickness: this.height(this.mobile) })
     this.updateVisibility()
   }
 
@@ -194,7 +195,8 @@ export class SpellLayout {
     surface.classList.toggle('spell-keys', showKeys)
     if (detached && this.track.parentElement !== this.drawerPanel) {
       this.launcher.replaceChildren(settingsGlyph())
-      this.drawerPanel.append(this.track, this.launcher)
+      this.track.append(this.launcher)
+      this.drawerPanel.append(this.track)
     } else if (!detached && this.track.parentElement !== this.root) {
       this.closeDrawer()
       this.launcher.replaceChildren(spellbookLayoutGlyph())
@@ -217,7 +219,7 @@ export class SpellLayout {
     if (change.order) {
       if (this.view) {
         const ordered = orderedSpells(this.view.spells, this.prefs.order).map(spell => this.buttons.get(spell.name)!)
-        if (ordered.some((button, i) => button !== this.track.children[i])) this.track.append(...ordered)
+        if (ordered.some((button, i) => button !== this.track.children[i])) this.reorder.setOrder(ordered)
       } else this.key = ''
     }
     this.hooks.changed()
