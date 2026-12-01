@@ -2589,39 +2589,38 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
+  --drawer-panel-width: calc(var(--tb-w) + 2 * var(--drawer-gap));
+  width: calc(var(--drawer-tab) + var(--drawer-panel-width));
+  transform: translate(-100%, -50%);
+  overflow: clip;
   z-index: 3;
   pointer-events: none;
 }
-.shortcut-drawer-toggle,
-.shortcut-drawer-clip {
-  position: absolute;
-  width: var(--tb-w);
-  transform: translateY(-50%);
+.shortcut-drawer-body {
+  display: flex;
+  align-items: center;
+  transition: transform var(--drawer-duration) ease;
+}
+.shortcut-drawer:not([data-open]) .shortcut-drawer-body {
+  transform: translateX(var(--drawer-panel-width));
 }
 .shortcut-drawer-toggle {
-  right: 0;
+  flex: none;
+  width: var(--drawer-tab);
   height: var(--tb-w);
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
-  border: 0;
-  padding: 0;
-  background: transparent;
+  display: grid;
+  place-items: center;
+  padding: 0 6px 0 10px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: rgb(10 10 14 / 82%);
   color: var(--ink-dim);
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
 }
-.shortcut-drawer-toggle span {
-  display: grid;
-  place-items: center;
-  width: 21px;
-  border: 1px solid rgb(255 255 255 / 18%);
-  border-right: 0;
-  border-radius: 8px 0 0 8px;
-  background: rgb(10 10 14 / 82%);
-}
-.shortcut-drawer-toggle span::after {
+.shortcut-drawer-toggle::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -2630,65 +2629,86 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   transform: rotate(45deg);
   transition: transform var(--drawer-duration) ease;
 }
-.shortcut-drawer-toggle[aria-expanded="true"] span::after {
+.shortcut-drawer-toggle[aria-expanded="true"] {
+  padding-inline: 6px 10px;
+}
+.shortcut-drawer-toggle[aria-expanded="true"]::after {
   transform: rotate(225deg);
 }
 .shortcut-drawer-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
   color: var(--gold-bright);
 }
-.shortcut-drawer-clip {
-  right: calc(var(--tb-w) + var(--drawer-gap));
-  overflow: hidden;
-}
-.shortcut-drawer-slots {
-  display: grid;
-  grid-auto-rows: var(--tb-w);
+.shortcut-drawer-panel,
+.shortcut-drawer-list {
+  display: flex;
+  flex-direction: column;
   gap: var(--drawer-gap);
-  opacity: 1;
-  transform: translateX(0);
-  transition: transform var(--drawer-duration) ease, opacity var(--drawer-duration) ease;
 }
-.shortcut-drawer-slots[inert] {
-  opacity: 0;
+.shortcut-drawer-panel {
+  flex: none;
+  width: var(--drawer-panel-width);
+  padding-inline: var(--drawer-gap);
+}
+.shortcut-drawer-panel[inert] {
   visibility: hidden;
-  transform: translateX(100%);
-  transition: transform var(--drawer-duration) ease, opacity var(--drawer-duration) ease, visibility 0s var(--drawer-duration);
+  transition: visibility 0s var(--drawer-duration);
 }
-.shortcut-drawer-slots:not([inert]) > button {
-  cursor: pointer;
+.shortcut-drawer-list {
+  height: var(--drawer-list-height);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+.shortcut-drawer-list[hidden] { display: none; }
+.shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
-  touch-action: none;
+}
+.shortcut-drawer-panel button {
+  flex: none;
+  height: var(--tb-w);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shortcut-drawer-list button {
+  touch-action: pan-y;
 }
 .drawer-shortcut > * { pointer-events: none; }
-.shortcut-drawer .drawer-shortcut:hover { border-color: var(--gold); }
-.shortcut-drawer .drawer-shortcut.unassigned {
+.shortcut-drawer-panel button:hover { border-color: var(--gold); }
+.shortcut-drawer .shortcut-drawer-add {
+  height: var(--drawer-add);
   border-style: dashed;
-  color: var(--ink-dim);
+  color: var(--gold);
 }
-.mobile-landscape .shortcut-drawer :is(.shortcut-drawer-toggle, .shortcut-drawer-clip) {
-  right: auto;
-  transform: none;
+.mobile-landscape .shortcut-drawer {
+  width: var(--tb-w);
+  transform: translateY(-100%);
+}
+.mobile-landscape .shortcut-drawer-body {
+  flex-direction: column;
+}
+.mobile-landscape .shortcut-drawer:not([data-open]) .shortcut-drawer-body {
+  transform: translateY(var(--drawer-panel-height));
 }
 .mobile-landscape .shortcut-drawer-toggle {
-  bottom: 0;
-  align-items: flex-end;
-}
-.mobile-landscape .shortcut-drawer-toggle span {
-  width: 100%;
-  height: 21px;
+  width: var(--tb-w);
+  height: var(--drawer-tab);
+  padding: 10px 0 6px;
   border-right: 1px solid rgb(255 255 255 / 18%);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
 }
-.mobile-landscape .shortcut-drawer-toggle span::after { transform: rotate(135deg); }
-.mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"] span::after { transform: rotate(315deg); }
-.mobile-landscape .shortcut-drawer-clip { bottom: calc(var(--tb-w) + var(--drawer-gap)); }
-.mobile-landscape .shortcut-drawer-slots {
-  display: flex;
+.mobile-landscape .shortcut-drawer-toggle::after { transform: rotate(135deg); }
+.mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"] { padding: 6px 0 10px; }
+.mobile-landscape .shortcut-drawer-toggle[aria-expanded="true"]::after { transform: rotate(315deg); }
+.mobile-landscape .shortcut-drawer-panel {
+  width: var(--tb-w);
+  padding: var(--drawer-gap) 0;
+}
+.mobile-landscape .shortcut-drawer-panel,
+.mobile-landscape .shortcut-drawer-list {
   flex-direction: column-reverse;
 }
-.mobile-landscape .drawer-shortcut { height: var(--tb-w); }
-.mobile-landscape .shortcut-drawer-slots[inert] { transform: translateY(100%); }
 @media (prefers-reduced-motion: reduce) {
   .hud > .shortcut-drawer { --drawer-duration: 0ms; }
 }

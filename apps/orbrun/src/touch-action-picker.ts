@@ -97,8 +97,8 @@ export function showTouchActionDialog(host: HTMLElement, dialog: HTMLDialogEleme
 }
 
 export function editDrawerShortcut(host: HTMLElement, slot: number, current: string | null, quiveredArt: (id: string) => HTMLElement | null, save: (id: string | null) => void) {
-  const title = 'Shortcut ' + (slot + 1)
-  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': 'Configure ' + title.toLowerCase() })
+  const title = current ? 'Shortcut ' + (slot + 1) : 'Add shortcut'
+  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': current ? 'Configure ' + title.toLowerCase() : title })
   const close = h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Cancel changes', onclick: () => dialog.close() }, '×')
   const picker = touchActionPicker(() => ({
     selected: current, pinned: current ? [current] : [], pinnedGroup: 'Current action',
