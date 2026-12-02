@@ -1669,14 +1669,12 @@ button.fullscreen-control,
 .game > .layout-launcher {
   right: calc(max(var(--fullscreen-right), var(--fullscreen-view-right, 0px) + 4px) + var(--fullscreen-slot));
   align-content: center;
-  gap: 2px;
-  font-size: 24px;
+  gap: 1px;
   touch-action: manipulation;
 }
 
 .layout-launcher > span {
-  font: 500 8px/1 system-ui, sans-serif;
-  opacity: 0.75;
+  font: 400 7px/1 system-ui, sans-serif;
 }
 
 .game.touch-dungeon > .layout-launcher {
@@ -1684,7 +1682,7 @@ button.fullscreen-control,
   right: calc(var(--fullscreen-right) + var(--fullscreen-size) + var(--fullscreen-slot));
 }
 
-.game.touch-dungeon > :is(.system-menu-button, .fullscreen-control) {
+.game.touch-dungeon > :is(.system-menu-button, .fullscreen-control, .layout-launcher) {
   font-size: 18px;
 }
 
