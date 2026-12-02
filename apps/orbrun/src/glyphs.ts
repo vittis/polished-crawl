@@ -36,10 +36,12 @@ export function fullscreenGlyph(): SVGSVGElement {
 }
 
 export function touchLayoutGlyph(): SVGSVGElement {
-  return svg(30, 21,
-    n('rect', { x: 1.25, y: 1.75, width: 27.5, height: 17.5, rx: 2.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.75 }),
-    n('path', { d: 'M8 5h4v3.5h3.5v4H12V16H8v-3.5H4.5v-4H8Z', fill: 'currentColor' }),
-    n('path', { d: 'M18 6h3.5v3.5H18Zm5 0h3.5v3.5H23Zm-5 5.5h3.5V15H18Zm5 0h3.5V15H23Z', fill: 'currentColor' }))
+  const tile = { width: 6, height: 6, rx: 1 }
+  const outline = { ...tile, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }
+  return svg(30, 24,
+    ...[[2, 7], [10, 7], [2, 15], [10, 15], [18, 15]].map(([x, y]) => n('rect', { ...outline, x, y })),
+    n('rect', { ...outline, x: 18, y: 7, 'stroke-dasharray': '1.5 1.5', 'stroke-opacity': 0.65 }),
+    n('rect', { ...tile, x: 22.5, y: 2, fill: 'currentColor', transform: 'rotate(15 25.5 5)' }))
 }
 
 export function backGlyph(): SVGSVGElement {
