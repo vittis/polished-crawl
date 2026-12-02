@@ -81,6 +81,7 @@ export function touchDrawerEditor(
     updateAddVisibility()
   })
   const sliders = ([
+    ['shortcutDrawerToggleSize', 'Toggle size', SHORTCUT_SIZE_PERCENT, '%'],
     ['shortcutDrawerSize', 'Button size', SHORTCUT_SIZE_PERCENT, '%'],
     ['shortcutDrawerSpacing', 'Spacing', SHORTCUT_SPACING, ' px'],
     ['shortcutDrawerBackgroundOpacity', 'Background opacity', SHORTCUT_BACKGROUND_OPACITY, '%'],

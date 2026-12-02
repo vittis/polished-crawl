@@ -2615,10 +2615,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-toggle::after {
   content: '';
-  width: 7px;
-  height: 7px;
-  border-left: 2px solid;
-  border-bottom: 2px solid;
+  width: calc(var(--drawer-toggle-size) * 7 / 24);
+  height: calc(var(--drawer-toggle-size) * 7 / 24);
+  border-left: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
+  border-bottom: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
   rotate: var(--drawer-arrow);
   transition: rotate var(--drawer-duration) ease;
 }
