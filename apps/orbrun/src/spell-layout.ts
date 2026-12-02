@@ -375,9 +375,9 @@ export function spellLayoutPanel({
     body.classList.toggle('spell-keys', prefs.showKeys)
     drawerOptions.disabled = !prefs.detached
     hideToggle.element.hidden = hideToggleHelp.hidden = !prefs.detached
-    hideEditHelp.textContent = prefs.hideToggle
-      ? 'Use Edit touch layout to reopen this menu.'
-      : 'You can still open the edit menu by pressing and holding the drawer toggle.'
+    hideEditHelp.hidden = prefs.hideToggle
+    if (prefs.hideToggle) hideEdit.input.removeAttribute('aria-describedby')
+    else hideEdit.input.setAttribute('aria-describedby', hideEditHelp.id)
     preview.style.setProperty('--spell-height-limit', prefs.detached || dockedHeightLimit === undefined ? '' : Math.max(1, dockedHeightLimit) + 'px')
     setSpellGrid(preview, prefs, spellSize(prefs, mobile))
     visibleLabel.textContent = prefs.direction === 'Up' || prefs.direction === 'Down' ? 'Visible spells per column' : 'Visible spells per row'
@@ -411,10 +411,11 @@ export function spellLayoutPanel({
   const twoRows = rowChoice(2)
   const detach = toggle('detached', 'Detach spell bar')
   const hideEdit = toggle('holdToEdit', 'Hide edit button', 'spell-hold-help')
-  const hideEditHelp = h('p', { id: 'spell-hold-help', class: 'spell-hold-help' })
+  const hideEditHelp = h('p', { id: 'spell-hold-help', class: 'spell-hold-help' },
+    'You can still open the edit menu by pressing and holding the drawer toggle.')
   const hideToggle = toggle('hideToggle', 'Hide open/close toggle', 'spell-hide-toggle-help')
   const hideToggleHelp = h('p', { id: 'spell-hide-toggle-help', class: 'spell-hold-help' },
-    'The spell bar stays open and locked in place. To move or close it again, reopen this menu and turn this option off.')
+    'The spell bar stays open and can’t be dragged. Reopen Edit touch layout and turn this option off to show the toggle again.')
   const showKeys = toggle('showKeys', 'Show cast keys')
   const tileScale = dimension('tileScale', 'Spell tile size', SHORTCUT_SIZE_PERCENT, '%')
   const tileSpacing = dimension('tileSpacing', 'Spell tile spacing', SHORTCUT_SPACING, ' px')

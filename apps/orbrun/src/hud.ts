@@ -546,8 +546,9 @@ export class Hud {
     if (!visible) return
     const hideAdd = !showShortcutDrawerAdd(settings, this.drawerShortcuts.length)
     if (this.drawerAdd.hidden !== hideAdd) {
+      const restoreFocus = hideAdd && document.activeElement === this.drawerAdd
       this.drawerAdd.hidden = hideAdd
-      if (hideAdd && document.activeElement === this.drawerAdd) this.shortcutDrawerFocus()?.focus({ preventScroll: true })
+      if (restoreFocus) this.shortcutDrawerFocus()?.focus({ preventScroll: true })
     }
     const editable = ctx.mode === 'command'
     if (this.drawerEditable !== editable) {
@@ -565,9 +566,10 @@ export class Hud {
     while (this.drawerButtons.length > this.drawerShortcuts.length) {
       const button = this.drawerButtons.pop()!
       this.releaseTouchButton(button, true)
-      if (button === document.activeElement) (editable && !this.drawerAdd.hidden ? this.drawerAdd : this.shortcutDrawerFocus())
-        ?.focus({ preventScroll: true })
+      const restoreFocus = button === document.activeElement
       button.remove()
+      if (restoreFocus) (editable && !this.drawerAdd.hidden ? this.drawerAdd : this.shortcutDrawerFocus())
+        ?.focus({ preventScroll: true })
     }
     while (this.drawerButtons.length < this.drawerShortcuts.length) {
       const button = this.drawerShortcutButton(this.drawerButtons.length)

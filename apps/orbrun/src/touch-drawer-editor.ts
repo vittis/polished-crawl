@@ -73,7 +73,7 @@ export function touchDrawerEditor(
     ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value }, String(value))))
   const showAdd = h('input', { type: 'checkbox' })
   const hideToggleHelp = h('p', { id: 'drawer-hide-toggle-help', class: 'drawer-editor-reminder' },
-    'The drawer stays open and locked in place. To move or close it again, reopen this menu and turn this option off.')
+    'The drawer stays open and can’t be dragged. Reopen Edit touch layout and turn this option off to show the toggle again.')
   const hideToggle = h('input', { type: 'checkbox', 'aria-describedby': hideToggleHelp.id })
   hideToggle.addEventListener('change', () => {
     draft.shortcutDrawerHideToggle = hideToggle.checked
