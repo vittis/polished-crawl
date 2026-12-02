@@ -1668,8 +1668,15 @@ button.fullscreen-control,
 
 .game > .layout-launcher {
   right: calc(max(var(--fullscreen-right), var(--fullscreen-view-right, 0px) + 4px) + var(--fullscreen-slot));
-  font-size: 22px;
+  align-content: center;
+  gap: 1px;
+  color: #efd28c;
+  font-size: 17px;
   touch-action: manipulation;
+}
+
+.layout-launcher > span {
+  font: 700 9px/1 system-ui, sans-serif;
 }
 
 .game.touch-dungeon > .layout-launcher {

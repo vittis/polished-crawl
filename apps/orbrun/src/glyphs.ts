@@ -36,13 +36,10 @@ export function fullscreenGlyph(): SVGSVGElement {
 }
 
 export function touchLayoutGlyph(): SVGSVGElement {
-  return svg(24, 24,
-    n('path', {
-      d: 'M7 9a5 5 0 0 1 10 0M12 16V9a1.5 1.5 0 0 1 3 0v4.5l3.1.7a2.4 2.4 0 0 1 1.9 2.4V18a4 4 0 0 1-4 4h-2.3a4 4 0 0 1-2.8-1.1L7.4 17.5a1.5 1.5 0 0 1 2-2.2l2.6 2.1',
-      transform: 'translate(-4 3) scale(.9)', fill: 'none', stroke: 'currentColor', 'stroke-width': 2,
-      'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-    }),
-    pencil('translate(11 -.5) scale(.55)'))
+  return svg(30, 21,
+    n('rect', { x: 1.25, y: 1.75, width: 27.5, height: 17.5, rx: 2.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.75 }),
+    n('path', { d: 'M8 5h4v3.5h3.5v4H12V16H8v-3.5H4.5v-4H8Z', fill: 'currentColor' }),
+    n('path', { d: 'M18 6h3.5v3.5H18Zm5 0h3.5v3.5H23Zm-5 5.5h3.5V15H18Zm5 0h3.5V15H23Z', fill: 'currentColor' }))
 }
 
 export function backGlyph(): SVGSVGElement {
@@ -56,14 +53,10 @@ export function settingsGlyph(): SVGSVGElement {
 }
 
 export function editGlyph(): SVGSVGElement {
-  return svg(24, 24, pencil())
-}
-
-function pencil(transform = ''): SVGElement {
-  return n('path', {
+  return svg(24, 24, n('path', {
     d: 'm3 21 1.7-6.2L16.5 3 21 7.5 9.2 19.3ZM15 4.5 19.5 9',
-    transform, fill: 'currentColor', stroke: '#18141f', 'stroke-width': 2, 'stroke-linejoin': 'round',
-  })
+    fill: 'currentColor', stroke: '#18141f', 'stroke-width': 2, 'stroke-linejoin': 'round',
+  }))
 }
 
 function text(x: number, y: number, s: string, size = 12, weight = 700): SVGElement {
