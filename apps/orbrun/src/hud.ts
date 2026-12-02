@@ -30,7 +30,7 @@ import type { Button, DiagonalButton, PadKind, VirtualButton } from './gamepad'
 import type { InputDevice } from './game'
 import { chatCaptionHeight, PORTRAIT_MAP_COLS, TOUCH_BUTTON_H, TOUCH_BUTTON_W, isPortrait, type CellRect, type GameLayout } from './grid/console'
 import type { GridHost } from './grid/host'
-import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon } from './grid/mobile'
+import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon, type TouchPanelPreview } from './grid/mobile'
 import type { Spell } from './spell-bar'
 import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
@@ -346,6 +346,7 @@ export class Hud {
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout> & { source: TouchLayoutTab | 'settings' }
   private panelPreviewState?: GameState
+  private panelPreview?: TouchPanelPreview
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
   get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
   closeLayoutEditor() {
@@ -421,7 +422,10 @@ export class Hud {
       this.shortcuts = layout
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
-    }, { initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd), panelState: () => this.panelPreviewState })
+    }, {
+      initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd),
+      panelState: () => this.panelPreviewState, panelLayout: (settings, spellHeight) => this.panelPreview?.(settings, spellHeight),
+    })
     this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab ?? 'Tiles' })
     editor.dialog.addEventListener('close', () => {
       if (this.editor !== editor) return
@@ -659,12 +663,13 @@ export class Hud {
    */
   layout(host: GridHost, cells: GameLayout, free: CellRect, hidden: {
     stats: boolean; sidebar: boolean; messages: boolean; levelMap?: boolean; portrait?: boolean; monsters?: boolean; actionPanel?: boolean; desktopMenu?: boolean
-  }, characterPanelScale = 1, mobile: MobileDungeon | null = null) {
+  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview) {
     this.dismissStatusTooltip()
     this.cancelMonsterHover()
     this.host = host
     this.mobile = mobile
-    this.editor?.refreshSize()
+    this.panelPreview = panelPreview
+    this.editor?.refreshGeometry()
     this.root.classList.toggle('mobile-dungeon', !!mobile)
     this.root.classList.toggle('mobile-landscape', !!mobile && !mobile.portrait)
     this.stats.classList.toggle('scrollable-character-panel', !!mobile)
@@ -933,6 +938,7 @@ export class Hud {
     if (msgKey !== this.lastMsgKey) {
       this.lastMsgKey = msgKey
       this.renderMessages(state, spectating, typed)
+      this.editor?.refreshPanels()
     }
     this.renderMenus(ctx, padKind, menus && device === 'pad' && !spectating)
     // what takes a finger differs from what takes a mouse (styles.css .hud.touch)

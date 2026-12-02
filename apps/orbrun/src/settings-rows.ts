@@ -88,7 +88,7 @@ export function rowOff(r: SettingRow, s: Settings = getSettings()): boolean {
 const MESSAGE_LINES_PHONE = 4
 const MESSAGE_LINES_CRAWL = 6
 /** The message lines `s` asks for: its own, or Auto's for this device and the `server`'s layout. */
-export function messageLinesOf(s: Settings, server: number, phone = s.layoutPreset === 'Auto' ? isPhone() : s.layoutPreset === 'Phone portrait' || s.layoutPreset === 'Phone landscape'): number {
+export function messageLinesOf(s: Pick<Settings, 'messageLines' | 'layoutPreset'>, server: number, phone = s.layoutPreset === 'Auto' ? isPhone() : s.layoutPreset === 'Phone portrait' || s.layoutPreset === 'Phone landscape'): number {
   return s.messageLines || (phone ? MESSAGE_LINES_PHONE : server)
 }
 /** what the game's server last asked for (`setAutoMessageLines`), which the row's Auto reads off a phone */

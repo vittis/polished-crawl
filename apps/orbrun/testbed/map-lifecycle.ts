@@ -80,6 +80,13 @@ if (mobileHud) {
     },
   })
   if (!quietHud) reduce(state, { msg: 'msgs', messages: [
+    ...[
+      'You open the door.', 'A rat comes into view.', 'The rat squeaks.', 'You hit the rat.',
+      'You kill the rat!', 'You see here a stone.', 'You see here a scroll.', 'You pick up the scroll.',
+      'There is an open door here.', 'Found a potion of curing.', 'You pick up the potion.', 'You open the door.',
+      'Found 7 gold pieces.', 'You now have 7 gold pieces.', 'Found a stone staircase leading down.',
+      'There is a stone staircase leading down here.',
+    ].map((text, i) => ({ text, turn: 364 + i })),
     { text: 'You climb downwards.' },
     { text: '<lightred>You encounter a goblin.</lightred>', turn: 380 },
     { text: 'The goblin shouts!', turn: 381 },

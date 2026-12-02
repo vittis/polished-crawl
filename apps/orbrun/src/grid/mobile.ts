@@ -2,7 +2,7 @@ import { chatCaptionHeight, TOUCH_BUTTON_H, type GameLayout } from './console'
 import type { GridHost } from './host'
 import { portraitLayout, tabletLayout, type TouchLayout } from './layout'
 import { PANEL_CELL, PANEL_FRAME, panelGrid } from './panel'
-import { TOUCH_PANELS, type TouchPanel, type TouchPanelLayout } from '../settings'
+import { TOUCH_PANELS, type Settings, type TouchPanel, type TouchPanelLayout } from '../settings'
 import { touchPanelColumns } from './touch-panels'
 
 export const MOBILE_GAP = 4
@@ -23,6 +23,9 @@ const MIN_CONTEXT_WIDTH = 5 * TOUCH_BUTTON_H + 4 * MOBILE_GAP
 const TALL_PORTRAIT_HEIGHT = 680
 
 export type MobileDungeon = ReturnType<typeof mobileDungeonLayout>
+export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanelWidth' | 'touchPanelOrder' |
+  'compactCharacterPanel' | 'characterPanelScale' | 'messageLogScale' | 'messageLines'>
+export type TouchPanelPreview = (settings: TouchPanelSettings, spellHeight: number) => MobileDungeon | undefined
 
 export function portraitMessageRows(height: number) {
   return Math.max(2, Math.floor(height / 145))
@@ -37,6 +40,11 @@ export function portraitStatsHeight(usableHeight: number, row: number, compact =
   return visibleStatsHeight(usableHeight * 0.22, row, compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS)
 }
 
+export function portraitMessageCapacity(usableHeight: number, aboveControls: number, reserved: number, rowHeight: number) {
+  const dungeonRoom = Math.min(3 * TOUCH_BUTTON_H, usableHeight / 4)
+  return Math.floor((aboveControls - 2 * MOBILE_GAP - dungeonRoom - reserved) / rowHeight)
+}
+
 interface MobileHudOptions {
   stats: boolean
   monsters: boolean
@@ -47,6 +55,7 @@ interface MobileHudOptions {
   floatingInteract: boolean
   hideEditTouchLayout: boolean
   panelLayout: TouchPanelLayout
+  panelWidthPercent: number
   panelOrder: readonly TouchPanel[]
   compactCharacterPanel: boolean
   spellHeight: number
@@ -130,7 +139,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const tablet = tabletLayout(layout)
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
-  const sheetWidth = splitPanels ? (statWidth - GUTTER) / 2 : halfPanels ? statWidth / 2 : statWidth
+  const sheetWidth = splitPanels ? (statWidth - GUTTER) / 2 : halfPanels ? statWidth * options.panelWidthPercent / 100 : statWidth
   const rightColumnLeft = statLeft + sheetWidth + GUTTER
   const sheetLeft = rightPanels.includes('character') ? rightColumnLeft : statLeft
   const messageLeft = rightPanels.includes('messages') ? rightColumnLeft : left
@@ -196,12 +205,10 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const landscapeLines = Math.floor(landscapeLogRoom / messageRow)
   const logColumn = leftPanels.includes('messages') ? leftPanels : rightPanels
   // Leave room for the dungeon and any panels stacked with the log, measured at the chosen text scale.
-  const dungeonRoom = Math.min(3 * TOUCH_BUTTON_H, usableHeight / 4)
-  const portraitLogRoom = aboveCompass - dungeonRoom - interactRoom
-    - (logColumn.includes('character') ? statsHeight : 0) - (logColumn.includes('spells') ? spellHeight : 0)
+  const reserved = interactRoom + (logColumn.includes('character') ? statsHeight : 0) + (logColumn.includes('spells') ? spellHeight : 0)
   const autoLines = portrait ? portraitMessageRows(usableHeight)
     : minimumPanelHeight > 0 && !panelBesideLog ? Math.min(3, landscapeLines) : 3
-  const availableLines = portrait ? Math.floor(portraitLogRoom / messageRow) : landscapeLines
+  const availableLines = portrait ? portraitMessageCapacity(usableHeight, barTop - top, reserved, messageRow) : landscapeLines
   const lines = Math.max(1, Math.min(msgRows, options.autoMessageLines ? autoLines : availableLines))
   const messageHeight = stats ? lines * messageRow : 0
   // Reserve the log's lines before wrapping a vertical panel above them.
@@ -278,7 +285,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   )
   const landscapeShortcuts = drawerInGap ? { left: drawerLeft, top: drawerTop, bottom } : null
   return {
-    cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, lines,
+    cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, messageWidth, lines,
     left, right, bottom, barTop, rowHeight, dpadWidth: banks.movement, actionWidth: banks.actions, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
     sidebarChatHeight, chatLauncher, actionPanel, controlsLeft, dockLeft, dockInteract, landscapeShortcuts,
     interactBottom: dockInteract ? barTop - spellTop + MOBILE_GAP : portrait ? barTop - viewHeight + 6 : MOBILE_GAP,

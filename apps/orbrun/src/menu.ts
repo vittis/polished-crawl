@@ -1589,10 +1589,10 @@ export class FrontEnd {
   private editTouchLayout(initialTab?: TouchLayoutTab) {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
     const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts, { initialTab })
-    window.addEventListener('resize', editor.refreshSize)
+    window.addEventListener('resize', editor.refreshGeometry)
     this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
-      window.removeEventListener('resize', editor.refreshSize)
+      window.removeEventListener('resize', editor.refreshGeometry)
       if (this.layoutEditor === editor) this.layoutEditor = undefined
     }, { once: true })
     return editor.dialog

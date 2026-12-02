@@ -7,6 +7,7 @@ import type { HintMode } from './gamepad-hints'
 
 export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'half'] as const
 export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
+export const TOUCH_PANEL_WIDTH = { min: 25, max: 100, step: 1 }
 export const TOUCH_PANELS = ['messages', 'spells', 'character'] as const
 export type TouchPanel = typeof TOUCH_PANELS[number]
 
@@ -77,6 +78,7 @@ export interface Settings {
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   touchPanelLayout: TouchPanelLayout
+  touchPanelWidth: number
   touchPanelOrder: readonly TouchPanel[]
   compactCharacterPanel: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
@@ -174,6 +176,7 @@ export const defaultSettings: Settings = {
   swapTouchControls: false,
   hideEditTouchLayout: false,
   touchPanelLayout: 'stacked',
+  touchPanelWidth: 50,
   touchPanelOrder: TOUCH_PANELS,
   compactCharacterPanel: false,
   shortcutDrawerDirection: 'Down',
@@ -249,6 +252,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
+  touchPanelWidth: { ...TOUCH_PANEL_WIDTH, integer: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },

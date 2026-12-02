@@ -1,5 +1,5 @@
 import type { GameState } from '@orbrun/webtiles'
-import type { TouchControlSpace } from './grid/mobile'
+import type { TouchControlSpace, TouchPanelPreview } from './grid/mobile'
 import type { TouchCell } from './bindings'
 import { layoutSlider, touchLayoutSizing } from './touch-layout-sizing'
 import { touchLayoutPanels } from './touch-layout-panels'
@@ -34,8 +34,9 @@ function restoreTab() {
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
-  { initialTab = restoreTab(), spells = spellLayoutPanel(), panelState }: {
+  { initialTab = restoreTab(), spells = spellLayoutPanel(), panelState, panelLayout }: {
     initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
+    panelLayout?: TouchPanelPreview
   } = {},
 ) {
   let activeTab = initialTab
@@ -287,7 +288,7 @@ export function editTouchLayout(
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
-  const panels = touchLayoutPanels(initial, spells, controlSpace, panelState)
+  const panels = touchLayoutPanels(initial, spells, panelState, panelLayout)
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
   direction.value = initial.shortcutDrawerDirection
   const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
@@ -428,9 +429,11 @@ export function editTouchLayout(
   return {
     dialog,
     close,
-    refreshSize() {
+    refreshGeometry() {
       if (!sizing.panel.hidden) sizing.refresh()
+      panels.refresh()
     },
+    refreshPanels: panels.refresh,
     refreshQuiveredArt() {
       paintSlots(showsQuiveredArt)
       picker.refreshQuiveredArt()

@@ -15,7 +15,7 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout, type TouchPanelSettings } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -769,8 +769,8 @@ export class GameScreen {
     const beside = mobile ? !portrait : !hideSidebar && touchBeside(g)
     const barRows = Math.ceil(this.hud.touchbarHeight / g.ch)
     // the Message lines setting; on Auto a phone's few, elsewhere what the server's `layout` asks for
-    const msgRows = messageLinesOf(settings, st.messages.paneHeight, layout !== 'Desktop' && !tabletLayout(layout))
-    const autoMessageLines = settings.messageLines === MESSAGE_LINES_AUTO
+    const phoneLayout = layout !== 'Desktop' && !tabletLayout(layout)
+    const msgRows = messageLinesOf(settings, st.messages.paneHeight, phoneLayout)
     // off a phone, the settings' Message lines row reads Auto with what this server asks for
     setAutoMessageLines(st.messages.paneHeight)
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
@@ -786,17 +786,20 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, autoMessageLines, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, settings.touchPanelOrder, settings.compactCharacterPanel, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, settings.messageLines, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, settings.touchPanelWidth, settings.touchPanelOrder, settings.compactCharacterPanel, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
-    const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
-      stats: characterReady, monsters, minimap, touch, msgRows, autoMessageLines, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight, characterScale, messageScale: settings.messageLogScale, panelLayout: settings.touchPanelLayout,
-      panelOrder: settings.touchPanelOrder, compactCharacterPanel: settings.compactCharacterPanel,
+    const layoutPanels = mobile ? (panels: TouchPanelSettings, spellHeight: number, characterScale = panels.characterPanelScale) => mobileDungeonLayout(this.grid, layout, {
+      stats: characterReady, monsters, minimap, touch, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
+      msgRows: messageLinesOf({ messageLines: panels.messageLines, layoutPreset: settings.layoutPreset }, st.messages.paneHeight, phoneLayout),
+      autoMessageLines: panels.messageLines === MESSAGE_LINES_AUTO,
+      spellHeight, characterScale, messageScale: panels.messageLogScale, panelLayout: panels.touchPanelLayout, panelWidthPercent: panels.touchPanelWidth,
+      panelOrder: panels.touchPanelOrder, compactCharacterPanel: panels.compactCharacterPanel,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
-    }) : null
+    }) : undefined
+    const phone = layoutPanels?.(settings, spellHeight, characterScale) ?? null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
     this.root.style.setProperty('--landscape-controls-left', phone && !phone.portrait ? phone.controlsLeft + 'px' : '')
     const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, characterScale)
@@ -883,7 +886,7 @@ export class GameScreen {
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
       desktopMenu: manualDesktop,
-    }, characterScale, phone)
+    }, characterScale, phone, layoutPanels)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone

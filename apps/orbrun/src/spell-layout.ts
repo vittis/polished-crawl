@@ -421,6 +421,7 @@ export function spellLayoutPanel({
   return {
     panel: body, cancelDrag: () => reorder.cancel(),
     get hasAttachedSpells() { return !prefs.detached && spells.length > 0 },
+    get previewHeight() { return spellGridHeight(prefs, spellSize(prefs, true)) },
     dockedPreview() {
       const size = spellSize(prefs, true)
       const track = h('div', { class: 'spell-track', tabindex: 0, 'aria-label': 'Scroll spell shortcuts' },
