@@ -70,6 +70,7 @@ export interface Settings {
   menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
+  splitTouchPanels: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
   shortcutDrawerSize: number
@@ -163,6 +164,7 @@ export const defaultSettings: Settings = {
   menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
+  splitTouchPanels: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
   shortcutDrawerSize: 100,

@@ -413,5 +413,5 @@ export function spellLayoutPanel({
       toggle('showKeys', 'Show cast keys')),
   )
   refreshPreview()
-  return { panel: body, cancelDrag: () => reorder.cancel() }
+  return { panel: body, get attached() { return !prefs.detached }, cancelDrag: () => reorder.cancel() }
 }
