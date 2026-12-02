@@ -2679,13 +2679,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 .drawer-shortcut > * { pointer-events: none; }
-.shortcut-drawer-list > .tb {
+:is(.shortcut-drawer-list, .drawer-preview-tools) > .tb {
   --drawer-icon-size: calc(var(--tb-w) * 20 / 44);
   font-size: clamp(7px, calc(var(--tb-w) / 4), 14px);
   gap: min(2px, calc((var(--tb-w) - 22px) / 11));
   background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.8));
 }
-.shortcut-drawer-list > .tb > * {
+:is(.shortcut-drawer-list, .drawer-preview-tools) > .tb > * {
   opacity: var(--drawer-content-opacity, 1);
 }
 .drawer-shortcut > :is(canvas.tile, svg.glyph, .shortcut-icon) {

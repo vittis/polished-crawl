@@ -102,7 +102,7 @@ export function editTouchLayout(
       presetError.textContent = (error as Error).message
       presetError.hidden = false
     }
-  } }, h('span', { 'aria-hidden': 'true', class: 'preset-trash' }))
+  } }, h('span', { 'aria-hidden': 'true', class: 'layout-trash-icon' }))
   const presetRow = h('div', { class: 'preset-row' }, h('label', null, 'Preset', presetSelect), saveAs, remove)
 
   function showNaming(naming: boolean) {
@@ -274,7 +274,7 @@ export function editTouchLayout(
   }
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
-  const drawer = touchDrawerEditor(getSettings(), drawerShortcuts, renderTile)
+  const drawer = touchDrawerEditor(host, getSettings(), drawerShortcuts, renderTile)
   dialog.addEventListener('close', drawer.disconnect, { once: true })
   sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
@@ -292,6 +292,7 @@ export function editTouchLayout(
     if (!dialog.open) return
     spells.cancelDrag()
     drawer.cancelDrag()
+    drawer.closePicker()
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)

@@ -16,6 +16,8 @@ type Drag = {
   rect?: DOMRect
   ghost?: HTMLElement
 }
+type Removal = { target: HTMLElement; remove: (id: string) => void }
+
 /** Pick up a tile with a mouse drag or a touch hold in any scroll direction. */
 export class TileReorder {
   enabled = true
@@ -27,13 +29,14 @@ export class TileReorder {
 
   constructor(
     private track: HTMLElement, private itemAttribute: 'data-spell' | 'data-shortcut-index',
-    private onDrop: (ids: string[], moved: string) => void, private clipParent?: HTMLElement,
+    private onDrop: (ids: string[], moved: string) => void, private clipParent?: HTMLElement, private removal?: Removal,
   ) {
     track.addEventListener('pointerdown', ev => this.start(ev))
     track.addEventListener('pointermove', ev => this.update(ev))
     track.addEventListener('pointerup', ev => {
       if (ev.pointerId !== this.drag?.pointer) return
-      this.finish(this.inside(ev.clientX, ev.clientY, this.visibleBounds()))
+      if (this.drag.ghost && this.overRemovalTarget(ev.clientX, ev.clientY)) this.finish('remove')
+      else this.finish(this.inside(ev.clientX, ev.clientY, this.visibleBounds()) ? 'reorder' : 'cancel')
     })
     for (const type of ['pointercancel', 'lostpointercapture'] as const) {
       track.addEventListener(type, ev => {
@@ -56,7 +59,7 @@ export class TileReorder {
 
   get pending() { return this.drag !== undefined }
 
-  cancel() { this.finish(false) }
+  cancel() { this.finish('cancel') }
 
   setOrder(items: readonly HTMLElement[]) {
     const afterItems = this.items().at(-1)?.nextSibling ?? null
@@ -90,7 +93,7 @@ export class TileReorder {
     this.suppressClick = false
     if (!this.enabled || this.drag) return
     const item = (ev.target as Element).closest<HTMLElement>(`[${this.itemAttribute}]`)
-    if (item?.parentElement !== this.track || this.items().length < 2) return
+    if (item?.parentElement !== this.track || (!this.removal && this.items().length < 2)) return
     const drag: Drag = { pointer: ev.pointerId, item, startX: ev.clientX, startY: ev.clientY, x: ev.clientX, y: ev.clientY }
     this.drag = drag
     if (ev.pointerType === 'touch') {
@@ -127,6 +130,7 @@ export class TileReorder {
     const layer = this.track.closest('dialog') ?? document.body
     layer.append(ghost)
     drag.item.classList.add('tile-drag-origin')
+    this.removal?.target.setAttribute('data-drop-ready', '')
     this.suppressClick = true
     this.place(drag)
   }
@@ -143,9 +147,14 @@ export class TileReorder {
     return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
   }
 
+  private overRemovalTarget(x: number, y: number) {
+    return this.removal?.target.contains(document.elementFromPoint(x, y)) ?? false
+  }
+
   private place(drag: Drag) {
     if (!drag.ghost || !drag.rect) return
     drag.ghost.style.transform = `translate3d(${drag.x - drag.startX}px, ${drag.y - drag.startY}px, 0)`
+    this.removal?.target.toggleAttribute('data-drop-target', this.overRemovalTarget(drag.x, drag.y))
     const bounds = this.track.getBoundingClientRect()
     const visible = this.visibleBounds(bounds)
     if (!this.inside(drag.x, drag.y, visible)) return
@@ -180,7 +189,7 @@ export class TileReorder {
     }
   }
 
-  private finish(commit: boolean) {
+  private finish(result: 'cancel' | 'reorder' | 'remove') {
     const drag = this.drag
     if (!drag) return
     this.drag = undefined
@@ -191,9 +200,13 @@ export class TileReorder {
     if (!ghost || !original) return
     if (this.track.hasPointerCapture(drag.pointer)) this.track.releasePointerCapture(drag.pointer)
     drag.item.classList.remove('tile-drag-origin', 'down')
+    this.removal?.target.removeAttribute('data-drop-ready')
+    this.removal?.target.removeAttribute('data-drop-target')
     const items = this.items()
     const changed = items.some((item, index) => item !== original[index])
-    if (commit) {
+    if (result === 'remove') {
+      this.removal?.remove(drag.item.getAttribute(this.itemAttribute)!)
+    } else if (result === 'reorder') {
       const from = ghost.getBoundingClientRect()
       if (changed) this.onDrop(items.map(item => item.getAttribute(this.itemAttribute)!), drag.item.getAttribute(this.itemAttribute)!)
       const to = drag.item.getBoundingClientRect()

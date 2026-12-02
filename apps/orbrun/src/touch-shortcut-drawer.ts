@@ -1,4 +1,5 @@
 import { HOLD_MS } from './bindings'
+import { h } from './dom'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
 import type { Settings, ShortcutDrawerDirection } from './settings'
@@ -9,12 +10,18 @@ type DefaultPlacement = Pick<DrawerBounds, 'top' | 'bottom'> & ({ left: number }
 type Orientation = 'portrait' | 'landscape'
 type Press = { pointer: number; start: Point; center: Point; moved: boolean; timer?: number }
 type HoldAction = { enabled: () => boolean; activate: () => void }
-type DrawerGeometry = { direction: ShortcutDrawerDirection; span: number; thickness: number }
+type DrawerGeometry = { direction: ShortcutDrawerDirection; span: number; thickness: number; fitVerticalRail?: boolean }
 
 const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
 const TOGGLE_SIZE = 24
 const RADIUS = TOGGLE_SIZE / 2
 const DRAG_SLOP = 6
+
+export function shortcutDrawerAddButton(disabled = false) {
+  return h('button', {
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled,
+  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
+}
 
 export function styleShortcutDrawer(drawer: HTMLElement, settings: Settings): DrawerGeometry {
   const size = Math.round(TOUCH_BUTTON_H * settings.shortcutDrawerSize / 100)
@@ -148,7 +155,7 @@ export class ShortcutDrawerPosition {
     if (!frame || !this.geometry || !(defaults || saved || drag)) return
 
     const landscape = this.orientation === 'landscape'
-    const { direction: side, span: extent, thickness } = this.geometry
+    const { direction: side, span: extent, thickness, fitVerticalRail } = this.geometry
     const vertical = side === 'Up' || side === 'Down'
     const custom = drag ?? (saved && {
       x: frame.left + saved.x * (frame.right - frame.left),
@@ -167,14 +174,16 @@ export class ShortcutDrawerPosition {
       case 'Right': defaultCenter.x = Math.min(defaultCenter.x, frame.right - gap - extent); break
     }
     const preferred = custom ?? defaultCenter
-    // Only the toggle itself needs to stay inside the safe area when dragged.
+    // The editor can reserve room for the whole vertical preview while the toggle is dragged.
     const x = clamp(preferred.x, frame.left + RADIUS, frame.right - RADIUS)
-    const y = clamp(preferred.y, frame.top + RADIUS, frame.bottom - RADIUS)
+    const minY = fitVerticalRail && side === 'Up' ? frame.top + gap + extent : frame.top + RADIUS
+    const maxY = fitVerticalRail && side === 'Down' ? frame.bottom - gap - extent : frame.bottom - RADIUS
+    const y = clamp(preferred.y, minY, maxY)
     const panelLeft = vertical ? clamp(x - thickness / 2, frame.left, frame.right - thickness)
       : side === 'Left' ? x - gap : x + gap
     const panelTop = vertical ? side === 'Up' ? y - gap : y + gap
       : clamp(y - thickness / 2, frame.top, frame.bottom - thickness)
-    // The rail scrolls in the space on its selected side. Its size never constrains the toggle.
+    // The rail scrolls any tiles beyond the available span.
     const room = vertical
       ? side === 'Up' ? panelTop - frame.top : frame.bottom - panelTop
       : side === 'Left' ? panelLeft - frame.left : frame.right - panelLeft
