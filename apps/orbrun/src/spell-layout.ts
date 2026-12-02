@@ -2,6 +2,7 @@ import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
 import { editGlyph } from './glyphs'
 import { commandTileId, tileCanvas } from './overlays'
+import { FIRE_ELEMENTALIST_PREVIEW } from './preview-spells'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, defaultSettings, type ShortcutDrawerDirection } from './settings'
 import type { Spell } from './spell-bar'
 import { SpellReorder } from './spell-reorder'
@@ -424,11 +425,10 @@ export function spellLayoutPanel({
       const size = spellSize(prefs, true)
       const track = h('div', { class: 'spell-track', tabindex: 0, 'aria-label': 'Scroll spell shortcuts' },
         !spells.length
-          ? ['CMD_CAST_SPELL', 'CMD_EVOKE', 'CMD_QUIVER_ITEM', 'CMD_FORCE_CAST_SPELL'].map(id => h('span', { class: 'spell-tile' }, touchShortcutIcon(id)))
+          ? FIRE_ELEMENTALIST_PREVIEW.map(([name, tile], i) => h('span', { class: 'spell-tile', title: name },
+            touchShortcutIcon(tile), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, String.fromCharCode(97 + i))))
           : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
-      const settingsIcon = h('span', { class: 'spell-settings', 'aria-hidden': 'true' },
-        h('span', { class: 'spell-settings-edit' }, h('span', { class: 'spell-settings-art' }, spellCommandArt(gd, 20)), editGlyph()))
-      const bar = h('div', { class: 'panels-mock-spellbar', role: 'group', 'aria-label': 'Attached spell bar preview' }, track, settingsIcon)
+      const bar = h('div', { class: 'panels-mock-spellbar', role: 'group', 'aria-label': 'Attached spell bar preview' }, track)
       bar.classList.toggle('spell-keys', prefs.showKeys)
       setSpellGrid(bar, prefs, size)
       return bar

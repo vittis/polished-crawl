@@ -262,7 +262,7 @@ const rep = (ch: string, n: number) => ch.repeat(Math.max(0, n))
  * ends at the pane's right edge, the bars run to it). `corner` lays the same out
  * beside the minimap at the top of a phone held upright (`cornerRows`).
  */
-export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory = {}, width = STAT_WIDTH, portrait = 0, corner = false, mobile = false): { rows: Row[]; prev: BarMemory } {
+export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory = {}, width = STAT_WIDTH, portrait = 0, corner = false, mobile = false, compactPanel = false): { rows: Row[]; prev: BarMemory } {
   const { split } = statsColumns(width)
   const compact = mobile || corner || compactStats(width)
   const rows: Row[] = []
@@ -381,13 +381,20 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
 
   if (mobile) {
     const join = (items: Row[], gap = ' '): Row => items.flatMap((item, i) => i ? [{ text: gap }, ...item] : item)
+    const short = (row: Row): Row => [{ ...row[0], text: row[0].text.replace(/:$/, '') }, ...row.slice(2)]
+    const defences = join(left.slice(0, 3).map(short))
+    if (compactPanel) {
+      rows.push(beside(titleIn(width - lead)))
+      rows.push(beside(mobileBars(hpBar, mpValue ? mpBar : null, width - lead)))
+      rows.push(defences)
+      if (lights.length) rows.push(...wrapRow(lights, width))
+      return { rows, prev: next }
+    }
     const identity = join([title, line2(width)], ', ')
     const identityRows = p.god || wiz || rowLength(identity) > width - lead ? [titleIn(width - lead), line2(width - lead)] : [identity]
     for (const row of identityRows) rows.push(lead ? [blank(lead), ...row] : row)
     const barLead = rows.length < 2 ? lead : 0
     rows.push([blank(barLead), ...mobileBars(hpBar, mpValue ? mpBar : null, width - barLead)])
-    const short = (row: Row): Row => [{ ...row[0], text: row[0].text.replace(/:$/, '') }, ...row.slice(2)]
-    const defences = join(left.slice(0, 3).map(short))
     const attributes = join(right.slice(0, 3).map(r => short(r.slice(0, 3))))
     const combat = join([defences, attributes], '  ')
     rows.push(...(rowLength(combat) <= width ? [combat] : [defences, attributes]))

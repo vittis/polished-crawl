@@ -312,6 +312,7 @@ export function editTouchLayout(
   function close() {
     if (!dialog.open) return
     spells.cancelDrag()
+    panels.cancelDrag()
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
@@ -341,6 +342,7 @@ export function editTouchLayout(
         if (panel.hidden) {
           if (!nameForm.hidden) finishNaming()
           spells.cancelDrag()
+          panels.cancelDrag()
           for (const item of tabs) {
             const active = item.tab === tab
             item.panel.hidden = !active

@@ -60,6 +60,16 @@ describe('settings storage boundary', () => {
     expect(getSettings().touchPanelLayout).toBe('half')
   })
 
+  it('keeps a complete panel order and restores the default for an invalid order', () => {
+    store.set(key, JSON.stringify({ touchPanelOrder: ['spells', 'spells', 'character'], compactCharacterPanel: true }))
+    const settings = getSettings()
+    expect(settings.touchPanelOrder).toEqual(defaultSettings.touchPanelOrder)
+    saveSettings({ ...settings, touchPanelOrder: ['character', 'messages', 'spells'] })
+    expect(getSettings()).toMatchObject({ touchPanelOrder: ['character', 'messages', 'spells'], compactCharacterPanel: true })
+    saveSettings({ ...settings, touchPanelOrder: ['messages', 'spells', 'character'] })
+    expect(JSON.parse(store.get(key)!)).toEqual({ compactCharacterPanel: true })
+  })
+
   it('carries a saved width split into independently adjustable widths', () => {
     store.set(key, JSON.stringify({ touchMovementPercent: 45 }))
     const settings = getSettings()

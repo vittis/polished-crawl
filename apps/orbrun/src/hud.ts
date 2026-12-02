@@ -990,7 +990,7 @@ export class Hud {
     if (!this.cells) return
     const mobile = this.mobile
     const corner = !mobile && !!this.host && isPortrait(this.host.grid)
-    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile)
+    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile, mobile?.compactCharacterPanel)
     this.bars = prev
     // the canvas keeps its drawing across the move; the rows beside it left its cells blank. Only the rows that read
     // differently are painted again: a turn changes a line or two, and a pane rebuilt whole is the page laid out again

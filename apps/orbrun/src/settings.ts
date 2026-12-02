@@ -7,6 +7,8 @@ import type { HintMode } from './gamepad-hints'
 
 export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'half'] as const
 export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
+export const TOUCH_PANELS = ['messages', 'spells', 'character'] as const
+export type TouchPanel = typeof TOUCH_PANELS[number]
 
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
@@ -75,6 +77,8 @@ export interface Settings {
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   touchPanelLayout: TouchPanelLayout
+  touchPanelOrder: readonly TouchPanel[]
+  compactCharacterPanel: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
   shortcutDrawerSize: number
@@ -170,6 +174,8 @@ export const defaultSettings: Settings = {
   swapTouchControls: false,
   hideEditTouchLayout: false,
   touchPanelLayout: 'stacked',
+  touchPanelOrder: TOUCH_PANELS,
+  compactCharacterPanel: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
   shortcutDrawerSize: 100,
@@ -265,6 +271,9 @@ function normalizeSettings(value: unknown): Settings {
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
   if (!TOUCH_PANEL_LAYOUTS.includes(s.touchPanelLayout)) s.touchPanelLayout = defaultSettings.touchPanelLayout
   if (saved.touchPanelLayout === undefined && saved.splitTouchPanels === true) s.touchPanelLayout = 'split'
+  const order = s.touchPanelOrder
+  if (!Array.isArray(order) || order.length !== TOUCH_PANELS.length || !TOUCH_PANELS.every(panel => order.includes(panel)) ||
+      TOUCH_PANELS.every((panel, i) => order[i] === panel)) s.touchPanelOrder = TOUCH_PANELS
   if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
   if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
   if (!SHORTCUT_DRAWER_DIRECTIONS.includes(s.shortcutDrawerDirection)) s.shortcutDrawerDirection = defaultSettings.shortcutDrawerDirection
