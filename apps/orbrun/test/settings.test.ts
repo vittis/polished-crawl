@@ -65,6 +65,14 @@ describe('settings storage boundary', () => {
     expect(getSettings()).toMatchObject({ touchPanelLayout: 'split', touchPanelAreaWidth: 70 })
   })
 
+  it('preserves a touch panel narrowed by a legacy text scale and round-trips an explicit full width', () => {
+    store.set(key, JSON.stringify({ characterPanelScale: 0.8 }))
+    const settings = getSettings()
+    expect(settings).toMatchObject({ characterPanelScale: 0.8, touchCharacterPanelWidth: 80, touchCharacterPanelRows: 0 })
+    saveSettings({ ...settings, touchCharacterPanelWidth: 100, touchCharacterPanelRows: 6 })
+    expect(getSettings()).toMatchObject({ characterPanelScale: 0.8, touchCharacterPanelWidth: 100, touchCharacterPanelRows: 6 })
+  })
+
   it('keeps a complete panel order and restores the default for an invalid order', () => {
     store.set(key, JSON.stringify({ touchPanelOrder: ['spells', 'spells', 'character'], compactCharacterPanel: true }))
     const settings = getSettings()

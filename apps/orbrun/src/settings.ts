@@ -323,6 +323,10 @@ function normalizeSettings(value: unknown): Settings {
     const value = s[key]
     s[key] = auto && value <= 0 ? 0 : Math.max(min, Math.min(max, integer ? Math.round(value) : value))
   }
+  // A smaller text scale also narrowed the touch sheet before it had its own width.
+  if (saved.touchCharacterPanelWidth === undefined && s.characterPanelScale < 1) {
+    s.touchCharacterPanelWidth = Math.round(s.characterPanelScale * 100)
+  }
   if (!['ease-out', 'smooth', 'linear'].includes(s.depthMovementEasing)) s.depthMovementEasing = defaultSettings.depthMovementEasing
   if (!['default', 'alternate'].includes(s.minibarStyle)) s.minibarStyle = defaultSettings.minibarStyle
   if (!['bottom', 'top'].includes(s.minibarPosition)) s.minibarPosition = defaultSettings.minibarPosition
@@ -354,6 +358,8 @@ export function saveSettings(settings: Settings) {
   for (const key of Object.keys(defaultSettings) as (keyof Settings)[]) {
     if (s[key] !== defaultSettings[key]) (out as Record<string, unknown>)[key] = s[key]
   }
+  // Save a full width explicitly when an older save would have inferred a smaller one.
+  if (s.characterPanelScale < 1) out.touchCharacterPanelWidth = s.touchCharacterPanelWidth
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(out))
   } catch {
