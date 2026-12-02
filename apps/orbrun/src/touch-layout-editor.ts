@@ -1,14 +1,15 @@
 import type { GameState } from '@orbrun/webtiles'
 import type { TouchControlSpace, TouchPanelPreview } from './grid/mobile'
 import type { TouchCell } from './bindings'
-import { layoutSlider, touchLayoutSizing } from './touch-layout-sizing'
+import { touchLayoutSizing } from './touch-layout-sizing'
 import { touchLayoutPanels } from './touch-layout-panels'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
-import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, SHORTCUT_BACKGROUND_OPACITY, SHORTCUT_CONTENT_OPACITY } from './settings'
+import { getSettings, saveSettings } from './settings'
+import { touchDrawerEditor } from './touch-drawer-editor'
 import { spellLayoutPanel } from './spell-layout'
 import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './touch-arrangement'
-import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
+import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, loadDrawerShortcuts, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
 const LAST_TAB_KEY = 'orbrun.touch-layout-tab'
@@ -33,10 +34,10 @@ function restoreTab() {
 /** Keep edits in the dialog until it closes. */
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
-  controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
-  { initialTab = restoreTab(), spells = spellLayoutPanel(), panelState, panelLayout }: {
+  controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean, drawerOrder?: string[]) => void,
+  { initialTab = restoreTab(), spells = spellLayoutPanel(), drawerShortcuts = loadDrawerShortcuts(), panelState, panelLayout }: {
     initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
-    panelLayout?: TouchPanelPreview
+    panelLayout?: TouchPanelPreview; drawerShortcuts?: readonly string[]
   } = {},
 ) {
   let activeTab = initialTab
@@ -115,7 +116,7 @@ export function editTouchLayout(
       presetError.textContent = (error as Error).message
       presetError.hidden = false
     }
-  } }, h('span', { 'aria-hidden': 'true', class: 'preset-trash' }))
+  } }, h('span', { 'aria-hidden': 'true', class: 'layout-trash-icon' }))
   const presetRow = h('div', { class: 'preset-row' }, h('label', null, 'Preset', presetSelect), saveAs, remove)
 
   function showNaming(naming: boolean) {
@@ -289,27 +290,9 @@ export function editTouchLayout(
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
   const panels = touchLayoutPanels(initial, spells, panelState, panelLayout)
-  const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
-  direction.value = initial.shortcutDrawerDirection
-  const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
-  visibleCount.value = String(initial.shortcutDrawerVisibleCount)
-  const drawerSliders = ([
-    ['shortcutDrawerSize', 'Drawer button size', SHORTCUT_SIZE_PERCENT, '%'],
-    ['shortcutDrawerSpacing', 'Drawer button spacing', SHORTCUT_SPACING, ' px'],
-    ['shortcutDrawerBackgroundOpacity', 'Button background opacity', SHORTCUT_BACKGROUND_OPACITY, '%'],
-    ['shortcutDrawerContentOpacity', 'Icon and text opacity', SHORTCUT_CONTENT_OPACITY, '%'],
-  ] as const).map(([key, label, range, unit]) => ({ key, slider: layoutSlider(label, range, initial[key], unit) }))
-  const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, 'Reset to defaults')
-  sizing.panel.append(resetButton(sizing.reset))
-  const drawer = h('section', { class: 'layout-drawer-options', id: 'touch-layout-drawer', hidden: true },
-    h('label', null, 'Shortcut drawer direction', direction),
-    h('label', null, 'Visible shortcut buttons', visibleCount),
-    drawerSliders.map(({ slider }) => slider.element),
-    resetButton(() => {
-      direction.value = defaultSettings.shortcutDrawerDirection
-      visibleCount.value = String(defaultSettings.shortcutDrawerVisibleCount)
-      for (const { key, slider } of drawerSliders) slider.set(defaultSettings[key])
-    }))
+  const drawer = touchDrawerEditor(host, initial, drawerShortcuts, renderTile)
+  dialog.addEventListener('close', drawer.disconnect, { once: true })
+  sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
     'Tap to assign. Drag to swap. ',
     h('button', { type: 'button', onclick: () => {
@@ -325,24 +308,20 @@ export function editTouchLayout(
     if (!dialog.open) return
     spells.cancelDrag()
     panels.cancelDrag()
+    drawer.cancelDrag()
+    drawer.closePicker()
     lastTab = activeTab
     try { localStorage.setItem(LAST_TAB_KEY, lastTab) } catch { /* Keep the tab for this page. */ }
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
-    const selectedDirection = SHORTCUT_DRAWER_DIRECTIONS.find(value => value === direction.value)
-    const directionChanged = selectedDirection !== undefined && selectedDirection !== initial.shortcutDrawerDirection
-    const selectedCount = Number(visibleCount.value)
-    const countChanged = selectedCount !== initial.shortcutDrawerVisibleCount
-    if (directionChanged) settings.shortcutDrawerDirection = selectedDirection
-    if (countChanged) settings.shortcutDrawerVisibleCount = selectedCount
-    const changedSliders = drawerSliders.filter(({ key, slider }) => slider.input.valueAsNumber !== initial[key])
-    for (const { key, slider } of changedSliders) settings[key] = slider.input.valueAsNumber
+    const drawerChanged = drawer.apply(settings)
     const panelsChanged = panels.apply(settings)
-    const settingsChanged = sizingChanged || directionChanged || countChanged || changedSliders.length > 0 || panelsChanged
+    const settingsChanged = sizingChanged || drawerChanged || panelsChanged
     if (settingsChanged) saveSettings(settings)
     const layout = snapshot()
-    if (settingsChanged || !sameTouchLayout(layout, current)) save(layout, settingsChanged)
+    const drawerOrder = drawer.editedOrder()
+    if (settingsChanged || drawerOrder || !sameTouchLayout(layout, current)) save(layout, settingsChanged, drawerOrder)
   }
   function layoutTab(label: TouchLayoutTab, panel: HTMLElement) {
     const id = panel.id + '-tab'
@@ -357,6 +336,7 @@ export function editTouchLayout(
           if (!nameForm.hidden) finishNaming()
           spells.cancelDrag()
           panels.cancelDrag()
+          drawer.cancelDrag()
           activeTab = label
           for (const item of tabs) {
             const active = item.tab === tab
@@ -366,6 +346,7 @@ export function editTouchLayout(
           }
           if (panel === sizing.panel) sizing.refresh()
           if (panel === panels.panel) panels.refresh()
+          if (panel === drawer.panel) drawer.refreshQuiveredArt()
         }
         tab.focus({ preventScroll: true })
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -376,7 +357,7 @@ export function editTouchLayout(
   const tiles = layoutTab('Tiles', workspace)
   const size = layoutTab('Size', sizing.panel)
   spells.panel.id = 'touch-layout-spells'
-  const tabs = [tiles, size, layoutTab('Drawer', drawer), layoutTab('Spells', spells.panel), layoutTab('Panels', panels.panel)]
+  const tabs = [tiles, size, layoutTab('Drawer', drawer.panel), layoutTab('Spells', spells.panel), layoutTab('Panels', panels.panel)]
   const tabList = h('div', { id: 'touch-layout-tabs', class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
   const scrollButton = (direction: -1 | 1, label: string, glyph: string) => h('button', {
     class: 'layout-tab-scroll', type: 'button', 'aria-label': label, 'aria-controls': tabList.id,
@@ -424,6 +405,7 @@ export function editTouchLayout(
     panels.disconnect()
   }, { once: true })
   if (initialTab === 'Size') sizing.refresh()
+  if (initialTab === 'Drawer') drawer.refreshQuiveredArt()
   if (initialTab === 'Panels') panels.refresh()
   if (initialTab !== 'Tiles') initialFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return {
@@ -437,6 +419,7 @@ export function editTouchLayout(
     refreshQuiveredArt() {
       paintSlots(showsQuiveredArt)
       picker.refreshQuiveredArt()
+      drawer.refreshQuiveredArt()
       const tap = draft[selected]
       const hold = selectedHold()
       if (showsQuiveredArt(tap)) tapToggle.icon.replaceChildren(picker.actionIcon(tap))

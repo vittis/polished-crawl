@@ -184,10 +184,12 @@ test.describe('narrow touch spell bar', () => {
     await loadSpells(page, true)
     const border = await toggle.evaluate(button => getComputedStyle(button).borderColor)
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => toggle.evaluate(button => getComputedStyle(button, '::after').rotate)).toBe('405deg')
     await expect(edit).toBeHidden()
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(toggle).toHaveCSS('border-color', border)
+    await expect.poll(() => toggle.evaluate(button => getComputedStyle(button, '::after').rotate)).toBe('225deg')
 
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await center(toggle)] })
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 215, y: 291 }] })
@@ -255,7 +257,7 @@ test.describe('narrow touch spell bar', () => {
     const drag = async () => {
       await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [fox] })
       await page.clock.runFor(300)
-      await expect(track.locator('[data-spell="Foxfire"].spell-drag-origin')).toBeVisible()
+      await expect(track.locator('[data-spell="Foxfire"].tile-drag-origin')).toBeVisible()
       await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [blink] })
     }
     const reordered = ['Magic Dart', 'Blink', 'Foxfire', ...original.slice(3)]
@@ -267,7 +269,7 @@ test.describe('narrow touch spell bar', () => {
     await drag()
     await expect.poll(() => order(track)).toEqual(reordered)
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(page.locator('.spell-drag-ghost')).toHaveCount(0)
+    await expect(page.locator('.tile-drag-ghost')).toHaveCount(0)
     expect(await sent(page)).toEqual(before)
 
     await settings.tap()
@@ -281,7 +283,7 @@ test.describe('narrow touch spell bar', () => {
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [dart] })
     await page.clock.runFor(300)
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [summon] })
-    await expect(page.locator('.spell-drag-ghost')).toBeVisible()
+    await expect(page.locator('.tile-drag-ghost')).toBeVisible()
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     const edited = ['Blink', 'Foxfire', ...original.slice(3, 7), 'Magic Dart', 'Iron Shot']
     await expect.poll(() => order(preview)).toEqual(edited)
