@@ -5249,7 +5249,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   line-height: 1.2;
   overflow-wrap: normal;
 }
-.sectioned-settings .setting-slider {
+.setting-slider {
   --slider-track: color-mix(in srgb, var(--gold) 23%, #1b1711);
   --slider-fill: color-mix(in srgb, var(--gold) 70%, #352719);
   --slider-stop: calc(5.5px + (100% - 11px) * var(--slider-position, 0));
@@ -5258,10 +5258,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --slider-thumb-shade: color-mix(in srgb, var(--gold) 56%, #352719);
   --slider-thumb: linear-gradient(var(--slider-thumb-light), var(--slider-thumb-shade));
   appearance: none;
-  grid-area: slider;
   align-self: center;
-  justify-self: center;
-  width: min(100%, 8rem);
   min-width: 0;
   height: 36px;
   margin: 0;
@@ -5269,7 +5266,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   cursor: pointer;
   touch-action: pan-y;
 }
-.sectioned-settings .setting-slider:is(:hover, :focus-visible):not(:disabled) {
+.sectioned-settings .setting-slider {
+  grid-area: slider;
+  justify-self: center;
+  width: min(100%, 8rem);
+}
+.setting-slider:is(:hover, :focus-visible):not(:disabled) {
   --slider-thumb-light: var(--gold-bright);
 }
 .setting-slider::-webkit-slider-runnable-track {
@@ -5303,7 +5305,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   box-shadow: 0 1px 3px #0009;
 }
 @media (forced-colors: active) {
-  .sectioned-settings .setting-slider {
+  .setting-slider {
     appearance: auto;
   }
 }
@@ -5346,7 +5348,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .sectioned-settings button.setting-reset[aria-disabled='true'],
 .sectioned-settings li.setting-control button.arrow:disabled,
-.sectioned-settings .setting-slider:disabled {
+.setting-slider:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -5357,7 +5359,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--gold-bright);
   outline-offset: -1px;
 }
-.sectioned-settings .setting-slider:focus-visible {
+:is(.sectioned-settings, .touch-layout-editor) .setting-slider:focus-visible {
+  outline: 1px solid var(--gold-bright);
   outline-offset: -3px;
   border-radius: 5px;
 }
@@ -5379,7 +5382,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   .sectioned-settings {
     --setting-target: 44px;
   }
-  .sectioned-settings .setting-slider {
+  .setting-slider {
     height: 44px;
   }
 }

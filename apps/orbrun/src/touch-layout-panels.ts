@@ -5,13 +5,13 @@ import { viewportMetrics } from './grid/host'
 import { MOBILE_GAP, mobileDungeonLayout, mobilePortraitCols, touchPanelOptions, type TouchPanelPreview, type TouchPanelSettings } from './grid/mobile'
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
-import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_LAYOUTS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANELS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
 
-const choices: Record<TouchPanelLayout, string> = { stacked: 'Stacked', split: 'Split', 'split-left': 'Split left' }
+const panelNames: Record<TouchPanel, string> = { character: 'Character panel', messages: 'Message log', spells: 'Spell bar' }
 const sampleStatuses = [
   { light: 'Fly', col: 11, desc: 'Sample status. You are flying.' },
   { light: 'Regen', col: 10, desc: 'Sample status. You are regenerating.' },
@@ -38,6 +38,8 @@ function sampleCharacter() {
 export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>,
   panelState?: () => GameState | undefined, panelLayout?: TouchPanelPreview, panelPortrait?: HTMLCanvasElement) {
   let layout = initial.touchPanelLayout
+  let columnLayout: 'split-left' | 'split' = layout === 'split-left' ? layout : 'split'
+  let rowLayout: 'rows-top' | 'rows-bottom' = layout === 'rows-top' ? layout : 'rows-bottom'
   const order = [...initial.touchPanelOrder]
   let sample: GameState | undefined
   const draft = {
@@ -73,26 +75,68 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const hud = h('div', { class: 'panels-preview-hud' }, statPreview, logPreview, spellPreview)
   const mock = h('div', { class: 'panels-mock' }, measure, hud)
   const reorderStatus = h('span', { class: 'panel-reorder-status', role: 'status' })
-  const cancelDrag = touchPanelReorder(hud, reorderStatus, (from, to) => {
+  function swapPanels(from: TouchPanel, to: TouchPanel) {
     const i = order.indexOf(from)
     const j = order.indexOf(to)
     order[i] = to
     order[j] = from
     refresh()
-  })
+  }
+  const cancelDrag = touchPanelReorder(hud, reorderStatus, swapPanels)
   const width = layoutSlider('Panel area width', TOUCH_PANEL_WIDTH, draft.touchPanelAreaWidth, '%', value => {
     draft.touchPanelAreaWidth = value
     refresh()
   })
-  const picker = h('fieldset', { class: 'panels-picker' }, h('legend', { class: 'panels-section-title' }, 'Panel layout'),
-    h('div', { class: 'panels-choices' }, TOUCH_PANEL_LAYOUTS.map(value => h('label', { 'data-layout': value },
-      h('input', { type: 'radio', name: 'touch-panel-layout', value, checked: value === layout, onchange: () => {
-        cancelDrag()
-        layout = value
-        refresh()
-      } }),
+  function chooseLayout(value: TouchPanelLayout) {
+    cancelDrag()
+    layout = value
+    syncLayoutControls()
+    refresh()
+  }
+  const layouts = [
+    { label: 'Stacked', value: () => 'stacked' as const },
+    { label: 'Columns', value: () => columnLayout },
+    { label: 'Rows', value: () => rowLayout },
+  ].map(({ label, value }) => {
+    const radio = h('input', { type: 'radio', name: 'touch-panel-layout', onchange: () => chooseLayout(value()) })
+    const element = h('label', { 'data-layout': value() }, radio,
       h('span', { class: 'panels-icon', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-      h('span', { class: 'panels-choice-caption' }, choices[value])))))
+      h('span', { class: 'panels-choice-caption' }, label))
+    return { element, radio, value }
+  })
+  function positionChoice<Layout extends TouchPanelLayout>(name: string, label: string, options: readonly [string, Layout][], onchange: (value: Layout) => void) {
+    const group = h('div', { class: 'panels-position', role: 'group', 'aria-label': label, hidden: true }, h('span', null, label))
+    const choices = h('div', { class: 'panels-choices panels-position-choices' })
+    for (const [caption, value] of options) {
+      choices.append(h('label', null,
+        h('input', { type: 'radio', name, value, onchange: () => { onchange(value); chooseLayout(value) } }), caption))
+    }
+    group.append(choices)
+    return group
+  }
+  const columnPosition = positionChoice('touch-panel-columns', 'Two-panel column',
+    [['Left', 'split-left'], ['Right', 'split']], value => columnLayout = value)
+  const rowPosition = positionChoice('touch-panel-rows', 'Full-width row',
+    [['Top', 'rows-top'], ['Bottom', 'rows-bottom']], value => rowLayout = value)
+  const widePanel = h('select', { onchange: () => {
+    cancelDrag()
+    swapPanels(order[1], widePanel.value as TouchPanel)
+  } }, TOUCH_PANELS.map(value => h('option', { value }, panelNames[value])))
+  const widePanelChoice = h('label', { class: 'panels-wide-panel', hidden: true }, 'Full-width panel', widePanel)
+  const picker = h('div', { class: 'panels-picker' },
+    h('fieldset', { class: 'panels-layout-choices' }, h('legend', { class: 'panels-section-title' }, 'Panel layout'),
+      h('div', { class: 'panels-choices' }, layouts.map(choice => choice.element))),
+    columnPosition, rowPosition, widePanelChoice)
+  function syncLayoutControls() {
+    for (const { element, radio, value } of layouts) {
+      element.dataset.layout = value()
+      radio.checked = layout === value()
+    }
+    columnPosition.hidden = layout !== columnLayout
+    rowPosition.hidden = widePanelChoice.hidden = layout !== rowLayout
+    for (const input of picker.querySelectorAll<HTMLInputElement>('.panels-position input')) input.checked = input.value === layout
+  }
+  syncLayoutControls()
   const [characterTextSize, messageTextSize] = ([
     ['characterPanelScale', CHARACTER_PANEL_SCALE], ['messageLogScale', MESSAGE_LOG_SCALE],
   ] as const).map(([key, range]) => layoutSlider('Text size', { min: range.min * 100, max: range.max * 100, step: 1 },
@@ -154,6 +198,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const portrait = h('canvas', { class: 'portrait', 'aria-hidden': 'true' })
   function refresh() {
     if (panel.hidden) return
+    widePanel.value = order[1]
     const current = panelState?.()
     const useSample = !current?.player.received
     const state = useSample ? (sample ??= sampleCharacter()) : current

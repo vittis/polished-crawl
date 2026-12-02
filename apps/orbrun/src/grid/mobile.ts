@@ -3,7 +3,7 @@ import type { GridHost } from './host'
 import { portraitLayout, tabletLayout, type TouchLayout } from './layout'
 import { PANEL_CELL, PANEL_FRAME, panelGrid } from './panel'
 import { TOUCH_PANELS, type Settings, type TouchPanel, type TouchPanelLayout } from '../settings'
-import { touchPanelColumns } from './touch-panels'
+import { columnHeight, touchPanelBands, touchPanelHeight } from './touch-panels'
 
 export const MOBILE_GAP = 4
 export const MOBILE_SPELL_HEIGHT = TOUCH_BUTTON_H + MOBILE_GAP
@@ -158,18 +158,20 @@ type MobileLayoutHost = Pick<GridHost, 'width' | 'height' | 'insets' | 'smallVie
 export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout, options: MobileHudOptions) {
   const { stats, monsters, minimap, touch, msgRows, characterScale, messageScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
-  const splitPanels = portrait && options.panelLayout !== 'stacked'
-  const { left: leftPanels, right: rightPanels } = touchPanelColumns(portrait ? options.panelLayout : 'stacked', options.panelOrder)
+  const bands = touchPanelBands(portrait ? options.panelLayout : 'stacked', options.panelOrder)
+  const splitBand = bands.find(band => band.right.length > 0)
   const defaultPanelOrder = TOUCH_PANELS.every((panel, i) => panel === options.panelOrder[i])
   const compact = options.compactCharacterPanel
   const tablet = tabletLayout(layout)
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
   const panelAreaWidth = portrait ? statWidth * options.panelWidthPercent / 100 : statWidth
-  const sheetWidth = splitPanels ? Math.max(0, (panelAreaWidth - GUTTER) / 2) : panelAreaWidth
-  const rightColumnLeft = statLeft + sheetWidth + GUTTER
-  const sheetLeft = rightPanels.includes('character') ? rightColumnLeft : statLeft
-  const messageLeft = rightPanels.includes('messages') ? rightColumnLeft : left
+  const columnWidth = Math.max(0, (panelAreaWidth - GUTTER) / 2)
+  const rightColumnLeft = statLeft + columnWidth + GUTTER
+  const widthFor = (panel: TouchPanel) =>
+    splitBand?.left.includes(panel) || splitBand?.right.includes(panel) ? columnWidth : panelAreaWidth
+  const sheetLeft = splitBand?.right.includes('character') ? rightColumnLeft : statLeft
+  const messageLeft = splitBand?.right.includes('messages') ? rightColumnLeft : left
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
   const rowHeight = touchRowHeight(controlSpace, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
@@ -191,13 +193,13 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const spellHeight = Math.min(options.spellHeight, spellHeightLimit ?? Infinity)
   const spellsInGap = spellHeight > 0 && spellHeight <= gapSpellHeight
   const dockLeft = !portrait && touch ? rightBankLeft : statLeft
-  const spellsOnRight = rightPanels.includes('spells')
+  const spellsOnRight = splitBand?.right.includes('spells')
   const spellLeft = spellsOnRight ? rightColumnLeft : spellsInGap ? gapLeft : dockLeft
-  const spellWidth = spellsInGap ? gapWidth : portrait ? sheetWidth : right - spellLeft
+  const spellWidth = spellsInGap ? gapWidth : portrait ? widthFor('spells') : right - spellLeft
   const mapHeight = tablet ? 112 : 96
   const landscapeSpellTop = spellsInGap ? barTop : barTop - spellHeight
   // Keep the gap placement on short screens where another docked row would crowd the sidebar.
-  const dockInteract = tablet && !splitPanels && (!portrait || defaultPanelOrder) && options.floatingInteract && !spellsInGap && landscapeSpellTop - top >= mapHeight + TOUCH_BUTTON_H + MOBILE_GAP
+  const dockInteract = tablet && !splitBand && (!portrait || defaultPanelOrder) && options.floatingInteract && !spellsInGap && landscapeSpellTop - top >= mapHeight + TOUCH_BUTTON_H + MOBILE_GAP
   const drawerGap = options.floatingInteract && !dockInteract ? 2 * gapButton + MOBILE_GAP : gapButton + MOBILE_GAP
   const drawerInGap = !portrait && touch && bankGap >= drawerGap
   const interactRoom = dockInteract ? TOUCH_BUTTON_H + MOBILE_GAP : 0
@@ -205,17 +207,16 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
   const statsFont = text.fs * characterScale
   const statsRow = text.ch * characterScale
-  const statsWidth = sheetWidth * options.characterWidthPercent / 100
+  const statsWidth = widthFor('character') * options.characterWidthPercent / 100
   const statsCols = Math.floor(statsWidth / (text.cw * characterScale))
   const messageFont = text.fs * messageScale
   const messageRow = text.ch * messageScale
   const portraitAutoLines = portraitMessageRows(usableHeight)
-  const logColumn = leftPanels.includes('messages') ? leftPanels : rightPanels
-  const statsColumn = leftPanels.includes('character') ? leftPanels : rightPanels
   // Keep room for attached spells and the log's automatic height or its first requested row.
   const reservedLogRows = Math.min(msgRows, options.autoMessageLines ? portraitAutoLines : 1)
-  const reservedForStats = (statsColumn.includes('spells') ? spellHeight : 0)
-    + (statsColumn.includes('messages') ? reservedLogRows * messageRow + MOBILE_GAP + interactRoom : 0)
+  const reservedForStats = touchPanelHeight(bands, {
+    character: 0, spells: spellHeight, messages: reservedLogRows * messageRow + MOBILE_GAP + interactRoom,
+  }, 'character')
   const requestedStatsSize = options.characterRows ? { rows: options.characterRows, aboveControls: barTop - top, reserved: reservedForStats } : undefined
   // In landscape the map and list share one row below the scrollable character sheet.
   const sidebarHeight = minimap ? Math.min(mapHeight, (contentBottom - top) / 2) : monsters ? MONSTER_ROW : 0
@@ -225,7 +226,7 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const editorWidth = touch && !options.hideEditTouchLayout ? CORNER_CONTROL_SIZE : 0
   const controlsWidth = (1 + Number(fullscreen)) * CORNER_CONTROL_SIZE + editorWidth
   const controlsLeft = statLeft - CORNER_CONTROL_SIZE - MOBILE_GAP
-  const messageRight = portrait ? messageLeft + sheetWidth : controlsLeft - MOBILE_GAP - editorWidth
+  const messageRight = portrait ? messageLeft + widthFor('messages') : controlsLeft - MOBILE_GAP - editorWidth
   // Fit the panel above the compass. In the shortest windows it sits to the right of the log and compass.
   const aboveCompass = barTop - top - 2 * MOBILE_GAP
   const panelBesideLog = !portrait && panelCell > 0 && aboveCompass < FOLDED_PANEL_HEIGHT + messageRow
@@ -241,7 +242,7 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const landscapeLogRoom = aboveCompass - (panelBesideLog ? 0 : minimumPanelHeight)
   const landscapeLines = Math.floor(landscapeLogRoom / messageRow)
   // Leave room for the dungeon and any panels stacked with the log, measured at the chosen text scale.
-  const reserved = interactRoom + (logColumn.includes('character') ? statsHeight : 0) + (logColumn.includes('spells') ? spellHeight : 0)
+  const reserved = interactRoom + touchPanelHeight(bands, { character: statsHeight, spells: spellHeight, messages: 0 }, 'messages')
   const autoLines = portrait ? portraitAutoLines
     : minimumPanelHeight > 0 && !panelBesideLog ? Math.min(3, landscapeLines) : 3
   const availableLines = portrait ? portraitMessageCapacity(usableHeight, barTop - top, reserved, messageRow) : landscapeLines
@@ -256,16 +257,27 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   }
   const panelTops = { character: barTop - MOBILE_GAP, spells: barTop - MOBILE_GAP, messages: barTop - MOBILE_GAP }
   const panelHeights = { character: statsHeight, spells: spellHeight, messages: messageHeight + (stats ? MOBILE_GAP : 0) + interactRoom }
-  function placeColumn(panels: readonly TouchPanel[]) {
-    let foot = barTop - MOBILE_GAP
+  function placeColumn(panels: readonly TouchPanel[], foot: number) {
     for (let i = panels.length - 1; i >= 0; i--) {
       const panel = panels[i]
       foot -= panelHeights[panel]
       panelTops[panel] = foot
     }
-    return foot
   }
-  const viewHeight = portrait ? Math.max(1, Math.min(placeColumn(leftPanels), placeColumn(rightPanels))) : height
+  let panelsTop = barTop - MOBILE_GAP
+  if (portrait) {
+    for (let i = bands.length - 1; i >= 0; i--) {
+      const { left, right } = bands[i]
+      const leftHeight = columnHeight(left, panelHeights)
+      const rightHeight = columnHeight(right, panelHeights)
+      const bandTop = panelsTop - Math.max(leftHeight, rightHeight)
+      // The pair shares a top edge in Rows. The Columns layout anchors both stacks by the controls.
+      placeColumn(left, bands.length > 1 ? bandTop + leftHeight : panelsTop)
+      placeColumn(right, bands.length > 1 ? bandTop + rightHeight : panelsTop)
+      panelsTop = bandTop
+    }
+  }
+  const viewHeight = portrait ? Math.max(1, panelsTop) : height
   const sheetTop = portrait ? panelTops.character : top
   const spellTop = portrait ? panelTops.spells : landscapeSpellTop
   const cell = portrait ? Math.min(panelCell, Math.floor((panelWidth - PANEL_FRAME) / 2), Math.max(PANEL_CELL, Math.floor(viewHeight / 3))) : landscapeCell
@@ -285,8 +297,7 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
     messages: (options.autoMessageLines ? portraitMessageRows(referenceUsable) : lines) * messageRow,
     spells: Math.max(MOBILE_SPELL_HEIGHT, spellHeight),
   }
-  const fitColumn = (panels: readonly TouchPanel[]) => panels.reduce((h, panel) => h + fitPanelHeights[panel], 0)
-  const fitPanelsHeight = Math.max(fitColumn(leftPanels), fitColumn(rightPanels))
+  const fitPanelsHeight = touchPanelHeight(bands, fitPanelHeights)
   const fitHeight = portrait ? Math.max(1, referenceUsable - barHeight - fitPanelsHeight - 2 * MOBILE_GAP) : referenceHeight
   const logTop = portrait ? Math.max(1, panelTops.messages) : panelTop + (landscapePanelHeight > 0 && !panelBesideLog ? landscapePanelHeight + MOBILE_GAP : 0)
   const panelBoxes = {

@@ -398,8 +398,9 @@ test.describe('touch layout editor', () => {
     const panels = editor.getByRole('tab', { name: 'Panels' })
     const nextTabs = editor.getByRole('button', { name: 'Scroll tabs right' })
     const stackedChoice = editor.getByRole('radio', { name: 'Stacked', exact: true })
-    const splitChoice = editor.getByRole('radio', { name: 'Split', exact: true })
-    const splitLeftChoice = editor.getByRole('radio', { name: 'Split left', exact: true })
+    const splitChoice = editor.getByRole('radio', { name: 'Columns', exact: true })
+    const columnPosition = editor.getByRole('group', { name: 'Two-panel column' })
+    const splitLeftChoice = columnPosition.getByRole('radio', { name: 'Left' })
     const panelWidth = editor.getByRole('slider', { name: 'Panel area width' })
     const statPreview = editor.getByRole('group', { name: 'Character panel preview' })
     const logPreview = editor.getByRole('group', { name: 'Message log preview' })
@@ -479,7 +480,7 @@ test.describe('touch layout editor', () => {
     await expectSplit(fullWidth * 0.7)
 
     await open.tap()
-    await splitChoice.press('ArrowRight')
+    await columnPosition.getByRole('radio', { name: 'Right' }).press('ArrowLeft')
     await expect(splitLeftChoice).toBeChecked()
     await expect(panelWidth).toHaveValue('70')
     const leftSplitSheet = (await statPreview.boundingBox())!
@@ -501,7 +502,7 @@ test.describe('touch layout editor', () => {
 
     await open.tap()
     await expect(splitLeftChoice).toBeChecked()
-    await splitLeftChoice.press('ArrowRight')
+    await splitChoice.press('ArrowLeft')
     await expect(stackedChoice).toBeChecked()
     await expect(panelWidth).toHaveValue('70')
     expect((await statPreview.boundingBox())!.x - (await logPreview.boundingBox())!.x).toBeCloseTo(8 * previewScale, 1)
@@ -537,6 +538,63 @@ test.describe('touch layout editor', () => {
     await open.tap()
     await expect(previewSpellBar).toHaveCount(0)
     await expect(spellPreview).toBeHidden()
+  })
+
+  test('places a full-width row above or below a pair in the preview and portrait HUD', smoke, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
+    const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const close = editor.getByRole('button', { name: 'Close layout editor' })
+    const rows = editor.getByRole('radio', { name: 'Rows', exact: true })
+    const position = editor.getByRole('group', { name: 'Full-width row' })
+    const wide = editor.getByRole('combobox', { name: 'Full-width panel' })
+    const characterPreview = editor.getByRole('group', { name: 'Character panel preview' })
+    const messagePreview = editor.getByRole('group', { name: 'Message log preview' })
+    const spellPreview = editor.getByRole('group', { name: 'Attached spell bar preview' })
+    const character = page.locator('.hud .stats')
+    const messages = page.locator('.hud .messages')
+    const spellbar = page.locator('.hud > .spellbar')
+    await expect(spellbar.getByRole('button', { name: /Foxfire/ })).toBeVisible()
+    const fullWidth = (await character.boundingBox())!.width
+    await open.tap()
+    await editor.getByRole('tab', { name: 'Panels' }).tap()
+    await rows.press('Space')
+    await expect(position.getByRole('radio', { name: 'Bottom' })).toBeChecked()
+    await expect(wide).toHaveValue('spells')
+    const previewCharacter = (await characterPreview.boundingBox())!
+    const previewMessages = (await messagePreview.boundingBox())!
+    const previewSpells = (await spellPreview.boundingBox())!
+    expect(previewCharacter.x).toBeGreaterThan(previewMessages.x)
+    expect(previewCharacter.y).toBeCloseTo(previewMessages.y, 1)
+    expect(previewSpells.y).toBeGreaterThanOrEqual(previewCharacter.y + previewCharacter.height)
+    expect(previewSpells.x + previewSpells.width).toBeCloseTo(previewCharacter.x + previewCharacter.width, 1)
+
+    await position.getByRole('radio', { name: 'Top' }).press('Space')
+    await wide.selectOption('character')
+    await expect(wide).toHaveValue('character')
+    const topCharacter = (await characterPreview.boundingBox())!
+    const pairedSpells = (await spellPreview.boundingBox())!
+    expect(topCharacter.y + topCharacter.height).toBeCloseTo(pairedSpells.y, 1)
+    expect(topCharacter.x + topCharacter.width).toBeCloseTo(pairedSpells.x + pairedSpells.width, 1)
+    await close.tap()
+    await page.reload()
+    await expect(spellbar.getByRole('button', { name: /Foxfire/ })).toBeVisible()
+    const hudCharacter = (await character.boundingBox())!
+    const hudMessages = (await messages.boundingBox())!
+    const hudSpells = (await spellbar.boundingBox())!
+    expect(hudCharacter.width).toBeCloseTo(fullWidth, 1)
+    expect(hudSpells.width).toBeCloseTo((fullWidth - 8) / 2, 1)
+    expect(hudCharacter.y + hudCharacter.height).toBeCloseTo(hudSpells.y, 1)
+    expect(hudMessages.y).toBeCloseTo(hudSpells.y, 1)
+    expect(hudMessages.x).toBeLessThan(hudSpells.x)
+    await open.tap()
+    await expect(rows).toBeChecked()
+    await expect(position.getByRole('radio', { name: 'Top' })).toBeChecked()
+    await expect(wide).toHaveValue('character')
+    await characterPreview.press('Enter')
+    await messagePreview.press('Enter')
+    await expect(wide).toHaveValue('messages')
   })
 
   test('can preview an attached spell bar before learning spells', smoke, async ({ page }) => {
@@ -588,7 +646,7 @@ test.describe('touch layout editor', () => {
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     await open.tap()
     await panels.tap()
-    await editor.getByRole('radio', { name: 'Split', exact: true }).press('Space')
+    await editor.getByRole('radio', { name: 'Columns', exact: true }).press('Space')
     await statPreview.scrollIntoViewIfNeeded()
     const source = (await statPreview.boundingBox())!
     const destination = (await logPreview.boundingBox())!

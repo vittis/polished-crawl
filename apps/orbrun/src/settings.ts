@@ -5,7 +5,7 @@ import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPositio
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
-export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'split-left'] as const
+export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'split-left', 'rows-top', 'rows-bottom'] as const
 export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
 export const TOUCH_PANEL_WIDTH = { min: 25, max: 100, step: 1 }
 export const TOUCH_PANEL_COLUMN_WIDTH = { min: 50, max: 100, step: 1 }
