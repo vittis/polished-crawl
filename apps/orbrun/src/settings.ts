@@ -72,6 +72,8 @@ export interface Settings {
   hideEditTouchLayout: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
+  shortcutDrawerShowAdd: boolean
+  shortcutDrawerToggleSize: number
   shortcutDrawerSize: number
   shortcutDrawerSpacing: number
   shortcutDrawerBackgroundOpacity: number
@@ -165,9 +167,11 @@ export const defaultSettings: Settings = {
   hideEditTouchLayout: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
+  shortcutDrawerShowAdd: true,
+  shortcutDrawerToggleSize: 100,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,
-  shortcutDrawerBackgroundOpacity: 65,
+  shortcutDrawerBackgroundOpacity: 80,
   shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
@@ -235,6 +239,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
+  shortcutDrawerToggleSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },
   shortcutDrawerBackgroundOpacity: { ...SHORTCUT_BACKGROUND_OPACITY, integer: true },
@@ -265,7 +270,8 @@ function normalizeSettings(value: unknown): Settings {
   const drawerTransparency = saved.shortcutDrawerTransparency
   if (typeof drawerTransparency === 'number' && drawerTransparency >= 0 && drawerTransparency <= 80) {
     const opacity = (100 - drawerTransparency) / 100
-    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity *= opacity
+    // Legacy transparency was applied to a 65% background.
+    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity = 65 * opacity
     if (saved.shortcutDrawerContentOpacity === undefined) s.shortcutDrawerContentOpacity *= opacity
   }
   // Earlier versions stored a single movement share with an implicit complementary action share.

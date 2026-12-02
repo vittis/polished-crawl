@@ -2567,7 +2567,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .layout-mark i:nth-last-child(-n+2) { grid-column: span 2; border-radius: 1.5px; opacity: 1; }
 .touchbar > .layout-launcher[hidden] { display: none; }
 .touchbar > .layout-launcher:active { color: var(--gold-bright); }
-.hud > .shortcut-drawer {
+.shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
   --drawer-toggle-border: rgb(255 255 255 / 12%);
@@ -2576,6 +2576,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --drawer-slide-x: 0px;
   --drawer-slide-y: 0px;
   --drawer-pan: pan-y;
+}
+.hud > .shortcut-drawer {
   inset: 0;
   overflow: clip;
   pointer-events: none;
@@ -2584,7 +2586,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; --drawer-slide-x: -16px; --drawer-pan: pan-x; }
 .shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; --drawer-slide-y: 16px; }
 .shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; --drawer-slide-y: -16px; }
-.shortcut-drawer-toggle {
+:is(.hud, .touch-layout-editor) .shortcut-drawer-toggle {
   position: absolute;
   /* Keep a dragged toggle reachable even over the system menu button. */
   z-index: 42;
@@ -2593,6 +2595,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   transform: translate(-50%, -50%);
   width: var(--drawer-toggle-size);
   height: var(--drawer-toggle-size);
+  min-height: 0;
   display: grid;
   place-items: center;
   padding: 0;
@@ -2612,10 +2615,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-toggle::after {
   content: '';
-  width: 7px;
-  height: 7px;
-  border-left: 2px solid;
-  border-bottom: 2px solid;
+  width: calc(var(--drawer-toggle-size) * 7 / 24);
+  height: calc(var(--drawer-toggle-size) * 7 / 24);
+  border-left: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
+  border-bottom: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
   rotate: var(--drawer-arrow);
   transition: rotate var(--drawer-duration) ease;
 }
@@ -2666,7 +2669,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
-.shortcut-drawer-panel .tb {
+:is(.shortcut-drawer-panel, .drawer-preview) .tb {
   flex: none;
   width: var(--tb-w);
   height: var(--tb-w);
@@ -2674,12 +2677,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   cursor: pointer;
   touch-action: var(--drawer-pan);
 }
+.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 .drawer-shortcut > * { pointer-events: none; }
 .shortcut-drawer-list > .tb {
   --drawer-icon-size: calc(var(--tb-w) * 20 / 44);
   font-size: clamp(7px, calc(var(--tb-w) / 4), 14px);
   gap: min(2px, calc((var(--tb-w) - 22px) / 11));
-  background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.65));
+  background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.8));
 }
 .shortcut-drawer-list > .tb > * {
   opacity: var(--drawer-content-opacity, 1);
@@ -2703,7 +2707,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-color: currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud > .shortcut-drawer { --drawer-duration: 0ms; }
+  .shortcut-drawer { --drawer-duration: 0ms; }
 }
 .shortcut-plus {
   width: min(14px, var(--drawer-icon-size));

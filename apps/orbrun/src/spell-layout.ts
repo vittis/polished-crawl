@@ -4,7 +4,7 @@ import { editGlyph } from './glyphs'
 import { commandTileId, tileCanvas } from './overlays'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, defaultSettings, type ShortcutDrawerDirection } from './settings'
 import type { Spell } from './spell-bar'
-import { SpellReorder } from './spell-reorder'
+import { TileReorder } from './tile-reorder'
 import { ShortcutDrawerPosition, type DrawerBounds } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { layoutSlider } from './touch-layout-sizing'
@@ -132,7 +132,7 @@ export class SpellLayout {
       activate: () => this.edit(this.drawerToggle),
     })
   private drawerSpace?: { bounds: DrawerBounds; landscape: boolean; canvas: DrawerBounds }
-  private reorder = new SpellReorder(this.track, names => this.save({ order: mergeSpellOrder(this.prefs.order, names) }))
+  private reorder = new TileReorder(this.track, 'data-spell', names => this.save({ order: mergeSpellOrder(this.prefs.order, names) }))
   private buttons = new Map<string, HTMLButtonElement>()
   private view: SpellBarView | null = null
   private gd: Gamedata | null = null
@@ -190,7 +190,7 @@ export class SpellLayout {
       this.reorder.cancel()
       this.hooks.bookChanged()
       this.editArt.replaceChildren(spellCommandArt(gd, 20))
-      this.drawerArt.replaceChildren(spellCommandArt(gd, 26))
+      this.drawerArt.replaceChildren(spellCommandArt(gd, 16))
       const { scrollLeft, scrollTop } = this.track
       const tileSize = spellSize(this.prefs, mobile)
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, tileSize, () => this.hooks.tap(spell))]))
@@ -348,7 +348,7 @@ export function spellLayoutPanel({
     status.replaceChildren(h('strong', null, inspected), h('span', null, picked ? 'Choose a spell to swap with' : `${index + 1} of ${tiles.size}`))
     reset.disabled = prefs.order.length === 0
   }
-  const reorder = new SpellReorder(preview, (order, moved) => {
+  const reorder = new TileReorder(preview, 'data-spell', (order, moved) => {
     inspected = moved
     picked = null
     save({ order: mergeSpellOrder(prefs.order, order) })

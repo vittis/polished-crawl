@@ -1,5 +1,5 @@
 import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
-import { loadShortcuts, saveShortcuts } from './touch-shortcuts'
+import { loadShortcuts, saveDrawerShortcuts, saveShortcuts } from './touch-shortcuts'
 import { previewTouchShortcut } from './hud'
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
 import { settingsPanel } from './settings-panel'
@@ -1588,7 +1588,10 @@ export class FrontEnd {
 
   private editTouchLayout(initialTab: TouchLayoutTab = 'Tiles') {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
-    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts, { initialTab })
+    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, (layout, _settingsChanged, drawerOrder) => {
+      saveShortcuts(layout)
+      if (drawerOrder) saveDrawerShortcuts(drawerOrder)
+    }, { initialTab })
     window.addEventListener('resize', editor.refreshSize)
     this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
