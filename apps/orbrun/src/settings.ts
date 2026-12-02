@@ -89,6 +89,7 @@ export interface Settings {
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
   shortcutDrawerShowAdd: boolean
+  shortcutDrawerHideToggle: boolean
   shortcutDrawerToggleSize: number
   shortcutDrawerSize: number
   shortcutDrawerSpacing: number
@@ -192,6 +193,7 @@ export const defaultSettings: Settings = {
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
   shortcutDrawerShowAdd: true,
+  shortcutDrawerHideToggle: false,
   shortcutDrawerToggleSize: 100,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,

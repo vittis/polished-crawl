@@ -298,6 +298,7 @@
   justify-content: space-between;
   font-size: 12px;
 }
+.spell-drawer-options label[hidden] { display: none; }
 .spell-drawer-options label:has(input) { justify-content: start; }
 .spell-hold-help {
   margin: 0 8px 4px;

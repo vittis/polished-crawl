@@ -18,13 +18,13 @@ type Range = typeof SHORTCUT_SIZE_PERCENT
 
 type Preferences = {
   rows: 1 | 2; order: string[]; showKeys: boolean
-  detached: boolean; drawerOpen: boolean; direction: ShortcutDrawerDirection; visibleCount: number
+  detached: boolean; drawerOpen: boolean; hideToggle: boolean; direction: ShortcutDrawerDirection; visibleCount: number
   tileScale: number; tileSpacing: number
   holdToEdit: boolean // Saved key for hiding the detached drawer's edit button.
 }
 type LayoutOptions = Omit<Preferences, 'drawerOpen' | 'order'>
 const DEFAULT_SPELL_LAYOUT: LayoutOptions = {
-  rows: 1, showKeys: false, detached: false,
+  rows: 1, showKeys: false, detached: false, hideToggle: false,
   direction: 'Right', visibleCount: defaultSettings.shortcutDrawerVisibleCount,
   tileScale: 100, tileSpacing: 2, holdToEdit: false,
 }
@@ -45,6 +45,7 @@ function load(): Preferences {
       showKeys: saved.showKeys === true,
       detached: saved.detached === true,
       drawerOpen: saved.drawerOpen !== false,
+      hideToggle: saved.hideToggle === true,
       direction: SHORTCUT_DRAWER_DIRECTIONS.includes(saved.direction) ? saved.direction : defaults.direction,
       visibleCount: SHORTCUT_DRAWER_VISIBLE_COUNTS.includes(saved.visibleCount) ? saved.visibleCount : defaults.visibleCount,
       tileScale: readRange(saved.tileScale, defaults.tileScale, SHORTCUT_SIZE_PERCENT),
@@ -174,7 +175,7 @@ export class SpellLayout {
   }
 
   closeDrawer() {
-    if (this.drawerPanel.inert) return false
+    if (this.drawerToggle.hidden || this.drawerPanel.inert) return false
     this.setDrawerOpen(false)
     return true
   }
@@ -247,7 +248,7 @@ export class SpellLayout {
   }
 
   private updateDrawerOpen() {
-    const open = this.prefs.detached && this.prefs.drawerOpen
+    const open = this.prefs.detached && (this.prefs.hideToggle || this.prefs.drawerOpen)
     if (this.drawerPanel.inert === !open) return
     if (!open) {
       this.reorder.cancel()
@@ -263,6 +264,7 @@ export class SpellLayout {
     setSpellGrid(surface, this.prefs, spellSize(this.prefs, this.mobile))
     surface.classList.toggle('spell-keys', showKeys)
     this.launcher.hidden = detached && holdToEdit
+    this.drawerPosition.setToggleHidden(detached && this.prefs.hideToggle)
     if (detached && this.track.parentElement !== this.drawerPanel) {
       this.track.append(this.launcher)
       this.drawerPanel.append(this.track)
@@ -303,6 +305,7 @@ export class SpellLayout {
     this.hooks.edit(() => {
       if (!this.view?.commands) return
       if (!this.prefs.detached) return this.launcher
+      if (this.drawerToggle.hidden) return this.launcher.hidden ? this.track : this.launcher
       return !wasDetached || this.launcher.hidden ? this.drawerToggle : opener
     })
   }
@@ -371,6 +374,10 @@ export function spellLayoutPanel({
   const refreshPreview = () => {
     body.classList.toggle('spell-keys', prefs.showKeys)
     drawerOptions.disabled = !prefs.detached
+    hideToggle.element.hidden = hideToggleHelp.hidden = !prefs.detached
+    hideEditHelp.textContent = prefs.hideToggle
+      ? 'Use Edit touch layout to reopen this menu.'
+      : 'You can still open the edit menu by pressing and holding the drawer toggle.'
     preview.style.setProperty('--spell-height-limit', prefs.detached || dockedHeightLimit === undefined ? '' : Math.max(1, dockedHeightLimit) + 'px')
     setSpellGrid(preview, prefs, spellSize(prefs, mobile))
     visibleLabel.textContent = prefs.direction === 'Up' || prefs.direction === 'Down' ? 'Visible spells per column' : 'Visible spells per row'
@@ -394,7 +401,7 @@ export function spellLayoutPanel({
     input.addEventListener('change', () => { reorder.cancel(); save({ rows }); refreshPreview() })
     return { input, element: h('label', null, input, rows === 1 ? 'One row' : 'Two rows') }
   }
-  const toggle = (field: 'showKeys' | 'detached' | 'holdToEdit', label: string, describedBy?: string) => {
+  const toggle = (field: 'showKeys' | 'detached' | 'holdToEdit' | 'hideToggle', label: string, describedBy?: string) => {
     const input = h('input', { type: 'checkbox', 'aria-describedby': describedBy })
     input.checked = prefs[field]
     input.addEventListener('change', () => { save({ [field]: input.checked }); refreshPreview() })
@@ -404,6 +411,10 @@ export function spellLayoutPanel({
   const twoRows = rowChoice(2)
   const detach = toggle('detached', 'Detach spell bar')
   const hideEdit = toggle('holdToEdit', 'Hide edit button', 'spell-hold-help')
+  const hideEditHelp = h('p', { id: 'spell-hold-help', class: 'spell-hold-help' })
+  const hideToggle = toggle('hideToggle', 'Hide open/close toggle', 'spell-hide-toggle-help')
+  const hideToggleHelp = h('p', { id: 'spell-hide-toggle-help', class: 'spell-hold-help' },
+    'The spell bar stays open and locked in place. To move or close it again, reopen this menu and turn this option off.')
   const showKeys = toggle('showKeys', 'Show cast keys')
   const tileScale = dimension('tileScale', 'Spell tile size', SHORTCUT_SIZE_PERCENT, '%')
   const tileSpacing = dimension('tileSpacing', 'Spell tile spacing', SHORTCUT_SPACING, ' px')
@@ -416,8 +427,7 @@ export function spellLayoutPanel({
   const visibleLabel = h('span')
   const drawerOptions = h('fieldset', { class: 'spell-drawer-options' },
     h('label', null, 'Spell drawer direction', direction), h('label', null, visibleLabel, visibleCount),
-    hideEdit.element,
-    h('p', { id: 'spell-hold-help', class: 'spell-hold-help' }, 'You can still open the edit menu by pressing and holding the drawer toggle.'))
+    hideToggle.element, hideToggleHelp, hideEdit.element, hideEditHelp)
   const resetDefaults = h('button', { type: 'button', class: 'layout-reset', onclick: () => {
     reorder.cancel()
     save({ ...DEFAULT_SPELL_LAYOUT, order: [] })
@@ -430,6 +440,7 @@ export function spellLayoutPanel({
     twoRows.input.checked = prefs.rows === 2
     detach.input.checked = prefs.detached
     hideEdit.input.checked = prefs.holdToEdit
+    hideToggle.input.checked = prefs.hideToggle
     showKeys.input.checked = prefs.showKeys
     direction.value = prefs.direction
     visibleCount.value = String(prefs.visibleCount)
