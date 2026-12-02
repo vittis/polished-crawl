@@ -302,6 +302,7 @@
   gap: 8px;
 }
 .drawer-editor-controls label:has(select) { justify-content: space-between; }
+.drawer-editor-controls .drawer-editor-reminder { margin: 0 0 4px; }
 .drawer-editor-controls .size-control {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(58px, 1fr) 5ch;

@@ -63,7 +63,10 @@ export function touchDrawerEditor(
     h('p', { class: 'drawer-editor-reminder' }, 'In game, hold a shortcut to change or unmap it.'))
 
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
-  const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value }, String(value))))
+  const visibleHelp = h('p', { id: 'drawer-visible-buttons-help', class: 'drawer-editor-reminder' },
+    'Scroll the drawer to see more buttons.')
+  const visibleCount = h('select', { 'aria-describedby': visibleHelp.id },
+    ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value }, String(value))))
   const showAdd = h('input', { type: 'checkbox' })
   direction.addEventListener('change', () => {
     draft.shortcutDrawerDirection = direction.value as ShortcutDrawerDirection
@@ -95,6 +98,7 @@ export function touchDrawerEditor(
   const controls = h('div', { class: 'drawer-editor-controls' },
     h('label', null, 'Direction', direction),
     h('label', null, 'Visible buttons', visibleCount),
+    visibleHelp,
     h('label', { class: 'drawer-show-add' }, showAdd, 'Always show Add'),
     sliders.map(({ slider }) => slider.element),
     h('button', { type: 'button', class: 'layout-reset', onclick: () => {
