@@ -254,6 +254,8 @@
 .layout-panels-options { gap: 14px; padding-inline: 10px; }
 .panels-preview, .panels-picker { width: min(100%, 420px); margin: 0 auto; }
 .panels-preview figcaption { margin-bottom: 7px; color: var(--ink-dim); font-size: 12px; }
+.panels-preview-toggle { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 4px; cursor: pointer; }
+.panels-preview-toggle input { margin: 0; accent-color: var(--gold-bright); }
 .panels-mock {
   position: relative;
   display: grid;

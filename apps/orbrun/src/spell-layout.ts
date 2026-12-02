@@ -419,11 +419,11 @@ export function spellLayoutPanel({
   refreshPreview()
   return {
     panel: body, cancelDrag: () => reorder.cancel(),
-    dockedPreview(sample: boolean) {
-      if (prefs.detached || (!sample && !spells.length)) return null
+    get hasAttachedSpells() { return !prefs.detached && spells.length > 0 },
+    dockedPreview() {
       const size = spellSize(prefs, true)
       const track = h('div', { class: 'spell-track' },
-        sample && !spells.length
+        !spells.length
           ? ['CMD_CAST_SPELL', 'CMD_EVOKE', 'CMD_QUIVER_ITEM', 'CMD_FORCE_CAST_SPELL'].map(id => h('span', { class: 'spell-tile' }, touchShortcutIcon(id)))
           : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
       const settingsIcon = h('span', { class: 'spell-settings', 'aria-hidden': 'true' },

@@ -31,9 +31,14 @@ function sampleCharacter() {
 export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>, panelState?: () => GameState | undefined) {
   let layout = initial.touchPanelLayout
   let sample: GameState | undefined
+  let previewSpells: boolean | undefined
   const statPreview = h('div', { class: 'stats', role: 'group', 'aria-label': 'Character panel preview' })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
+  const showSpellBar = h('input', { type: 'checkbox', onchange: () => {
+    previewSpells = showSpellBar.checked
+    refresh()
+  } })
   const measure = h('span', { class: 'panels-mock-measure', 'aria-hidden': 'true' })
   const previewLabel = h('figcaption', { id: 'touch-panels-preview-caption' }, 'Portrait preview')
   const controls = h('div', { class: 'panels-mock-controls', 'aria-hidden': 'true' },
@@ -53,7 +58,8 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
         h('span', { class: 'panels-choice-caption' }, caption))
     })))
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' },
-    h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, previewLabel, mock), picker)
+    h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, previewLabel, mock,
+      h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar')), picker)
   statPreview.style.fontSize = initial.characterPanelScale + 'em'
 
   function refresh() {
@@ -70,7 +76,8 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     statPreview.replaceChildren(...stats.rows.slice(0, 7).map(row => paintRow(row)))
     const log = paneRows(state.messages, 3 - Number(state.messages.more), Math.floor(logPreview.clientWidth / advance))
     logPreview.replaceChildren(...log.lines.map(row => paintRow(row)), ...(log.more.length ? [paintRow(log.more)] : []))
-    const bar = spells.dockedPreview(useSample)
+    showSpellBar.checked = previewSpells ?? spells.hasAttachedSpells
+    const bar = showSpellBar.checked ? spells.dockedPreview() : null
     spellPreview.replaceChildren(...(bar ? [bar] : []))
     spellPreview.hidden = !bar
   }
