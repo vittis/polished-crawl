@@ -9,7 +9,7 @@ import { TileReorder } from './tile-reorder'
 import { editDrawerShortcut } from './touch-action-picker'
 import { SLOT_CELLS } from './touch-arrangement'
 import { layoutSlider } from './touch-layout-sizing'
-import { shortcutDrawerAddButton, ShortcutDrawerPosition, styleShortcutDrawer } from './touch-shortcut-drawer'
+import { shortcutDrawerAddButton, ShortcutDrawerPosition, showShortcutDrawerAdd, styleShortcutDrawer } from './touch-shortcut-drawer'
 import { SHORTCUTS, showsQuiveredArt } from './touch-shortcuts'
 
 const PREVIEW_INSET = 6
@@ -75,7 +75,7 @@ export function touchDrawerEditor(
   })
   showAdd.addEventListener('change', () => {
     draft.shortcutDrawerShowAdd = showAdd.checked
-    add.hidden = !showAdd.checked
+    updateAddVisibility()
   })
   const sliders = ([
     ['shortcutDrawerSize', 'Button size', SHORTCUT_SIZE_PERCENT, '%'],
@@ -117,6 +117,10 @@ export function touchDrawerEditor(
     trash.disabled = !picked || rail.inert
   }
 
+  function updateAddVisibility() {
+    add.hidden = !showShortcutDrawerAdd(draft, tiles.size)
+  }
+
   function paintTile(tile: HTMLButtonElement, id: string) {
     renderTile(tile, id, SLOT_CELLS[0], null)
     tile.classList.add('drawer-shortcut')
@@ -144,6 +148,7 @@ export function touchDrawerEditor(
     const restoreFocus = document.activeElement === tile || document.activeElement === trash
     tiles.delete(tile.dataset.shortcutIndex!)
     tile.remove()
+    updateAddVisibility()
     picked = undefined
     updateSelection()
     if (restoreFocus) (order()[0] ?? toggle).focus({ preventScroll: true })
@@ -158,6 +163,7 @@ export function touchDrawerEditor(
     }, id => {
       if (id === null) return
       const tile = appendTile(id)
+      updateAddVisibility()
       picked = undefined
       updateSelection()
       opened.dialog.addEventListener('close', () => tile.focus(), { once: true })
@@ -168,6 +174,7 @@ export function touchDrawerEditor(
 
   function refreshPreview() {
     reorder.cancel()
+    updateAddVisibility()
     geometry = styleShortcutDrawer(preview, draft)
     const { direction } = geometry
     const vertical = direction === 'Up' || direction === 'Down'
@@ -197,7 +204,6 @@ export function touchDrawerEditor(
     direction.value = draft.shortcutDrawerDirection
     visibleCount.value = String(draft.shortcutDrawerVisibleCount)
     showAdd.checked = draft.shortcutDrawerShowAdd
-    add.hidden = !showAdd.checked
     for (const { key, slider } of sliders) slider.set(draft[key])
     refreshPreview()
   }

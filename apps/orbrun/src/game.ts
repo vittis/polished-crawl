@@ -1085,7 +1085,7 @@ export class GameScreen {
     const dungeonInput = this.ctx.mode === 'command' || this.ctx.mode === 'targeting' || passing
     const shortcutsAvailable = st.phase === 'playing' && dungeonInput && !this.mapShown
       && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
-    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
+    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata, settings)
     // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style

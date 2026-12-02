@@ -23,6 +23,10 @@ export function shortcutDrawerAddButton(disabled = false) {
   }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
 }
 
+export function showShortcutDrawerAdd(settings: Settings, shortcutCount: number) {
+  return settings.shortcutDrawerShowAdd || shortcutCount < settings.shortcutDrawerVisibleCount
+}
+
 export function styleShortcutDrawer(drawer: HTMLElement, settings: Settings): DrawerGeometry {
   const size = Math.round(TOUCH_BUTTON_H * settings.shortcutDrawerSize / 100)
   const gap = settings.shortcutDrawerSpacing

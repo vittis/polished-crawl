@@ -269,13 +269,6 @@
 }
 .drawer-preview-trash[data-drop-ready] { opacity: 1; }
 .drawer-preview .shortcut-drawer-list { position: relative; }
-.drawer-preview .shortcut-drawer-panel[inert] {
-  opacity: 0.25;
-  transform: none;
-  visibility: visible;
-  transition: opacity var(--drawer-duration) ease;
-  pointer-events: none;
-}
 .touch-layout-editor .drawer-preview .tb { min-height: 0; }
 .drawer-preview .tb[aria-pressed="true"] { border-color: var(--gold); }
 .drawer-preview .tile-drag-origin { opacity: 0.2; }

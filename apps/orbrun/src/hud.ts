@@ -9,7 +9,7 @@ import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, HOLD_MS, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, touchLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
 import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS } from './touch-shortcuts'
-import { shortcutDrawerAddButton, ShortcutDrawerPosition, styleShortcutDrawer } from './touch-shortcut-drawer'
+import { shortcutDrawerAddButton, ShortcutDrawerPosition, showShortcutDrawerAdd, styleShortcutDrawer } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
 import { editDrawerShortcut } from './touch-action-picker'
@@ -516,17 +516,13 @@ export class Hud {
 
   placeShortcutDrawer(bounds: { left: number; top: number; bottom: number } | null | undefined, grid: GridHost, portrait: boolean | undefined, settings: Settings) {
     const { left, right, top, bottom } = grid.insets
-    if (!this.drawerAdd.hidden && !settings.shortcutDrawerShowAdd && document.activeElement === this.drawerAdd) {
-      this.drawerToggle.focus({ preventScroll: true })
-    }
-    this.drawerAdd.hidden = !settings.shortcutDrawerShowAdd
     const geometry = styleShortcutDrawer(this.shortcutDrawer, settings)
     this.drawerPosition.place(bounds, portrait === undefined ? null : {
       left, right: grid.width - right, top, bottom: grid.height - bottom,
     }, portrait === false, geometry)
   }
 
-  renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null) {
+  renderShortcutDrawer(available: boolean, ctx: Context, gd: Gamedata | null, settings: Settings) {
     const visible = available && this.drawerPosition.placed
     if (this.shortcutDrawer.hidden !== !visible) {
       this.shortcutDrawer.hidden = !visible
@@ -538,6 +534,11 @@ export class Hud {
       }
     }
     if (!visible) return
+    const hideAdd = !showShortcutDrawerAdd(settings, this.drawerShortcuts.length)
+    if (this.drawerAdd.hidden !== hideAdd) {
+      if (hideAdd && document.activeElement === this.drawerAdd) this.drawerToggle.focus({ preventScroll: true })
+      this.drawerAdd.hidden = hideAdd
+    }
     const editable = ctx.mode === 'command'
     if (this.drawerEditable !== editable) {
       this.drawerEditable = editable
