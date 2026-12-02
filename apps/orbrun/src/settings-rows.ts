@@ -88,7 +88,7 @@ export function rowOff(r: SettingRow, s: Settings = getSettings()): boolean {
 const MESSAGE_LINES_PHONE = 4
 const MESSAGE_LINES_CRAWL = 6
 /** The message lines `s` asks for: its own, or Auto's for this device and the `server`'s layout. */
-export function messageLinesOf(s: Settings, server: number, phone = s.layoutPreset === 'Auto' ? isPhone() : s.layoutPreset === 'Phone portrait' || s.layoutPreset === 'Phone landscape'): number {
+export function messageLinesOf(s: Pick<Settings, 'messageLines' | 'layoutPreset'>, server: number, phone = s.layoutPreset === 'Auto' ? isPhone() : s.layoutPreset === 'Phone portrait' || s.layoutPreset === 'Phone landscape'): number {
   return s.messageLines || (phone ? MESSAGE_LINES_PHONE : server)
 }
 /** what the game's server last asked for (`setAutoMessageLines`), which the row's Auto reads off a phone */
@@ -221,7 +221,7 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
   interfaceRow('Touch controls', 'Tap character panel', 'tapCharacterPanel', [true, false], 'Tap your character stats to open Innate Abilities.', v => v ? 'On' : 'Off'),
   interfaceRow('Touch controls', 'Tap message log', 'tapMessageLog', [true, false], 'Tap the message log to open Message History.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Action panel', 'showActionPanel', [true, false], 'Show the shortcut panel with the game menu, wands and other usable items.', v => v ? 'On' : 'Off'),
-  interfaceRow('HUD', 'Character panel scale', 'characterPanelScale', percentSteps(60, 150, 10), 'Resize the character stats panel, including its bars and portrait.', percent),
+  interfaceRow('HUD', 'Character panel scale', 'characterPanelScale', percentSteps(60, 150, 10), 'Scale the character text, bars and portrait. Set the width for touch layouts in the Panels tab of the touch layout editor.', percent),
   interfaceRow('HUD', 'Character portrait', 'showCharacterPortrait', [false, true], 'Show your character sprite beside the stats in the corner.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Nearby monsters', 'showNearbyMonsters', [true, false], 'Show nearby monsters. Click or tap a portrait to inspect it.', v => v ? 'On' : 'Off'),
   interfaceRow('Minimap', 'Minimap', 'showMinimap', [false, true], 'Show the explored level during play. Tap the minimap to open the full level map.', v => v ? 'On' : 'Off'),

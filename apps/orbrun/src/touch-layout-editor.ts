@@ -1,6 +1,8 @@
-import type { TouchControlSpace } from './grid/mobile'
+import type { GameState } from '@orbrun/webtiles'
+import type { TouchControlSpace, TouchPanelPreview } from './grid/mobile'
 import type { TouchCell } from './bindings'
 import { touchLayoutSizing } from './touch-layout-sizing'
+import { touchLayoutPanels } from './touch-layout-panels'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
 import { getSettings, saveSettings } from './settings'
@@ -10,23 +12,35 @@ import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './to
 import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, loadDrawerShortcuts, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
+const LAST_TAB_KEY = 'orbrun.touch-layout-tab'
+const TOUCH_LAYOUT_TABS = ['Tiles', 'Size', 'Drawer', 'Spells', 'Panels'] as const
 let tipDismissedForPage = false
+let lastTab: TouchLayoutTab = 'Tiles'
 
 function tipDismissed() {
   try { return tipDismissedForPage || localStorage.getItem(TIP_DISMISSED_KEY) === '1' }
   catch { return tipDismissedForPage }
 }
 
-export type TouchLayoutTab = 'Tiles' | 'Size' | 'Drawer' | 'Spells'
+export type TouchLayoutTab = typeof TOUCH_LAYOUT_TABS[number]
+
+function restoreTab() {
+  try {
+    const stored = localStorage.getItem(LAST_TAB_KEY)
+    return TOUCH_LAYOUT_TABS.find(tab => tab === stored) ?? lastTab
+  } catch { return lastTab }
+}
 
 /** Keep edits in the dialog until it closes. */
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean, drawerOrder?: string[]) => void,
-  {
-    initialTab = 'Tiles', spells = spellLayoutPanel(), drawerShortcuts = loadDrawerShortcuts(),
-  }: { initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; drawerShortcuts?: readonly string[] } = {},
+  { initialTab = restoreTab(), spells = spellLayoutPanel(), drawerShortcuts = loadDrawerShortcuts(), panelState, panelLayout, panelPortrait }: {
+    initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
+    panelLayout?: TouchPanelPreview; panelPortrait?: HTMLCanvasElement; drawerShortcuts?: readonly string[]
+  } = {},
 ) {
+  let activeTab = initialTab
   const draft = [...current.slots]
   let holds = { ...current.holds }
   let arrangement = current.arrangement
@@ -274,7 +288,9 @@ export function editTouchLayout(
   }
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
-  const drawer = touchDrawerEditor(host, getSettings(), drawerShortcuts, renderTile)
+  const initial = getSettings()
+  const panels = touchLayoutPanels(initial, spells, panelState, panelLayout, panelPortrait)
+  const drawer = touchDrawerEditor(host, initial, drawerShortcuts, renderTile)
   dialog.addEventListener('close', drawer.disconnect, { once: true })
   sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
@@ -291,13 +307,17 @@ export function editTouchLayout(
   function close() {
     if (!dialog.open) return
     spells.cancelDrag()
+    panels.cancelDrag()
     drawer.cancelDrag()
     drawer.closePicker()
+    lastTab = activeTab
+    try { localStorage.setItem(LAST_TAB_KEY, lastTab) } catch { /* Keep the tab for this page. */ }
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
     const drawerChanged = drawer.apply(settings)
-    const settingsChanged = sizingChanged || drawerChanged
+    const panelsChanged = panels.apply(settings)
+    const settingsChanged = sizingChanged || drawerChanged || panelsChanged
     if (settingsChanged) saveSettings(settings)
     const layout = snapshot()
     const drawerOrder = drawer.editedOrder()
@@ -315,7 +335,9 @@ export function editTouchLayout(
         if (panel.hidden) {
           if (!nameForm.hidden) finishNaming()
           spells.cancelDrag()
+          panels.cancelDrag()
           drawer.cancelDrag()
+          activeTab = label
           for (const item of tabs) {
             const active = item.tab === tab
             item.panel.hidden = !active
@@ -323,6 +345,7 @@ export function editTouchLayout(
             item.tab.setAttribute('aria-selected', String(active))
           }
           if (panel === sizing.panel) sizing.refresh()
+          if (panel === panels.panel) panels.refresh()
           if (panel === drawer.panel) drawer.refreshQuiveredArt()
         }
         tab.focus({ preventScroll: true })
@@ -334,8 +357,25 @@ export function editTouchLayout(
   const tiles = layoutTab('Tiles', workspace)
   const size = layoutTab('Size', sizing.panel)
   spells.panel.id = 'touch-layout-spells'
-  const tabs = [tiles, size, layoutTab('Drawer', drawer.panel), layoutTab('Spells', spells.panel)]
-  const tabList = h('div', { class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
+  const tabs = [tiles, size, layoutTab('Drawer', drawer.panel), layoutTab('Spells', spells.panel), layoutTab('Panels', panels.panel)]
+  const tabList = h('div', { id: 'touch-layout-tabs', class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
+  const scrollButton = (direction: -1 | 1, label: string, glyph: string) => h('button', {
+    class: 'layout-tab-scroll', type: 'button', 'aria-label': label, 'aria-controls': tabList.id,
+    onclick: () => tabList.scrollBy({ left: direction * tabList.clientWidth }),
+  }, glyph)
+  const previousTabs = scrollButton(-1, 'Scroll tabs left', '‹')
+  const nextTabs = scrollButton(1, 'Scroll tabs right', '›')
+  const tabStrip = h('div', { class: 'layout-tab-strip' }, previousTabs, tabList, nextTabs)
+  function updateTabEdges() {
+    previousTabs.setAttribute('aria-disabled', String(tabList.scrollLeft <= 1))
+    nextTabs.setAttribute('aria-disabled', String(tabList.scrollWidth - tabList.clientWidth - tabList.scrollLeft <= 1))
+  }
+  function refreshTabStrip() {
+    // Measure against the whole strip so the arrows themselves cannot create overflow.
+    tabStrip.classList.toggle('overflowing', tabList.scrollWidth > tabStrip.clientWidth)
+    updateTabEdges()
+  }
+  tabList.addEventListener('scroll', updateTabEdges)
   tabList.addEventListener('keydown', ev => {
     const current = tabs.findIndex(({ tab }) => tab === ev.target)
     if (current < 0) return
@@ -351,20 +391,31 @@ export function editTouchLayout(
     tabs[next].tab.click()
   })
   dialog.append(
-    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Close layout editor', onclick: close }, '×')),
+    h('header', null, tabStrip, h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Close layout editor', onclick: close }, '×')),
     ...tabs.map(({ panel }) => panel),
   )
   refresh()
   const initialFocus = initialTab === 'Tiles' ? slotButtons[0] : tabs.find(({ label }) => label === initialTab)!.tab
   showTouchActionDialog(host, dialog, initialFocus)
+  refreshTabStrip()
+  const tabResize = new ResizeObserver(refreshTabStrip)
+  tabResize.observe(tabStrip)
+  dialog.addEventListener('close', () => {
+    tabResize.disconnect()
+    panels.disconnect()
+  }, { once: true })
   if (initialTab === 'Size') sizing.refresh()
+  if (initialTab === 'Drawer') drawer.refreshQuiveredArt()
+  if (initialTab === 'Panels') panels.refresh()
   if (initialTab !== 'Tiles') initialFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return {
     dialog,
     close,
-    refreshSize() {
+    refreshGeometry() {
       if (!sizing.panel.hidden) sizing.refresh()
+      panels.refresh()
     },
+    refreshPanels: panels.refresh,
     refreshQuiveredArt() {
       paintSlots(showsQuiveredArt)
       picker.refreshQuiveredArt()

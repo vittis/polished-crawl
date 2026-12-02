@@ -1586,16 +1586,16 @@ export class FrontEnd {
     this.list({ cls: 'settings-list', title: 'Settings', lede: 'They are kept on this device.', rows })
   }
 
-  private editTouchLayout(initialTab: TouchLayoutTab = 'Tiles') {
+  private editTouchLayout(initialTab?: TouchLayoutTab) {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
     const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, (layout, _settingsChanged, drawerOrder) => {
       saveShortcuts(layout)
       if (drawerOrder) saveDrawerShortcuts(drawerOrder)
     }, { initialTab })
-    window.addEventListener('resize', editor.refreshSize)
+    window.addEventListener('resize', editor.refreshGeometry)
     this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
-      window.removeEventListener('resize', editor.refreshSize)
+      window.removeEventListener('resize', editor.refreshGeometry)
       if (this.layoutEditor === editor) this.layoutEditor = undefined
     }, { once: true })
     return editor.dialog

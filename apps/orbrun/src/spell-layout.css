@@ -264,6 +264,7 @@
   text-underline-offset: 2px;
 }
 .spell-layout-body button:disabled { opacity: 0.45; cursor: default; }
+.spell-layout-body > .layout-reset { justify-self: start; }
 .spell-layout-body .spell-order-grid {
   padding: 4px;
   scrollbar-width: thin;

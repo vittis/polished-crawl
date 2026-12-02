@@ -825,7 +825,7 @@ for (const [layout, width, height, hasTouch] of [
   test.describe(layout, () => {
     test.use({ viewport: { width, height }, screen: { width, height }, hasTouch })
 
-    test('character panel scale shrinks the stats and portrait in place and persists', async ({ page }) => {
+    test('character panel scale resizes the text and portrait in place and persists', async ({ page }) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem('orbrun.settings')) {
           localStorage.setItem('orbrun.settings', JSON.stringify({ showCharacterPortrait: true, showNearbyMonsters: true }))
@@ -877,7 +877,8 @@ for (const [layout, width, height, hasTouch] of [
       const after = await measure()
       const anchor = hasTouch ? 'left' : 'right'
       expect(after[anchor]).toBeCloseTo(before[anchor], 0)
-      for (const dimension of ['width', 'font', 'row', 'portrait'] as const) {
+      expect(after.width / before.width).toBeCloseTo(hasTouch ? 1 : 0.8, 2)
+      for (const dimension of ['font', 'row', 'portrait'] as const) {
         expect(after[dimension] / before[dimension], dimension).toBeCloseTo(0.8, 2)
       }
       await expect(messages).toHaveCSS('font-size', messageFont)

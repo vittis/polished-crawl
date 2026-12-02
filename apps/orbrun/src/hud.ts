@@ -30,7 +30,7 @@ import type { Button, DiagonalButton, PadKind, VirtualButton } from './gamepad'
 import type { InputDevice } from './game'
 import { chatCaptionHeight, PORTRAIT_MAP_COLS, TOUCH_BUTTON_H, TOUCH_BUTTON_W, isPortrait, type CellRect, type GameLayout } from './grid/console'
 import type { GridHost } from './grid/host'
-import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon } from './grid/mobile'
+import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, mobilePortraitCols, type MobileDungeon, type TouchPanelPreview } from './grid/mobile'
 import type { Spell } from './spell-bar'
 import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
@@ -343,6 +343,8 @@ export class Hud {
     })
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout> & { source: TouchLayoutTab | 'settings' }
+  private panelPreviewState?: GameState
+  private panelPreview?: TouchPanelPreview
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
   get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
   closeLayoutEditor() {
@@ -351,9 +353,6 @@ export class Hud {
   }
 
   floatingInteract = false
-  private readonly editLayout = h('button', {
-    type: 'button', class: 'layout-launcher', title: 'Edit touch layout', 'aria-label': 'Edit touch layout', 'aria-haspopup': 'dialog',
-  }, h('span', { class: 'layout-mark', 'aria-hidden': 'true' }, ...TILE_POSITIONS.pair.map(() => h('i'))))
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
   private touchPointers = new Map<HTMLElement, TouchPress>()
@@ -408,7 +407,7 @@ export class Hud {
     this.minimapButton.style.setProperty('--minimap-background-opacity', (settings.minimapBackgroundOpacity * 100) + '%')
   }
 
-  openLayoutEditor(initialTab: TouchLayoutTab = 'Tiles', settings?: {
+  openLayoutEditor(initialTab?: TouchLayoutTab, settings?: {
     preview: ReturnType<typeof shortcutPreview>
     spells: readonly Spell[]
     gd: Gamedata | null
@@ -425,8 +424,12 @@ export class Hud {
       this.shortcuts = layout
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
-    }, { initialTab, drawerShortcuts: this.drawerShortcuts, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd) })
-    this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab })
+    }, {
+      initialTab, drawerShortcuts: this.drawerShortcuts, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd),
+      panelState: () => this.panelPreviewState, panelLayout: (settings, spellHeight) => this.panelPreview?.(settings, spellHeight),
+      panelPortrait: this.portraitCanvas,
+    })
+    this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab ?? 'Tiles' })
     editor.dialog.addEventListener('close', () => {
       if (this.editor !== editor) return
       this.editor = undefined
@@ -580,10 +583,9 @@ export class Hud {
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
   }
 
-  constructor(host: HTMLElement, hooks: HudHooks, private fullscreenButton?: HTMLButtonElement) {
+  constructor(private gameRoot: HTMLElement, hooks: HudHooks) {
     this.hooks = hooks
     this.root = h('div', { class: 'hud' })
-    this.editLayout.addEventListener('click', () => this.openLayoutEditor())
     this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
     this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer, this.spellLayout.drawer)
     this.minimapButton.append(this.minimapCanvas, this.minimapWindow)
@@ -593,7 +595,7 @@ export class Hud {
     this.monsters.addEventListener('pointermove', (ev) => this.showMonsterHover(ev))
     this.statuses.append(this.statusCanvas)
     this.statusR2d.mount(this.statusCanvas)
-    host.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip)
+    gameRoot.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip)
     this.minimap.mount(this.minimapCanvas)
     this.portrait.mount(this.portraitCanvas)
     this.panelTrack.append(this.panelCanvas)
@@ -616,6 +618,7 @@ export class Hud {
     let statsTouch = false
     this.stats.addEventListener('pointerdown', ev => { statsTouch = ev.isPrimary && ev.pointerType === 'touch' })
     this.stats.addEventListener('pointercancel', () => { statsTouch = false })
+    this.stats.addEventListener('scroll', () => this.dismissStatusTooltip())
     this.stats.addEventListener('click', () => {
       // Let the browser distinguish a tap from scrolling, including on browsers with MouseEvent clicks.
       if (!statsTouch) return
@@ -658,16 +661,17 @@ export class Hud {
    * the stats pane alone steps aside while the new-game chooser is up.
    */
   layout(host: GridHost, cells: GameLayout, free: CellRect, hidden: {
-    stats: boolean; sidebar: boolean; messages: boolean; levelMap?: boolean; portrait?: boolean; monsters?: boolean; actionPanel?: boolean; desktopMenu?: boolean; editTouchLayout?: boolean
-  }, characterPanelScale = 1, mobile: MobileDungeon | null = null) {
+    stats: boolean; sidebar: boolean; messages: boolean; levelMap?: boolean; portrait?: boolean; monsters?: boolean; actionPanel?: boolean; desktopMenu?: boolean
+  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview) {
     this.dismissStatusTooltip()
     this.cancelMonsterHover()
     this.host = host
     this.mobile = mobile
-    this.editLayout.hidden = !!hidden.editTouchLayout
-    this.editor?.refreshSize()
+    this.panelPreview = panelPreview
+    this.editor?.refreshGeometry()
     this.root.classList.toggle('mobile-dungeon', !!mobile)
     this.root.classList.toggle('mobile-landscape', !!mobile && !mobile.portrait)
+    this.stats.classList.toggle('scrollable-character-panel', !!mobile)
     const portrait = mobile?.portrait ?? isPortrait(host.grid)
     // Upright Dungeon has no minimap column. Give the enabled list room below the stats.
     const uprightList = !mobile && portrait && !this.minimapEnabled && !hidden.monsters && !cells.sidebar.w
@@ -679,7 +683,7 @@ export class Hud {
     this.touchbarH = null
     const statsOnRight = cells.stats.x > cells.view.x
     const maxStatsWidth = mobile ? cells.stats.w : host.grid.cols
-    const statsWidth = Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
+    const statsWidth = mobile ? cells.stats.w : Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
     this.statsCols = Math.max(0, mobile?.statsCols ?? Math.min(cells.stats.w, maxStatsWidth / characterPanelScale) - (cells.stackedDesktop ? 2 : 0))
     const statsX = cells.stats.x + (!mobile && (statsOnRight || cells.stackedDesktop) ? cells.stats.w - statsWidth : 0)
     const statsRect = { ...cells.stats, x: statsX, w: statsWidth }
@@ -688,8 +692,8 @@ export class Hud {
     this.stats.style.setProperty('--ch', this.statsRowPx + 'px')
     this.stats.style.fontSize = mobile ? mobile.statsFont + 'px' : ''
     this.messages.style.setProperty('--message-gutter', mobile?.portrait ? mobile.messageGutter + 'px' : '')
-    this.messages.style.fontSize = mobile ? mobile.text.fs + 'px' : ''
-    this.messages.style.setProperty('--ch', mobile ? mobile.text.ch + 'px' : '')
+    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : ''
+    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : '')
     const touchPortrait = mobile?.portrait ?? false
     this.monsters.style.fontSize = mobile ? (touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
     this.stats.style.setProperty('--character-panel-scale', String(characterPanelScale))
@@ -711,7 +715,7 @@ export class Hud {
     this.monsters.hidden = !!hidden.monsters
     // the portrait is a square as tall as the pane's rows for it (one row on a compact pane); the rows beside it start a cell after it
     const side = !hidden.portrait && cells.stats.w > 0 ? this.statsRowPx * (mobile ? 2 : PORTRAIT_ROWS) : 0
-    this.portraitCols = !side ? 0 : mobile ? Math.ceil(side / (mobile.text.cw * characterPanelScale)) + 1 :
+    this.portraitCols = !side ? 0 : mobile ? mobilePortraitCols(mobile.text, this.statsRowPx, characterPanelScale) :
       Math.min(cells.stats.w, Math.ceil(PORTRAIT_ROWS * host.grid.ch / host.grid.cw) + 1)
     const dpr = window.devicePixelRatio || 1
     if (side !== this.portraitPx || dpr !== this.portraitDpr) {
@@ -725,7 +729,7 @@ export class Hud {
     this.messages.hidden = hidden.messages || !cells.messages.h
     const at = host.px(free)
     this.freePx = { left: at.left, top: at.top, width: at.width, height: at.height }
-    this.placeFullscreen(this.statsKeys.length)
+    this.placeDesktopCornerControls(this.statsKeys.length)
     for (const bar of [this.actionbar, this.menubar]) bar.style.maxHeight = cells.stackedDesktop ? at.height + 'px' : ''
     // The menu strip spans the full view width.
     const viewPx = host.px(cells.view)
@@ -795,7 +799,6 @@ export class Hud {
     this.spellLayout.limitDockedHeight(mobile?.spellHeightLimit === undefined ? undefined : mobile.spellHeightLimit - MOBILE_GAP)
     if (mobile) {
       this.touchbar.classList.toggle('dock-interact', mobile.dockInteract)
-      this.touchbar.classList.toggle('edit-in-gap', mobile.editInGap)
       this.touchbar.classList.toggle('swapped', mobile.swapped)
       const css = this.touchbar.style
       css.setProperty('--mobile-left', mobile.left + 'px')
@@ -863,9 +866,9 @@ export class Hud {
     this.snapDue = true
   }
 
-  private placeFullscreen(statsRows: number) {
-    const { fullscreenButton: button, host, cells, freePx } = this
-    if (!button || !host || !cells || !freePx || this.mobile) return
+  private placeDesktopCornerControls(statsRows: number) {
+    const { host, cells, freePx } = this
+    if (!host || !cells || !freePx || this.mobile) return
     const portrait = isPortrait(host.grid)
     // In portrait the character sheet overlays the canvas. Its height follows the rendered rows.
     const top = portrait && !this.stats.hidden
@@ -874,8 +877,8 @@ export class Hud {
     const right = portrait
       ? this.sidebar.hidden ? 0 : host.width - host.px(cells.sidebar).left
       : host.width - freePx.left - freePx.width
-    button.style.setProperty('--fullscreen-view-top', top + 'px')
-    button.style.setProperty('--fullscreen-view-right', right + 'px')
+    this.gameRoot.style.setProperty('--fullscreen-view-top', top + 'px')
+    this.gameRoot.style.setProperty('--fullscreen-view-right', right + 'px')
   }
 
   status(text: string) {
@@ -916,6 +919,7 @@ export class Hud {
    */
   update(state: GameState, scene: Scene, ctx: Context, padKind: PadKind, gd: Gamedata | null, spectating: boolean, device: InputDevice, hints = true, padLabels?: BindingLabel[], holding?: HoldProgress | null, menus = false, panel = false, touch: TouchLabel[] | null = null, touchMode = ctx.mode) {
     if (!this.cells) return
+    this.panelPreviewState = state
     const drawn = this.panelKey + this.statusKey + this.portraitPx + this.minimapSize.w
     if (state.rev.player !== this.lastPlayerRev) {
       this.lastPlayerRev = state.rev.player
@@ -933,6 +937,7 @@ export class Hud {
     if (msgKey !== this.lastMsgKey) {
       this.lastMsgKey = msgKey
       this.renderMessages(state, spectating, typed)
+      this.editor?.refreshPanels()
     }
     this.renderMenus(ctx, padKind, menus && device === 'pad' && !spectating)
     // what takes a finger differs from what takes a mouse (styles.css .hud.touch)
@@ -984,7 +989,7 @@ export class Hud {
     if (!this.cells) return
     const mobile = this.mobile
     const corner = !mobile && !!this.host && isPortrait(this.host.grid)
-    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile)
+    const { rows, prev } = statsRows(state.player, state.options, this.bars, this.statsCols, this.portraitCols, corner, !!mobile, mobile?.compactCharacterPanel)
     this.bars = prev
     // the canvas keeps its drawing across the move; the rows beside it left its cells blank. Only the rows that read
     // differently are painted again: a turn changes a line or two, and a pane rebuilt whole is the page laid out again
@@ -997,7 +1002,9 @@ export class Hud {
     }
     if (this.statusTooltipAnchor && !this.stats.contains(this.statusTooltipAnchor)) this.dismissStatusTooltip()
     this.statsKeys = keys
-    this.placeFullscreen(rows.length)
+    this.stats.classList.toggle('character-panel-fits', !!mobile && !this.stats.hidden &&
+      this.stats.scrollWidth <= this.stats.clientWidth && this.stats.scrollHeight <= this.stats.clientHeight)
+    this.placeDesktopCornerControls(rows.length)
     // Status lights can wrap beyond the character pane's reserved rows.
     // Keep the 2.5D list and badges below its actual text as conditions change.
     const host = this.host
@@ -1897,7 +1904,6 @@ export class Hud {
     this.touchbar.classList.toggle('more-controls', mode === 'more')
     // Keep a pressed button's node and pointer capture when its caption or placement changes.
     const previous = new Map(Array.from(this.touchbar.children, el => [(el as HTMLElement).dataset.cell, el as HTMLElement]))
-    previous.delete(undefined) // The layout launcher has no gameplay cell.
     const byCell = new Map(labels?.map(l => [l.cell, l]))
     this.previewShortcut = deck ? shortcutPreview(byCell, gd) : undefined
     if (this.editor?.dialog.open) this.editor.refreshQuiveredArt()
@@ -1954,7 +1960,6 @@ export class Hud {
           byCell.set(cell, shortcutLabel(slots[index], cell, byCell, this.shortcuts.holds?.[index]))
           place([cell], row, 4 + col, size, size)
         })
-        if (!this.editLayout.parentElement) this.touchbar.append(this.editLayout)
       } else if (fire) {
         // Grow around the configured Fire shortcut so its original tile stays under the finger.
         const confirm = fireHome ? { ...fire, cell: SLOT_CELLS[fireHome.index] } : fire
@@ -2011,7 +2016,6 @@ export class Hud {
         place(covers, -1 - row - height, (menuCompass ? 5 : 1) + col, height, width)
       }
     }
-    if (!deck) this.editLayout.remove()
     for (const old of previous.values()) {
       this.releaseTouchButton(old, true)
       old.remove()
