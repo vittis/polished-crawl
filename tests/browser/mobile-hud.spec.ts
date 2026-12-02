@@ -548,7 +548,6 @@ test.describe('touch layout editor', () => {
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     const rows = editor.getByRole('radio', { name: 'Rows', exact: true })
     const position = editor.getByRole('group', { name: 'Full-width row' })
-    const wide = editor.getByRole('combobox', { name: 'Full-width panel' })
     const characterPreview = editor.getByRole('group', { name: 'Character panel preview' })
     const messagePreview = editor.getByRole('group', { name: 'Message log preview' })
     const spellPreview = editor.getByRole('group', { name: 'Attached spell bar preview' })
@@ -561,7 +560,6 @@ test.describe('touch layout editor', () => {
     await editor.getByRole('tab', { name: 'Panels' }).tap()
     await rows.press('Space')
     await expect(position.getByRole('radio', { name: 'Bottom' })).toBeChecked()
-    await expect(wide).toHaveValue('spells')
     const previewCharacter = (await characterPreview.boundingBox())!
     const previewMessages = (await messagePreview.boundingBox())!
     const previewSpells = (await spellPreview.boundingBox())!
@@ -571,8 +569,16 @@ test.describe('touch layout editor', () => {
     expect(previewSpells.x + previewSpells.width).toBeCloseTo(previewCharacter.x + previewCharacter.width, 1)
 
     await position.getByRole('radio', { name: 'Top' }).press('Space')
-    await wide.selectOption('character')
-    await expect(wide).toHaveValue('character')
+    await characterPreview.scrollIntoViewIfNeeded()
+    const source = (await characterPreview.boundingBox())!
+    const destination = (await spellPreview.boundingBox())!
+    const device = await page.context().newCDPSession(page)
+    await page.clock.install()
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: source.x + source.width / 2, y: source.y + source.height / 2 }] })
+    await page.clock.runFor(300)
+    await expect(characterPreview).toHaveClass(/panel-dragging/)
+    await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: destination.x + destination.width / 2, y: destination.y + destination.height / 2 }] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     const topCharacter = (await characterPreview.boundingBox())!
     const pairedSpells = (await spellPreview.boundingBox())!
     expect(topCharacter.y + topCharacter.height).toBeCloseTo(pairedSpells.y, 1)
@@ -591,10 +597,12 @@ test.describe('touch layout editor', () => {
     await open.tap()
     await expect(rows).toBeChecked()
     await expect(position.getByRole('radio', { name: 'Top' })).toBeChecked()
-    await expect(wide).toHaveValue('character')
     await characterPreview.press('Enter')
     await messagePreview.press('Enter')
-    await expect(wide).toHaveValue('messages')
+    const wideMessages = (await messagePreview.boundingBox())!
+    const pairedCharacter = (await characterPreview.boundingBox())!
+    expect(wideMessages.width).toBeGreaterThan(pairedCharacter.width)
+    expect(wideMessages.y + wideMessages.height).toBeLessThan(pairedCharacter.y)
   })
 
   test('can preview an attached spell bar before learning spells', smoke, async ({ page }) => {

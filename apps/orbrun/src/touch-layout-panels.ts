@@ -5,13 +5,12 @@ import { viewportMetrics } from './grid/host'
 import { MOBILE_GAP, mobileDungeonLayout, mobilePortraitCols, touchPanelOptions, type TouchPanelPreview, type TouchPanelSettings } from './grid/mobile'
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
-import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANELS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
 
-const panelNames: Record<TouchPanel, string> = { character: 'Character panel', messages: 'Message log', spells: 'Spell bar' }
 const sampleStatuses = [
   { light: 'Fly', col: 11, desc: 'Sample status. You are flying.' },
   { light: 'Regen', col: 10, desc: 'Sample status. You are regenerating.' },
@@ -60,7 +59,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const previewLabel = h('h3', { id: 'touch-panels-preview-caption', class: 'panels-section-title' }, 'Portrait preview')
   const previewSample = h('span', { class: 'panels-preview-sample', hidden: true }, 'Sample character')
   const hint = h('p', { id: 'panels-preview-hint', class: 'panels-preview-hint' },
-    'Press and hold a panel, then drag it onto another to swap. With a keyboard, select two panels with Enter.')
+    'Hold and drag a panel onto another to swap their positions. With a keyboard, press Enter on each panel.')
   const caption = h('figcaption', null,
     h('div', { class: 'panels-preview-heading' }, previewLabel, previewSample),
     hint)
@@ -75,14 +74,13 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const hud = h('div', { class: 'panels-preview-hud' }, statPreview, logPreview, spellPreview)
   const mock = h('div', { class: 'panels-mock' }, measure, hud)
   const reorderStatus = h('span', { class: 'panel-reorder-status', role: 'status' })
-  function swapPanels(from: TouchPanel, to: TouchPanel) {
+  const cancelDrag = touchPanelReorder(hud, reorderStatus, (from, to) => {
     const i = order.indexOf(from)
     const j = order.indexOf(to)
     order[i] = to
     order[j] = from
     refresh()
-  }
-  const cancelDrag = touchPanelReorder(hud, reorderStatus, swapPanels)
+  })
   const width = layoutSlider('Panel area width', TOUCH_PANEL_WIDTH, draft.touchPanelAreaWidth, '%', value => {
     draft.touchPanelAreaWidth = value
     refresh()
@@ -118,22 +116,17 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     [['Left', 'split-left'], ['Right', 'split']], value => columnLayout = value)
   const rowPosition = positionChoice('touch-panel-rows', 'Full-width row',
     [['Top', 'rows-top'], ['Bottom', 'rows-bottom']], value => rowLayout = value)
-  const widePanel = h('select', { onchange: () => {
-    cancelDrag()
-    swapPanels(order[1], widePanel.value as TouchPanel)
-  } }, TOUCH_PANELS.map(value => h('option', { value }, panelNames[value])))
-  const widePanelChoice = h('label', { class: 'panels-wide-panel', hidden: true }, 'Full-width panel', widePanel)
   const picker = h('div', { class: 'panels-picker' },
     h('fieldset', { class: 'panels-layout-choices' }, h('legend', { class: 'panels-section-title' }, 'Panel layout'),
       h('div', { class: 'panels-choices' }, layouts.map(choice => choice.element))),
-    columnPosition, rowPosition, widePanelChoice)
+    columnPosition, rowPosition)
   function syncLayoutControls() {
     for (const { element, radio, value } of layouts) {
       element.dataset.layout = value()
       radio.checked = layout === value()
     }
     columnPosition.hidden = layout !== columnLayout
-    rowPosition.hidden = widePanelChoice.hidden = layout !== rowLayout
+    rowPosition.hidden = layout !== rowLayout
     for (const input of picker.querySelectorAll<HTMLInputElement>('.panels-position input')) input.checked = input.value === layout
   }
   syncLayoutControls()
@@ -198,7 +191,6 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const portrait = h('canvas', { class: 'portrait', 'aria-hidden': 'true' })
   function refresh() {
     if (panel.hidden) return
-    widePanel.value = order[1]
     const current = panelState?.()
     const useSample = !current?.player.received
     const state = useSample ? (sample ??= sampleCharacter()) : current

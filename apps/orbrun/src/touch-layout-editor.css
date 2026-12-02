@@ -339,7 +339,7 @@
 }
 .drawer-editor-controls .layout-reset { min-height: 36px; margin-block-start: 6px; }
 .drawer-show-add input { margin: 0; accent-color: var(--gold); }
-:is(.layout-drawer-options, .panels-message-lines, .panels-wide-panel) select {
+:is(.layout-drawer-options, .panels-message-lines) select {
   min-height: 32px;
   padding-inline: 8px;
   border: 1px solid var(--edge);
@@ -390,8 +390,12 @@
   -webkit-touch-callout: none;
 }
 .panels-mock .panels-preview-hud > [data-panel] { pointer-events: auto; }
-.panels-preview-hud > .panel-dragging, .panels-preview-hud > .panel-selected { outline: 1px solid var(--gold); }
-.panels-preview-hud > .panel-drop-target { outline: 2px solid var(--gold-bright); }
+.panels-preview-hud > .panel-selected { outline: 1px solid var(--gold); outline-offset: -1px; }
+.panels-preview-hud > :is(.panel-dragging, .panel-drop-target) { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+@media (pointer: fine) {
+  .panels-preview-hud > [data-panel] { cursor: grab; }
+  .panels-preview-hud > .panel-dragging { cursor: grabbing; }
+}
 .panel-reorder-status { position: absolute; clip-path: inset(50%); }
 .panels-mock-spells > .spellbar { position: relative; }
 .panels-mock-spells .spell-settings { cursor: default; pointer-events: none; }
@@ -428,7 +432,7 @@
 .panels-choices label:is([data-layout="rows-top"], [data-layout="rows-bottom"]) i:nth-child(2) { grid-column: 1; }
 .panels-choices label:is([data-layout="rows-top"], [data-layout="rows-bottom"]) i:nth-child(3) { grid-column: 2; }
 .panels-choices label[data-layout="rows-bottom"] i:first-child { grid-row: 2; }
-.panels-position, .panels-wide-panel {
+.panels-position {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -439,7 +443,7 @@
 .panels-position-choices { grid-template-columns: repeat(2, minmax(52px, 1fr)); }
 .panels-position-choices label { min-height: 36px; }
 @media (pointer: coarse) {
-  .panels-position-choices label, .panels-wide-panel select { min-height: 44px; }
+  .panels-position-choices label { min-height: 44px; }
 }
 @media (min-width: 720px) {
   .layout-panels-options {
