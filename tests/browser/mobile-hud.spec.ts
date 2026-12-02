@@ -399,6 +399,7 @@ test.describe('touch layout editor', () => {
     const nextTabs = editor.getByRole('button', { name: 'Scroll tabs right' })
     const stackedChoice = editor.getByRole('radio', { name: 'Stacked', exact: true })
     const splitChoice = editor.getByRole('radio', { name: 'Split', exact: true })
+    const splitLeftChoice = editor.getByRole('radio', { name: 'Split left', exact: true })
     const panelWidth = editor.getByRole('slider', { name: 'Panel area width' })
     const statPreview = editor.getByRole('group', { name: 'Character panel preview' })
     const logPreview = editor.getByRole('group', { name: 'Message log preview' })
@@ -435,7 +436,7 @@ test.describe('touch layout editor', () => {
     await nextTabs.tap()
     await panels.tap()
     await expect(stackedChoice).toBeChecked()
-    await expect(editor.getByRole('group', { name: 'Panel layout' }).getByRole('radio')).toHaveCount(2)
+    await expect(editor.getByRole('group', { name: 'Panel layout' }).getByRole('radio')).toHaveCount(3)
     await expect(panelWidth).toBeEnabled()
     await expect(panelWidth).toHaveValue('100')
     await expect(statPreview).toContainText('Mara the Magician')
@@ -479,6 +480,28 @@ test.describe('touch layout editor', () => {
 
     await open.tap()
     await splitChoice.press('ArrowRight')
+    await expect(splitLeftChoice).toBeChecked()
+    await expect(panelWidth).toHaveValue('70')
+    const leftSplitSheet = (await statPreview.boundingBox())!
+    const leftSplitLog = (await logPreview.boundingBox())!
+    const leftSplitSpells = (await spellPreview.boundingBox())!
+    expect(leftSplitLog.x + leftSplitLog.width).toBeCloseTo(leftSplitSpells.x + leftSplitSpells.width, 1)
+    expect(leftSplitSheet.x - leftSplitSpells.x - leftSplitSpells.width).toBeCloseTo(8 * previewScale, 1)
+    expect(leftSplitLog.y + leftSplitLog.height).toBeLessThan(leftSplitSpells.y)
+    await close.tap()
+    await page.reload()
+    await expect(rail).toBeVisible()
+    const splitLeftSheet = (await stats.boundingBox())!
+    const splitLeftLog = (await log.boundingBox())!
+    const splitLeftSpells = (await rail.boundingBox())!
+    expect(splitLeftSheet.width).toBeCloseTo((fullWidth * 0.7 - 8) / 2, 1)
+    expect(splitLeftLog.x + splitLeftLog.width).toBeCloseTo(splitLeftSpells.x + splitLeftSpells.width, 1)
+    expect(splitLeftSheet.x - splitLeftSpells.x - splitLeftSpells.width).toBeCloseTo(8, 1)
+    expect(splitLeftLog.y + splitLeftLog.height).toBeLessThan(splitLeftSpells.y)
+
+    await open.tap()
+    await expect(splitLeftChoice).toBeChecked()
+    await splitLeftChoice.press('ArrowRight')
     await expect(stackedChoice).toBeChecked()
     await expect(panelWidth).toHaveValue('70')
     expect((await statPreview.boundingBox())!.x - (await logPreview.boundingBox())!.x).toBeCloseTo(8 * previewScale, 1)

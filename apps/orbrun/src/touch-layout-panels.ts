@@ -11,7 +11,7 @@ import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
 
-const choices: Record<TouchPanelLayout, string> = { stacked: 'Stacked', split: 'Split' }
+const choices: Record<TouchPanelLayout, string> = { stacked: 'Stacked', split: 'Split', 'split-left': 'Split left' }
 const sampleStatuses = [
   { light: 'Fly', col: 11, desc: 'Sample status. You are flying.' },
   { light: 'Regen', col: 10, desc: 'Sample status. You are regenerating.' },

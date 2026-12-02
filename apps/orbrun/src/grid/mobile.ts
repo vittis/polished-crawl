@@ -158,7 +158,7 @@ type MobileLayoutHost = Pick<GridHost, 'width' | 'height' | 'insets' | 'smallVie
 export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout, options: MobileHudOptions) {
   const { stats, monsters, minimap, touch, msgRows, characterScale, messageScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
-  const splitPanels = portrait && options.panelLayout === 'split'
+  const splitPanels = portrait && options.panelLayout !== 'stacked'
   const { left: leftPanels, right: rightPanels } = touchPanelColumns(portrait ? options.panelLayout : 'stacked', options.panelOrder)
   const defaultPanelOrder = TOUCH_PANELS.every((panel, i) => panel === options.panelOrder[i])
   const compact = options.compactCharacterPanel

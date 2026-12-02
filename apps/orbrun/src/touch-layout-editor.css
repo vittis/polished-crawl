@@ -401,7 +401,7 @@
 .panels-mock-spells .shortcut-icon { max-width: var(--spell-slot); max-height: var(--spell-slot); }
 .panels-picker { min-width: 0; padding: 0; border: 0; }
 .panels-picker legend { padding: 0; margin-bottom: 8px; }
-.panels-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 84px)); justify-content: center; gap: 6px; }
+.panels-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 84px)); justify-content: center; gap: 6px; }
 .panels-choices label {
   position: relative;
   display: grid;
@@ -424,7 +424,9 @@
 .panels-icon i { grid-column: 1 / -1; border: 1px solid currentColor; border-radius: 1px; }
 .panels-choices label[data-layout="split"] i { grid-column: 2; }
 .panels-choices label[data-layout="split"] i:first-child { grid-area: 1 / 1 / span 3; }
-.panels-choices label[data-layout="split"] i:last-child { grid-row: span 2; }
+.panels-choices label[data-layout="split-left"] i { grid-column: 1; }
+.panels-choices label[data-layout="split-left"] i:first-child { grid-area: 1 / 2 / span 3; }
+.panels-choices label:is([data-layout="split"], [data-layout="split-left"]) i:last-child { grid-row: span 2; }
 @media (min-width: 720px) {
   .layout-panels-options {
     display: grid;
