@@ -72,6 +72,7 @@ export interface Settings {
   hideEditTouchLayout: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
+  shortcutDrawerShowAdd: boolean
   shortcutDrawerSize: number
   shortcutDrawerSpacing: number
   shortcutDrawerBackgroundOpacity: number
@@ -165,6 +166,7 @@ export const defaultSettings: Settings = {
   hideEditTouchLayout: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
+  shortcutDrawerShowAdd: true,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,
   shortcutDrawerBackgroundOpacity: 65,

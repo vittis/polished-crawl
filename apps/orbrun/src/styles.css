@@ -2666,7 +2666,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
-.shortcut-drawer-panel .tb {
+:is(.shortcut-drawer-panel, .drawer-preview) .tb {
   flex: none;
   width: var(--tb-w);
   height: var(--tb-w);
@@ -2674,6 +2674,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   cursor: pointer;
   touch-action: var(--drawer-pan);
 }
+.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 .drawer-shortcut > * { pointer-events: none; }
 .shortcut-drawer-list > .tb {
   --drawer-icon-size: calc(var(--tb-w) * 20 / 44);

@@ -637,6 +637,68 @@ test.describe('touch layout editor', () => {
     expect(await toggle.boundingBox()).toEqual(moved)
   })
 
+  test('reorders the drawer preview and can add shortcuts with the in-game Add button hidden', smoke, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install()
+    await page.addInitScript(() => {
+      const key = 'orbrun.portrait-shortcuts.v1'
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(['CMD_REST', 'CMD_QUAFF', 'CMD_DISPLAY_MAP']))
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
+    const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const preview = editor.getByRole('group', { name: 'Shortcut order' })
+    const close = editor.getByRole('button', { name: 'Close layout editor' })
+    const showAdd = editor.getByRole('checkbox', { name: 'Show Add button in game' })
+    const labels = (scope: Locator) => scope.locator('.drawer-shortcut').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
+    const center = async (button: Locator) => {
+      const box = (await button.boundingBox())!
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    await expect(toggle).toBeVisible()
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const before = await sent()
+    await toggle.press('Shift+Enter')
+    await expect(editor.getByRole('tab', { name: 'Drawer', selected: true })).toBeFocused()
+    await expect.poll(() => labels(preview)).toEqual(['Rest', 'Quaff', 'Map'])
+    await editor.getByRole('combobox', { name: 'Shortcut drawer direction' }).selectOption('Left')
+    const rest = await center(preview.getByRole('button', { name: 'Rest' }))
+    const map = await center(preview.getByRole('button', { name: 'Map' }))
+    expect(rest.x).toBeGreaterThan(map.x)
+    const device = await page.context().newCDPSession(page)
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rest] })
+    await page.clock.runFor(300)
+    await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [map] })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => labels(preview)).toEqual(['Quaff', 'Map', 'Rest'])
+    await preview.getByRole('button', { name: 'Quaff' }).press('Enter')
+    await preview.getByRole('button', { name: 'Map' }).press('Enter')
+    await expect.poll(() => labels(preview)).toEqual(['Map', 'Quaff', 'Rest'])
+
+    await showAdd.uncheck()
+    await expect(preview.getByRole('button', { name: 'Add shortcut' })).toBeHidden()
+    await editor.getByRole('button', { name: 'Add shortcut' }).tap()
+    const picker = page.getByRole('dialog', { name: 'Add shortcut' })
+    await picker.getByRole('searchbox').fill('memorise')
+    await picker.getByRole('button', { name: 'Memorise spell M', exact: true }).tap()
+    await expect(picker).toBeHidden()
+    await expect.poll(() => labels(preview)).toEqual(['Map', 'Quaff', 'Rest', 'Memorise spell'])
+    await close.tap()
+    expect(await sent()).toEqual(before)
+    const reordered = ['Shortcut 1: Map', 'Shortcut 2: Quaff', 'Shortcut 3: Rest', 'Shortcut 4: Memorise spell']
+    await expect.poll(() => labels(slots)).toEqual(reordered)
+
+    await page.reload()
+    await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeHidden()
+    await expect.poll(() => labels(slots)).toEqual(reordered)
+    await toggle.press('Shift+Enter')
+    await expect(showAdd).not.toBeChecked()
+    await showAdd.check()
+    await close.tap()
+    await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeAttached()
+  })
+
   test('shares the drawer direction and visible count while opening from a stationary toggle', smoke, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(() => {
@@ -1120,7 +1182,7 @@ test.describe('touch layout editor', () => {
     await expect(select.locator('optgroup[label="Built-in"] option')).toHaveText(['Default', 'Melee', 'Caster', 'Ranged'])
     for (const [name, actions, holds] of [
       ['Melee', ['Skills', 'Gear', 'Abilities', 'Evoke', 'Explore', 'Fight'], ['Hold Map']],
-      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Spell library', 'Hold Map']],
+      ['Caster', ['Skills', 'Gear', 'Spells', 'Quiver', 'Explore', 'Autofire'], ['Hold Memorise spell', 'Hold Map']],
       ['Ranged', ['Skills', 'Gear', 'Quiver', 'Fire', 'Explore', 'Autofire'], ['Hold Throw item', 'Hold Map']],
     ] as const) {
       await select.selectOption(name)

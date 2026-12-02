@@ -16,8 +16,8 @@ type Drag = {
   rect?: DOMRect
   ghost?: HTMLElement
 }
-/** Pick up a spell with a mouse drag or a touch hold in any scroll direction. */
-export class SpellReorder {
+/** Pick up a tile with a mouse drag or a touch hold in any scroll direction. */
+export class TileReorder {
   enabled = true
   direction: ShortcutDrawerDirection = 'Right'
   private drag?: Drag
@@ -25,7 +25,10 @@ export class SpellReorder {
   private scrollFrame = 0
   private motion = new Map<HTMLElement, Animation>()
 
-  constructor(private track: HTMLElement, private onDrop: (names: string[], moved: string) => void, private clipParent?: HTMLElement) {
+  constructor(
+    private track: HTMLElement, private itemAttribute: 'data-spell' | 'data-shortcut-index',
+    private onDrop: (ids: string[], moved: string) => void, private clipParent?: HTMLElement,
+  ) {
     track.addEventListener('pointerdown', ev => this.start(ev))
     track.addEventListener('pointermove', ev => this.update(ev))
     track.addEventListener('pointerup', ev => {
@@ -56,8 +59,8 @@ export class SpellReorder {
   cancel() { this.finish(false) }
 
   setOrder(items: readonly HTMLElement[]) {
-    const afterSpells = this.items().at(-1)?.nextSibling ?? null
-    for (const item of items) this.track.insertBefore(item, afterSpells)
+    const afterItems = this.items().at(-1)?.nextSibling ?? null
+    for (const item of items) this.track.insertBefore(item, afterItems)
   }
 
   swap(first: HTMLElement, second: HTMLElement) {
@@ -70,7 +73,7 @@ export class SpellReorder {
     items[to] = first
     this.animate(() => this.setOrder(items))
     if (focused instanceof HTMLElement && this.track.contains(focused)) focused.focus({ preventScroll: true })
-    this.onDrop(items.map(item => item.dataset.spell!), first.dataset.spell!)
+    this.onDrop(items.map(item => item.getAttribute(this.itemAttribute)!), first.getAttribute(this.itemAttribute)!)
   }
 
   private move(item: HTMLElement, index: number) {
@@ -80,13 +83,13 @@ export class SpellReorder {
     this.animate(() => this.track.insertBefore(item, index < from ? items[index] : items[index].nextSibling))
   }
 
-  private items() { return Array.from(this.track.querySelectorAll<HTMLElement>(':scope > [data-spell]')) }
+  private items() { return Array.from(this.track.querySelectorAll<HTMLElement>(`:scope > [${this.itemAttribute}]`)) }
 
   private start(ev: PointerEvent) {
     if (!ev.isPrimary || ev.button !== 0) return
     this.suppressClick = false
     if (!this.enabled || this.drag) return
-    const item = (ev.target as Element).closest<HTMLElement>('[data-spell]')
+    const item = (ev.target as Element).closest<HTMLElement>(`[${this.itemAttribute}]`)
     if (item?.parentElement !== this.track || this.items().length < 2) return
     const drag: Drag = { pointer: ev.pointerId, item, startX: ev.clientX, startY: ev.clientY, x: ev.clientX, y: ev.clientY }
     this.drag = drag
@@ -114,8 +117,8 @@ export class SpellReorder {
     const ghost = drag.ghost = drag.item.cloneNode(true) as HTMLElement
     const art = drag.item.querySelector('canvas')
     if (art) ghost.querySelector('canvas')?.getContext('2d')?.drawImage(art, 0, 0)
-    ghost.removeAttribute('data-spell')
-    ghost.classList.add('spell-drag-ghost')
+    ghost.removeAttribute(this.itemAttribute)
+    ghost.classList.add('tile-drag-ghost')
     ghost.classList.toggle('spell-keys', !!this.track.closest('.spell-keys'))
     ghost.classList.remove('down')
     ghost.inert = true
@@ -123,7 +126,7 @@ export class SpellReorder {
     Object.assign(ghost.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' })
     const layer = this.track.closest('dialog') ?? document.body
     layer.append(ghost)
-    drag.item.classList.add('spell-drag-origin')
+    drag.item.classList.add('tile-drag-origin')
     this.suppressClick = true
     this.place(drag)
   }
@@ -187,12 +190,12 @@ export class SpellReorder {
     const { ghost, original } = drag
     if (!ghost || !original) return
     if (this.track.hasPointerCapture(drag.pointer)) this.track.releasePointerCapture(drag.pointer)
-    drag.item.classList.remove('spell-drag-origin', 'down')
+    drag.item.classList.remove('tile-drag-origin', 'down')
     const items = this.items()
     const changed = items.some((item, index) => item !== original[index])
     if (commit) {
       const from = ghost.getBoundingClientRect()
-      if (changed) this.onDrop(items.map(item => item.dataset.spell!), drag.item.dataset.spell!)
+      if (changed) this.onDrop(items.map(item => item.getAttribute(this.itemAttribute)!), drag.item.getAttribute(this.itemAttribute)!)
       const to = drag.item.getBoundingClientRect()
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.slide(drag.item, from.left - to.left, from.top - to.top)
     } else if (changed) {

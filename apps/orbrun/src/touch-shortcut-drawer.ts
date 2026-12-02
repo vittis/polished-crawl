@@ -1,7 +1,8 @@
 import { HOLD_MS } from './bindings'
+import { h } from './dom'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
-import type { ShortcutDrawerDirection } from './settings'
+import type { Settings, ShortcutDrawerDirection } from './settings'
 
 type Point = { x: number; y: number }
 export type DrawerBounds = { left: number; right: number; top: number; bottom: number }
@@ -15,6 +16,26 @@ const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
 const TOGGLE_SIZE = 24
 const RADIUS = TOGGLE_SIZE / 2
 const DRAG_SLOP = 6
+
+export function shortcutDrawerAddButton(disabled = false) {
+  return h('button', {
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled,
+  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
+}
+
+export function styleShortcutDrawer(drawer: HTMLElement, settings: Settings): DrawerGeometry {
+  const size = Math.round(TOUCH_BUTTON_H * settings.shortcutDrawerSize / 100)
+  const gap = settings.shortcutDrawerSpacing
+  drawer.style.setProperty('--tb-w', size + 'px')
+  drawer.style.setProperty('--drawer-gap', gap + 'px')
+  drawer.style.setProperty('--drawer-background-opacity', String(settings.shortcutDrawerBackgroundOpacity / 100))
+  drawer.style.setProperty('--drawer-content-opacity', String(settings.shortcutDrawerContentOpacity / 100))
+  return {
+    direction: settings.shortcutDrawerDirection,
+    span: settings.shortcutDrawerVisibleCount * (size + gap) - gap,
+    thickness: size,
+  }
+}
 
 function loadPositions(key: string): Partial<Record<Orientation, Point>> {
   const positions: Partial<Record<Orientation, Point>> = {}
