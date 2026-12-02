@@ -454,6 +454,7 @@ async function retryGame(page: Page, ready: (start: number) => boolean) {
   const version = '0703b2fa62e821390161d95cf52f9da1183761d4'
   const starts: string[] = []
   const sockets: WebSocketRoute[] = []
+  const inputs: string[] = []
   await page.clock.install()
   await page.addInitScript(username => {
     const account = { serverId: 'cdi', username }
@@ -470,6 +471,7 @@ async function retryGame(page: Page, ready: (start: number) => boolean) {
     const send = (...msgs: ServerMessage[]) => socket.send(JSON.stringify({ msgs }))
     socket.onMessage(raw => {
       const m = JSON.parse(String(raw))
+      if (m.msg === 'input') inputs.push(m.text)
       if (m.msg === 'token_login') send({ msg: 'login_success', username })
       if (m.msg === 'set_login_cookie') send({ msg: 'login_cookie', cookie: 'fixture-renewed', expires: 7 })
       if (m.msg === 'get_rc') send({ msg: 'rcfile_contents', game_id: m.game_id, contents: '' })
@@ -486,8 +488,24 @@ async function retryGame(page: Page, ready: (start: number) => boolean) {
   })
   await page.goto(`/play/cdi/${username}/${gameId}`)
   const loading = page.locator('.loading.illustrated')
-  return { gameId, starts, sockets, loading }
+  return { gameId, starts, sockets, loading, inputs }
 }
+
+test('keeps playing after a CBRG map with interleaved input modes in reply to numpad north', async ({ page }) => {
+  const { sockets, inputs, loading } = await retryGame(page, () => true)
+  await expect(page.locator('.screen.game .stats')).toContainText('Recovered adventurer')
+  await expect(loading).toBeHidden()
+  await page.keyboard.press('Numpad8')
+  await expect.poll(() => inputs).toEqual(['k'])
+  sockets[0].send('{"msgs":[{"msg":"player","pos":{"x":0,"y":-1}}\n,' +
+    '{"msg":"map","cells":[{"x":0,"y":-1,"g":"."},{"msg":"input_mode","mode":0}\n,' +
+    '{"msg":"input_mode","mode":1}\n,]}\n,{"msg":"player","name":"Northbound"}\n]}')
+  await expect(page.locator('.screen.game .stats')).toContainText('Northbound')
+  await page.keyboard.press('Numpad8')
+  await expect.poll(() => inputs).toEqual(['k', 'k'])
+  expect(sockets).toHaveLength(1)
+  await expect(loading).toBeHidden()
+})
 
 test('limits repeated connection drops during and just after dungeon loading', async ({ page }) => {
   const { starts, sockets, loading } = await retryGame(page, start => start <= 2 || start === 4)

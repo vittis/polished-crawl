@@ -109,6 +109,43 @@ describe('RemoteConnection.reopen', () => {
 
 
 describe('RemoteConnection trust boundaries', () => {
+  it('recovers CBRG map cells and interleaved modes without losing their neighbors', () => {
+    const c = make()
+    const received: unknown[] = []
+    c.onMessage(m => received.push(m))
+    const ws = FakeSocket.last!
+    ws.opens()
+    // The server joins Crawl's newline-terminated fragments with commas.
+    // A mode in the middle is valid JSON. One at the end leaves a stray comma.
+    ws.onmessage?.({ data: '{"msgs":[{"msg":"player"}\n,{"msg":"map","cells":[{"x":1,"y":2},' +
+      '{"msg":"input_mode","mode":0}\n,{"g":"."},{"msg":"input_mode","mode":1}\n,]}\n,{"msg":"cursor"}\n]}' })
+    ws.onmessage?.({ data: '{"msgs":[{"msg":"map","cells":[{"msg":"input_mode","mode":2}\n,{"g":"#"}]}\n]}' })
+    expect(received).toEqual([
+      { msg: 'player' }, { msg: 'map', cells: [{ x: 1, y: 2 }, { g: '.' }] },
+      { msg: 'input_mode', mode: 0 }, { msg: 'input_mode', mode: 1 }, { msg: 'cursor' },
+      { msg: 'map', cells: [{ g: '#' }] }, { msg: 'input_mode', mode: 2 },
+    ])
+    expect(c.open).toBe(true)
+  })
+
+  it('rejects unrelated trailing commas, incomplete maps and oversized expanded batches atomically', () => {
+    const mode = '{"msg":"input_mode","mode":1}\n'
+    for (const data of [
+      '{"msgs":[{"msg":"player","items":[' + mode + ',]}\n]}',
+      '{"msgs":[{"msg":"map","cells":[{"g":"."}\n,]}\n]}',
+      '{"msgs":[{"msg":"map","cells":[' + mode + ',]}\n,null]}',
+      '{"msgs":[{"msg":"map","cells":[' + mode + ']}',
+      '{"msgs":[{"msg":"map","cells":[' + (mode + ',').repeat(CONNECTION_LIMITS.batchMessages) + ']}\n]}',
+    ]) {
+      const c = make()
+      const received = vi.fn()
+      c.onMessage(received)
+      FakeSocket.last!.onmessage?.({ data })
+      expect(received).not.toHaveBeenCalled()
+      expect(c.closed).toBe(true)
+    }
+  })
+
   it.each(['null', '[]', 'true', '{}', '{"msgs":null}', '{"msgs":{}}', '{"msgs":[null]}', '{"msgs":[1]}', '{"msgs":[[]]}', '{"msg":3}', '{"msg":""}', '{broken'])('closes malformed input %s without throwing or dispatching', (data) => {
     const diagnostic = vi.fn()
     const c = make(diagnostic)
