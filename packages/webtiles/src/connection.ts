@@ -77,49 +77,39 @@ function messageObject(value: unknown): value is ServerMessage {
   return typeof msg === 'string' && msg.length > 0 && msg.length <= CONNECTION_LIMITS.messageNameLength
 }
 
-// Crawl can finish an input_mode message while its map.cells array is still
-// open. WebTiles joins the newline-terminated pieces with commas, including
-// before the closing ]} if the last "cell" was a mode. Only repair that
-// exact separator after verifying the affected map, then parse the full batch.
+// Official WebTiles accepts JS object/array trailing commas (including
+// where its server joins newline-terminated Crawl fragments). Keep the
+// normal JSON fast path. On failure only remove separators after values,
+// outside quoted strings, and still require the entire result to be JSON.
 function parseEnvelope(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch (err) {
-    if (!text.startsWith('{"msgs":[')) throw err
-    const tail = /(\{"msg":"input_mode","mode":\d+\}\n),(?=\]}\n)/g
-    const fixed = text.replace(tail, (_match, mode: string, offset: number) => {
-      const start = text.lastIndexOf('{"msg":"map",', offset)
-      if (start < 0) throw err
-      const map = JSON.parse(text.slice(start, offset + mode.length) + ']}')
-      if (map.msg !== 'map' || Object.keys(map).at(-1) !== 'cells' ||
-          !Array.isArray(map.cells) || map.cells.at(-1)?.msg !== 'input_mode') throw err
-      return mode
-    })
-    if (fixed === text) throw err
-    return JSON.parse(fixed)
-  }
-}
-
-// A mode followed by another cell yields valid JSON but would advance the
-// implicit cell coordinate. Separate it before applying any part of the batch.
-function separateMapModes(msgs: ServerMessage[]): ServerMessage[] | null {
-  const result: ServerMessage[] = []
-  for (const m of msgs) {
-    result.push(m)
-    if (m.msg === 'map' && Array.isArray(m.cells)) {
-      let write = 0
-      for (const cell of m.cells) {
-        if (cell?.msg === 'input_mode') {
-          if (!Number.isSafeInteger(cell.mode) || Object.keys(cell).length !== 2 ||
-              result.length >= CONNECTION_LIMITS.batchMessages) return null
-          result.push(cell)
-        } else m.cells[write++] = cell
+    const trailing = /,[ \t\r\n]*[}\]]/y
+    let quoted = false
+    let previous = ''
+    let start = 0
+    let fixed = ''
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]
+      if (quoted) {
+        if (ch === '\\') i++
+        else if (ch === '"') quoted = false
+        continue
       }
-      m.cells.length = write
+      if (ch === '"') quoted = true
+      if (ch === ',' && previous !== '[' && previous !== '{' && previous !== ',') {
+        trailing.lastIndex = i
+        if (trailing.test(text)) {
+          fixed += text.slice(start, i)
+          start = i + 1
+        }
+      }
+      if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') previous = ch
     }
-    if (result.length > CONNECTION_LIMITS.batchMessages) return null
+    if (!start) throw err
+    return JSON.parse(fixed + text.slice(start))
   }
-  return result
 }
 
 /**
@@ -237,14 +227,9 @@ export class RemoteConnection implements Connection {
       this.terminate('invalid WebTiles message', 4002)
       return
     }
-    const ordered = text.includes('"input_mode"') ? separateMapModes(msgs) : msgs
-    if (!ordered) {
-      this.terminate('invalid interleaved WebTiles modes', 4002)
-      return
-    }
     // before the handlers run: what arrived is the network's, what they then cost is the frame's
-    this.onTraffic?.({ dir: 'in', bytes, msgs: ordered.length })
-    for (const m of ordered) {
+    this.onTraffic?.({ dir: 'in', bytes, msgs: msgs.length })
+    for (const m of msgs) {
       if (this.closed) break
       this.dispatch(m)
     }
