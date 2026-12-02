@@ -15,7 +15,7 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout, type TouchPanelSettings } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout, touchPanelOptions, type TouchPanelSettings } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
@@ -800,9 +800,7 @@ export class GameScreen {
       stats: characterReady, monsters, minimap, touch, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
       msgRows: messageLinesOf({ messageLines: panels.messageLines, layoutPreset: settings.layoutPreset }, st.messages.paneHeight, phoneLayout),
       autoMessageLines: panels.messageLines === MESSAGE_LINES_AUTO,
-      spellHeight, characterScale, messageScale: panels.messageLogScale, panelLayout: panels.touchPanelLayout, panelWidthPercent: panels.touchPanelAreaWidth,
-      panelOrder: panels.touchPanelOrder, compactCharacterPanel: panels.compactCharacterPanel,
-      characterWidthPercent: panels.touchCharacterPanelWidth, characterRows: panels.touchCharacterPanelRows, messageWidthPercent: panels.touchMessageLogWidth,
+      ...touchPanelOptions(panels), spellHeight, characterScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : undefined
     const phone = layoutPanels?.(settings, spellHeight, characterScale) ?? null
@@ -892,7 +890,7 @@ export class GameScreen {
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
       desktopMenu: manualDesktop,
-    }, characterScale, phone, layoutPanels)
+    }, characterScale, phone, phone?.portrait ? layoutPanels : undefined)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone

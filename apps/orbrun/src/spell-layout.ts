@@ -427,10 +427,12 @@ export function spellLayoutPanel({
       const size = spellSize(prefs, true)
       const track = h('div', { class: 'spell-track', tabindex: 0, 'aria-label': 'Scroll spell shortcuts' },
         !spells.length
-          ? FIRE_ELEMENTALIST_PREVIEW.map(([name, tile], i) => h('span', { class: 'spell-tile', title: name },
+          ? FIRE_ELEMENTALIST_PREVIEW.map(([name, tile], i) => h('span', { class: 'tb spell-tile', title: name },
             touchShortcutIcon(tile), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, String.fromCharCode(97 + i))))
-          : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
-      const bar = h('div', { class: 'panels-mock-spellbar', role: 'group', 'aria-label': 'Attached spell bar preview' }, track)
+          : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'tb spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
+      const settingsPreview = h('span', { class: 'spell-settings', 'aria-hidden': 'true' },
+        h('span', { class: 'spell-settings-edit' }, h('span', { class: 'spell-settings-art' }, spellCommandArt(gd, 20)), editGlyph()))
+      const bar = h('div', { class: 'touchbar spellbar mobile-spells', role: 'group', 'aria-label': 'Attached spell bar preview' }, track, settingsPreview)
       bar.classList.toggle('spell-keys', prefs.showKeys)
       setSpellGrid(bar, prefs, size)
       return bar

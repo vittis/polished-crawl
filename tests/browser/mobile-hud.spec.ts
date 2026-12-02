@@ -447,12 +447,17 @@ test.describe('touch layout editor', () => {
     await expect(panelWidth).toBeEnabled()
     const previewSheet = (await statPreview.boundingBox())!
     const previewLog = (await logPreview.boundingBox())!
-    expect(previewSheet.x + previewSheet.width).toBeLessThan(previewLog.x)
+    expect(previewSheet.x + previewSheet.width).toBeCloseTo(previewLog.x)
+    const previewScale = await editor.locator('.panels-preview-hud').evaluate(el => el.getBoundingClientRect().width / el.clientWidth)
+    const previewRows = await logPreview.locator('.line:not(.more)').allTextContents()
     await close.tap()
     await expectSplit()
     const spellbar = (await rail.boundingBox())!
     const messages = (await log.boundingBox())!
     const controls = (await page.locator('.touchbar.split').boundingBox())!
+    expect(messages.width).toBeCloseTo(previewLog.width / previewScale, 1)
+    expect(messages.height).toBeCloseTo(previewLog.height / previewScale, 1)
+    await expect(log.locator('.line:not(.more)')).toHaveText(previewRows)
     expect(spellbar.x).toBeGreaterThan(messages.x)
     expect(spellbar.x + spellbar.width).toBeCloseTo(messages.x + messages.width)
     expect(spellbar.y).toBeGreaterThanOrEqual(messages.y + messages.height - 1)
@@ -476,7 +481,7 @@ test.describe('touch layout editor', () => {
     await splitChoice.press('ArrowRight')
     await expect(stackedChoice).toBeChecked()
     await expect(panelWidth).toHaveValue('70')
-    expect((await statPreview.boundingBox())!.x).toBeCloseTo((await logPreview.boundingBox())!.x)
+    expect((await statPreview.boundingBox())!.x - (await logPreview.boundingBox())!.x).toBeCloseTo(8 * previewScale, 1)
     const narrowStackWidth = (await statPreview.boundingBox())!.width
     await panelWidth.fill('75')
     expect((await statPreview.boundingBox())!.width).toBeGreaterThan(narrowStackWidth)
@@ -540,7 +545,7 @@ test.describe('touch layout editor', () => {
     await expect(spellPreview).toBeHidden()
   })
 
-  test('drags panels to new positions and saves the compact sheet and message log dimensions', smoke, async ({ page }) => {
+  test('holds panels to swap them and saves the compact sheet and message log dimensions', smoke, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 560 })
     await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
     await expect(page.locator('.hud .spellbar').getByRole('button', { name: /Foxfire/ })).toBeVisible()
@@ -561,13 +566,16 @@ test.describe('touch layout editor', () => {
     await open.tap()
     await panels.tap()
     await editor.getByRole('radio', { name: 'Split', exact: true }).press('Space')
-    const grip = editor.getByRole('button', { name: 'Move character panel' })
-    await grip.scrollIntoViewIfNeeded()
-    const source = (await grip.boundingBox())!
+    await statPreview.scrollIntoViewIfNeeded()
+    const source = (await statPreview.boundingBox())!
     const destination = (await logPreview.boundingBox())!
     expect(source.x).toBeLessThan(destination.x)
     const device = await page.context().newCDPSession(page)
+    await page.clock.install()
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: source.x + source.width / 2, y: source.y + source.height / 2 }] })
+    await expect(statPreview).not.toHaveClass(/panel-dragging/)
+    await page.clock.runFor(300)
+    await expect(statPreview).toHaveClass(/panel-dragging/)
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: destination.x + destination.width / 2, y: destination.y + destination.height / 2 }] })
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     expect((await statPreview.boundingBox())!.x).toBeGreaterThan((await logPreview.boundingBox())!.x)
@@ -590,12 +598,14 @@ test.describe('touch layout editor', () => {
     await expect(previewLines).toHaveCount(6)
     expect((await logPreview.boundingBox())!.height).toBeLessThan(logHeight)
     const fullLog = (await logPreview.boundingBox())!
+    const nativeWidth = () => logPreview.evaluate(el => parseFloat(getComputedStyle(el).width))
+    const fullNativeWidth = await nativeWidth()
     const beforeResize = await previewLines.allTextContents()
     await expect(logWidth).toHaveValue('100')
     await logWidth.fill('65')
     await expect(previewLines).toHaveCount(6)
     const narrowLog = (await logPreview.boundingBox())!
-    expect(narrowLog.width).toBeCloseTo(fullLog.width * 0.65, 1)
+    expect(await nativeWidth()).toBeCloseTo((fullNativeWidth - 8) * 0.65 + 8, 1)
     expect(narrowLog.height).toBeCloseTo(fullLog.height, 0)
     const sixLines = await previewLines.allTextContents()
     expect(sixLines).not.toEqual(beforeResize)

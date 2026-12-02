@@ -30,7 +30,7 @@ import type { Button, DiagonalButton, PadKind, VirtualButton } from './gamepad'
 import type { InputDevice } from './game'
 import { chatCaptionHeight, PORTRAIT_MAP_COLS, TOUCH_BUTTON_H, TOUCH_BUTTON_W, isPortrait, type CellRect, type GameLayout } from './grid/console'
 import type { GridHost } from './grid/host'
-import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon, type TouchPanelPreview } from './grid/mobile'
+import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, mobilePortraitCols, type MobileDungeon, type TouchPanelPreview } from './grid/mobile'
 import type { Spell } from './spell-bar'
 import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
@@ -427,6 +427,7 @@ export class Hud {
     }, {
       initialTab, drawerShortcuts: this.drawerShortcuts, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd),
       panelState: () => this.panelPreviewState, panelLayout: (settings, spellHeight) => this.panelPreview?.(settings, spellHeight),
+      panelPortrait: this.portraitCanvas,
     })
     this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab ?? 'Tiles' })
     editor.dialog.addEventListener('close', () => {
@@ -714,7 +715,7 @@ export class Hud {
     this.monsters.hidden = !!hidden.monsters
     // the portrait is a square as tall as the pane's rows for it (one row on a compact pane); the rows beside it start a cell after it
     const side = !hidden.portrait && cells.stats.w > 0 ? this.statsRowPx * (mobile ? 2 : PORTRAIT_ROWS) : 0
-    this.portraitCols = !side ? 0 : mobile ? Math.ceil(side / (mobile.text.cw * characterPanelScale)) + 1 :
+    this.portraitCols = !side ? 0 : mobile ? mobilePortraitCols(mobile.text, this.statsRowPx, characterPanelScale) :
       Math.min(cells.stats.w, Math.ceil(PORTRAIT_ROWS * host.grid.ch / host.grid.cw) + 1)
     const dpr = window.devicePixelRatio || 1
     if (side !== this.portraitPx || dpr !== this.portraitDpr) {

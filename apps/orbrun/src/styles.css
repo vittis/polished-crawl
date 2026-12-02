@@ -1670,6 +1670,10 @@ button.fullscreen-control,
   right: calc(max(var(--fullscreen-right), var(--fullscreen-view-right, 0px) + 4px) + var(--fullscreen-slot));
   touch-action: manipulation;
 }
+.game > .layout-launcher > svg {
+  font-size: 24px;
+  translate: 2px 0;
+}
 
 .game.touch-dungeon > .layout-launcher {
   top: calc(env(safe-area-inset-top, 0px) + 4px);
@@ -1872,7 +1876,7 @@ button.fullscreen-control,
  * (--gx, --gy); every block below is set on a rectangle of cells by
  * hud.ts `layout`, so nothing floats and nothing is sized in rem.
  */
-.hud {
+:is(.hud, .panels-preview-hud) {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1882,19 +1886,19 @@ button.fullscreen-control,
   color: var(--color-7); /* lightgray, as #stats and the messages inherit it */
 }
 
-.hud > * {
+:is(.hud, .panels-preview-hud) > * {
   pointer-events: auto;
   position: absolute;
 }
 
 /* one row of grid text: a line of cells, its spans painted full height so a bar's background fills the cell */
-.hud .line {
+:is(.hud, .panels-preview-hud) .line {
   height: var(--ch, 19px);
   line-height: var(--ch, 19px);
   white-space: pre;
   overflow: hidden;
 }
-.hud .line span {
+:is(.hud, .panels-preview-hud) .line span {
   display: inline-block;
   height: var(--ch, 19px);
   vertical-align: top;
@@ -1915,7 +1919,7 @@ button.fullscreen-control,
  * stats pane and the message pane are bare, their text shadowed instead, so
  * the view stays open behind them.
  */
-.hud .stats {
+:is(.hud, .panels-preview-hud) .stats {
   font-size: calc(var(--fs, 16px) * var(--character-panel-scale, 1));
   line-height: var(--ch, 19px);
   background: rgba(0, 0, 0, 0);
@@ -2199,7 +2203,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
    shadowed instead. A pending --more-- changes nothing on the pane, as in WebTiles: no
    ring, no tag, no colour of its own (a ring read as a focused panel, a tag as a
    control). The more row and action bar indicate the pause without dimming the world. */
-.hud > .messages {
+:is(.hud, .panels-preview-hud) > .messages {
   overflow: hidden;
   pointer-events: none;
   background: transparent;
@@ -2433,33 +2437,33 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 
 /* Mobile dungeon HUD. The grid host measures its bands inside the safe area. */
-.hud.mobile-dungeon > .stats {
+:is(.hud.mobile-dungeon, .panels-preview-hud) > .stats {
   padding-top: 4px;
   box-shadow: 0 -1px rgb(255 255 255 / 12%);
 }
 .hud.mobile-landscape > .stats {
   box-shadow: none;
 }
-.mobile-dungeon .stats canvas.portrait {
+:is(.mobile-dungeon, .panels-preview-hud) .stats canvas.portrait {
   top: 4px;
 }
-.mobile-dungeon .stats .fg6 {
+:is(.mobile-dungeon, .panels-preview-hud) .stats .fg6 {
   color: color-mix(in srgb, var(--color-6) 68%, var(--color-7));
 }
-.mobile-dungeon .stats .stat-bar {
+:is(.mobile-dungeon, .panels-preview-hud) .stats .stat-bar {
   height: 65%;
   margin-top: calc(var(--ch) * 0.175);
   border-radius: 1px;
 }
-.hud.mobile-dungeon > .messages {
+:is(.hud.mobile-dungeon, .panels-preview-hud) > .messages {
   color: var(--color-7);
 }
-.hud.mobile-dungeon:not(.mobile-landscape) .messages .line:not(.more) > span:first-child {
+:is(.hud.mobile-dungeon:not(.mobile-landscape), .panels-preview-hud) .messages .line:not(.more) > span:first-child {
   display: inline-block;
   width: var(--message-gutter);
   text-align: right;
 }
-.hud.mobile-dungeon:not(.mobile-landscape) .messages .line.more {
+:is(.hud.mobile-dungeon:not(.mobile-landscape), .panels-preview-hud) .messages .line.more {
   padding-left: var(--message-gutter);
 }
 .hud.mobile-landscape > .messages {

@@ -28,6 +28,20 @@ export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanel
   'messageLogScale' | 'messageLines' | 'touchMessageLogWidth'>
 export type TouchPanelPreview = (settings: TouchPanelSettings, spellHeight: number) => MobileDungeon | undefined
 
+export function touchPanelOptions(settings: TouchPanelSettings) {
+  return {
+    characterScale: settings.characterPanelScale, messageScale: settings.messageLogScale,
+    panelLayout: settings.touchPanelLayout, panelWidthPercent: settings.touchPanelAreaWidth,
+    panelOrder: settings.touchPanelOrder, compactCharacterPanel: settings.compactCharacterPanel,
+    characterWidthPercent: settings.touchCharacterPanelWidth, characterRows: settings.touchCharacterPanelRows,
+    messageWidthPercent: settings.touchMessageLogWidth,
+  }
+}
+
+export function mobilePortraitCols(text: MobileDungeon['text'], statsRow: number, characterScale: number) {
+  return Math.ceil(2 * statsRow / (text.cw * characterScale)) + 1
+}
+
 export function portraitMessageRows(height: number) {
   return Math.max(2, Math.floor(height / 145))
 }
@@ -136,8 +150,12 @@ export function mobileControlSpace(layout: TouchLayout, width: number, height: n
   return { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth }
 }
 
+type MobileLayoutHost = Pick<GridHost, 'width' | 'height' | 'insets' | 'smallViewportHeight' | 'textMetrics'> & {
+  grid: Pick<GridHost['grid'], 'cw' | 'ch' | 'ox' | 'oy'>
+}
+
 /** The viewport and HUD share the usable space in CSS pixels. */
-export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options: MobileHudOptions) {
+export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout, options: MobileHudOptions) {
   const { stats, monsters, minimap, touch, msgRows, characterScale, messageScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
   const splitPanels = portrait && options.panelLayout === 'split'
@@ -271,6 +289,11 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const fitPanelsHeight = Math.max(fitColumn(leftPanels), fitColumn(rightPanels))
   const fitHeight = portrait ? Math.max(1, referenceUsable - barHeight - fitPanelsHeight - 2 * MOBILE_GAP) : referenceHeight
   const logTop = portrait ? Math.max(1, panelTops.messages) : panelTop + (landscapePanelHeight > 0 && !panelBesideLog ? landscapePanelHeight + MOBILE_GAP : 0)
+  const panelBoxes = {
+    messages: { left: messageLeft - messageGutter, top: logTop, width: Math.max(0, messageWidth + messageGutter), height: messageHeight },
+    character: { left: sheetLeft, top: sheetTop, width: statsWidth, height: statsHeight },
+    spells: { left: spellLeft, top: spellTop, width: spellWidth, height: Math.max(0, spellHeight - MOBILE_GAP) },
+  }
   const rect = (x: number, y: number, w: number, h: number) => ({
     x: (x - grid.ox) / grid.cw, y: (y - grid.oy) / grid.ch, w: Math.max(0, w) / grid.cw, h: Math.max(0, h) / grid.ch,
   })
@@ -279,8 +302,8 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
     view,
     band: rect(0, 0, 0, 0),
     clear: portrait ? view : rect(0, top, dungeonRight, height - top),
-    messages: rect(messageLeft - messageGutter, logTop, messageWidth + messageGutter, messageHeight),
-    stats: rect(sheetLeft, sheetTop, statsWidth, statsHeight),
+    messages: rect(panelBoxes.messages.left, panelBoxes.messages.top, panelBoxes.messages.width, panelBoxes.messages.height),
+    stats: rect(panelBoxes.character.left, panelBoxes.character.top, panelBoxes.character.width, panelBoxes.character.height),
     sidebar: portrait
       ? rect(left, portraitSidebarTop, Math.min(panelWidth, 180, usableWidth / 2), Math.min(portraitSidebarRoom, portraitMapHeight + portraitListRoom))
       : rect(statLeft, top + statsHeight, statWidth, contentBottom - top - statsHeight - MOBILE_GAP),
@@ -303,7 +326,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   )
   const landscapeShortcuts = drawerInGap ? { left: drawerLeft, top: drawerTop, bottom } : null
   return {
-    cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, statsHeight, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, messageWidth, lines,
+    cells, panelBoxes, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, lines,
     left, right, bottom, barTop, rowHeight, dpadWidth: banks.movement, actionWidth: banks.actions, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
     sidebarChatHeight, chatLauncher, actionPanel, controlsLeft, dockLeft, dockInteract, landscapeShortcuts,
     interactBottom: dockInteract ? barTop - spellTop + MOBILE_GAP : portrait ? barTop - viewHeight + 6 : MOBILE_GAP,

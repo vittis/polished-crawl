@@ -35,9 +35,9 @@ function restoreTab() {
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean, drawerOrder?: string[]) => void,
-  { initialTab = restoreTab(), spells = spellLayoutPanel(), drawerShortcuts = loadDrawerShortcuts(), panelState, panelLayout }: {
+  { initialTab = restoreTab(), spells = spellLayoutPanel(), drawerShortcuts = loadDrawerShortcuts(), panelState, panelLayout, panelPortrait }: {
     initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
-    panelLayout?: TouchPanelPreview; drawerShortcuts?: readonly string[]
+    panelLayout?: TouchPanelPreview; panelPortrait?: HTMLCanvasElement; drawerShortcuts?: readonly string[]
   } = {},
 ) {
   let activeTab = initialTab
@@ -289,7 +289,7 @@ export function editTouchLayout(
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
-  const panels = touchLayoutPanels(initial, spells, panelState, panelLayout)
+  const panels = touchLayoutPanels(initial, spells, () => arrangement, panelState, panelLayout, panelPortrait)
   const drawer = touchDrawerEditor(host, initial, drawerShortcuts, renderTile)
   dialog.addEventListener('close', drawer.disconnect, { once: true })
   sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
