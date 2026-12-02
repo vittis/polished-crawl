@@ -45,15 +45,19 @@ export function touchDrawerEditor(
   const preview = h('div', { class: 'shortcut-drawer drawer-preview', 'data-side': draft.shortcutDrawerDirection.toLowerCase() },
     toggle, rail, trash)
   const position = new ShortcutDrawerPosition(preview, toggle, () => {
+    setPreviewOpen(rail.inert)
+  }, null)
+
+  function setPreviewOpen(open: boolean) {
     reorder.cancel()
-    const open = rail.inert
     if (!open && rail.contains(document.activeElement)) toggle.focus({ preventScroll: true })
     rail.inert = !open
     add.disabled = !open
     toggle.setAttribute('aria-expanded', String(open))
     picked = undefined
     updateSelection()
-  }, null)
+  }
+
   let geometry = styleShortcutDrawer(preview, draft)
   const previewResize = new ResizeObserver(placePreview)
   previewResize.observe(preview)
@@ -68,6 +72,13 @@ export function touchDrawerEditor(
   const visibleCount = h('select', { 'aria-describedby': visibleHelp.id },
     ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value }, String(value))))
   const showAdd = h('input', { type: 'checkbox' })
+  const hideToggleHelp = h('p', { id: 'drawer-hide-toggle-help', class: 'drawer-editor-reminder' },
+    'The drawer stays open and can’t be dragged. Reopen Edit touch layout and turn this option off to show the toggle again.')
+  const hideToggle = h('input', { type: 'checkbox', 'aria-describedby': hideToggleHelp.id })
+  hideToggle.addEventListener('change', () => {
+    draft.shortcutDrawerHideToggle = hideToggle.checked
+    refreshPreview()
+  })
   direction.addEventListener('change', () => {
     draft.shortcutDrawerDirection = direction.value as ShortcutDrawerDirection
     refreshPreview()
@@ -93,7 +104,8 @@ export function touchDrawerEditor(
     }),
   }))
   const keys = [
-    'shortcutDrawerDirection', 'shortcutDrawerVisibleCount', 'shortcutDrawerShowAdd', ...sliders.map(({ key }) => key),
+    'shortcutDrawerDirection', 'shortcutDrawerVisibleCount', 'shortcutDrawerShowAdd', 'shortcutDrawerHideToggle',
+    ...sliders.map(({ key }) => key),
   ] as const
   const valuesFrom = (settings: Settings) => Object.fromEntries(keys.map(key => [key, settings[key]]))
   const controls = h('div', { class: 'drawer-editor-controls' },
@@ -101,6 +113,8 @@ export function touchDrawerEditor(
     h('label', null, 'Visible buttons', visibleCount),
     visibleHelp,
     h('label', { class: 'drawer-show-add' }, showAdd, 'Always show Add'),
+    h('label', { class: 'drawer-show-add' }, hideToggle, 'Hide open/close toggle'),
+    hideToggleHelp,
     sliders.map(({ slider }) => slider.element),
     h('button', { type: 'button', class: 'layout-reset', onclick: () => {
       Object.assign(draft, valuesFrom(defaultSettings))
@@ -156,7 +170,7 @@ export function touchDrawerEditor(
     updateAddVisibility()
     picked = undefined
     updateSelection()
-    if (restoreFocus) (order()[0] ?? toggle).focus({ preventScroll: true })
+    if (restoreFocus) (order()[0] ?? (toggle.hidden ? add : toggle)).focus({ preventScroll: true })
   }
 
   function addShortcut() {
@@ -180,6 +194,8 @@ export function touchDrawerEditor(
   function refreshPreview() {
     reorder.cancel()
     updateAddVisibility()
+    position.setToggleHidden(draft.shortcutDrawerHideToggle)
+    if (toggle.hidden && rail.inert) setPreviewOpen(true)
     geometry = styleShortcutDrawer(preview, draft)
     const { direction } = geometry
     const vertical = direction === 'Up' || direction === 'Down'
@@ -209,6 +225,7 @@ export function touchDrawerEditor(
     direction.value = draft.shortcutDrawerDirection
     visibleCount.value = String(draft.shortcutDrawerVisibleCount)
     showAdd.checked = draft.shortcutDrawerShowAdd
+    hideToggle.checked = draft.shortcutDrawerHideToggle
     for (const { key, slider } of sliders) slider.set(draft[key])
     refreshPreview()
   }

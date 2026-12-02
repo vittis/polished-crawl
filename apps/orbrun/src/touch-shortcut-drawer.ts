@@ -133,6 +133,12 @@ export class ShortcutDrawerPosition {
 
   get pressing() { return !!this.press }
 
+  setToggleHidden(hidden: boolean) {
+    if (this.toggle.hidden === hidden) return
+    this.cancel()
+    this.toggle.hidden = hidden
+  }
+
   cancel(releaseCapture = true) {
     const press = this.press
     if (!press) return
