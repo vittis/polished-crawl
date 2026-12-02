@@ -274,7 +274,8 @@ export function editTouchLayout(
   }
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
-  const drawer = touchDrawerEditor(host, getSettings(), drawerShortcuts, renderTile)
+  const drawer = touchDrawerEditor(getSettings(), drawerShortcuts, renderTile)
+  dialog.addEventListener('close', drawer.disconnect, { once: true })
   sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
     'Tap to assign. Drag to swap. ',
@@ -291,7 +292,6 @@ export function editTouchLayout(
     if (!dialog.open) return
     spells.cancelDrag()
     drawer.cancelDrag()
-    drawer.closePicker()
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)

@@ -1,5 +1,4 @@
 import { HOLD_MS } from './bindings'
-import { h } from './dom'
 import { TOUCH_BUTTON_H } from './grid/console'
 import { MOBILE_GAP } from './grid/mobile'
 import type { Settings, ShortcutDrawerDirection } from './settings'
@@ -16,12 +15,6 @@ const POSITION_KEY = 'orbrun.shortcut-drawer-position.v1'
 const TOGGLE_SIZE = 24
 const RADIUS = TOGGLE_SIZE / 2
 const DRAG_SLOP = 6
-
-export function shortcutDrawerAddButton(disabled = false) {
-  return h('button', {
-    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled,
-  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
-}
 
 export function styleShortcutDrawer(drawer: HTMLElement, settings: Settings): DrawerGeometry {
   const size = Math.round(TOUCH_BUTTON_H * settings.shortcutDrawerSize / 100)
@@ -65,9 +58,9 @@ export class ShortcutDrawerPosition {
 
   constructor(
     private drawer: HTMLElement, private toggle: HTMLButtonElement, activate: () => void,
-    private positionKey = POSITION_KEY, hold?: HoldAction,
+    private positionKey: string | null = POSITION_KEY, hold?: HoldAction,
   ) {
-    this.positions = loadPositions(positionKey)
+    this.positions = positionKey === null ? {} : loadPositions(positionKey)
     drawer.style.setProperty('--drawer-toggle-size', TOGGLE_SIZE + 'px')
     toggle.addEventListener('click', ev => { if (!ev.detail) activate() })
     if (hold) {
@@ -112,7 +105,9 @@ export class ShortcutDrawerPosition {
         this.positions[this.orientation] = {
           x: (this.center.x - left) / (right - left), y: (this.center.y - top) / (bottom - top),
         }
-        try { localStorage.setItem(this.positionKey, JSON.stringify(this.positions)) } catch { /* Keep the current placement. */ }
+        if (this.positionKey !== null) {
+          try { localStorage.setItem(this.positionKey, JSON.stringify(this.positions)) } catch { /* Keep the current placement. */ }
+        }
       }
       // Touch browsers can suppress the synthesized click after a drag.
       this.cancel(false)

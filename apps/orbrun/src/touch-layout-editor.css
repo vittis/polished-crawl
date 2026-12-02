@@ -237,24 +237,21 @@
 .drawer-editor-preview { min-width: 0; }
 .drawer-editor-preview h3 { margin: 0 0 4px; font-size: 13px; }
 .drawer-preview {
-  --drawer-pan: pan-y;
-  --drawer-control-ink: #a2a2a7;
-  --drawer-control-active-ink: #c6c6cb;
-  padding: 6px;
+  position: relative;
+  height: clamp(112px, 28dvh, 176px);
+  overflow: clip;
   border: 1px solid var(--edge);
   border-radius: 3px;
   background: var(--inset-grid);
 }
-.shortcut-drawer.drawer-preview .shortcut-drawer-list {
-  position: relative;
-  max-height: min(var(--drawer-list-span), max(var(--tb-w), 35dvh));
+.drawer-preview .shortcut-drawer-list { position: relative; }
+.drawer-preview .shortcut-drawer-panel[inert] {
+  opacity: 0.25;
+  transform: none;
+  visibility: visible;
+  transition: opacity var(--drawer-duration) ease;
+  pointer-events: none;
 }
-.shortcut-drawer.drawer-preview:is([data-side="left"], [data-side="right"]) .shortcut-drawer-list {
-  max-width: min(100%, var(--drawer-list-span));
-  max-height: none;
-}
-.drawer-preview:is([data-side="up"], [data-side="down"]) .shortcut-drawer-list { margin-inline: auto; }
-.drawer-preview[data-side="left"] .shortcut-drawer-list { margin-left: auto; }
 .touch-layout-editor .drawer-preview .tb { min-height: 0; }
 .drawer-preview .tb[aria-pressed="true"] { border-color: var(--gold); }
 .drawer-preview .tile-drag-origin { opacity: 0.2; }
@@ -281,7 +278,6 @@
   max-width: 45%;
   max-height: 45%;
 }
-.touch-layout-editor .drawer-editor-add { padding-inline: 12px; }
 .drawer-editor-controls label:has(select) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));

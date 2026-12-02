@@ -637,7 +637,7 @@ test.describe('touch layout editor', () => {
     expect(await toggle.boundingBox()).toEqual(moved)
   })
 
-  test('reorders the drawer preview and can add shortcuts with the in-game Add button hidden', smoke, async ({ page }) => {
+  test('reorders shortcuts and moves and toggles the drawer preview without shifting the editor', smoke, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.install()
     await page.addInitScript(() => {
@@ -649,8 +649,11 @@ test.describe('touch layout editor', () => {
     const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const preview = editor.getByRole('group', { name: 'Shortcut order' })
+    const stage = editor.locator('.drawer-preview')
+    const rail = stage.locator('.shortcut-drawer-panel')
+    const previewToggle = editor.getByRole('button', { name: 'Preview shortcuts' })
     const close = editor.getByRole('button', { name: 'Close layout editor' })
-    const showAdd = editor.getByRole('checkbox', { name: 'Show Add button in game' })
+    const showAdd = editor.getByRole('checkbox', { name: 'Show Add in game' })
     const labels = (scope: Locator) => scope.locator('.drawer-shortcut').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
     const center = async (button: Locator) => {
       const box = (await button.boundingBox())!
@@ -662,7 +665,8 @@ test.describe('touch layout editor', () => {
     await toggle.press('Shift+Enter')
     await expect(editor.getByRole('tab', { name: 'Drawer', selected: true })).toBeFocused()
     await expect.poll(() => labels(preview)).toEqual(['Rest', 'Quaff', 'Map'])
-    await editor.getByRole('combobox', { name: 'Shortcut drawer direction' }).selectOption('Left')
+    await expect(editor.getByRole('button', { name: 'Add shortcut' })).toHaveCount(0)
+    await editor.getByRole('combobox', { name: 'Direction' }).selectOption('Left')
     const rest = await center(preview.getByRole('button', { name: 'Rest' }))
     const map = await center(preview.getByRole('button', { name: 'Map' }))
     expect(rest.x).toBeGreaterThan(map.x)
@@ -676,18 +680,38 @@ test.describe('touch layout editor', () => {
     await preview.getByRole('button', { name: 'Map' }).press('Enter')
     await expect.poll(() => labels(preview)).toEqual(['Map', 'Quaff', 'Rest'])
 
+    const initialStage = (await stage.boundingBox())!
+    const initialControls = await showAdd.boundingBox()
+    const initialToggle = await center(previewToggle)
+    await previewToggle.tap()
+    await expect(previewToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(rail).toHaveAttribute('inert', '')
+    await expect(rail).toHaveCSS('opacity', '0.25')
+    expect(await stage.boundingBox()).toEqual(initialStage)
+    expect(await showAdd.boundingBox()).toEqual(initialControls)
+
+    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [initialToggle] })
+    await device.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: initialStage.x + initialStage.width + 10, y: initialToggle.y - 30 }],
+    })
+    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const moved = (await previewToggle.boundingBox())!
+    expect(moved.x).toBeGreaterThan(initialToggle.x)
+    expect(moved.x + moved.width).toBeLessThan(initialStage.x + initialStage.width)
+    expect(moved.y + moved.height / 2).toBeCloseTo(initialToggle.y - 30, 0)
+    await expect(previewToggle).toHaveAttribute('aria-expanded', 'false')
+    await previewToggle.press('Enter')
+    await expect(previewToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(rail).not.toHaveAttribute('inert', '')
+    expect(await stage.boundingBox()).toEqual(initialStage)
+    expect(await showAdd.boundingBox()).toEqual(initialControls)
+
     await showAdd.uncheck()
-    await expect(preview.getByRole('button', { name: 'Add shortcut' })).toBeHidden()
-    await editor.getByRole('button', { name: 'Add shortcut' }).tap()
-    const picker = page.getByRole('dialog', { name: 'Add shortcut' })
-    await picker.getByRole('searchbox').fill('memorise')
-    await picker.getByRole('button', { name: 'Memorise spell M', exact: true }).tap()
-    await expect(picker).toBeHidden()
-    await expect.poll(() => labels(preview)).toEqual(['Map', 'Quaff', 'Rest', 'Memorise spell'])
     await close.tap()
     expect(await sent()).toEqual(before)
-    const reordered = ['Shortcut 1: Map', 'Shortcut 2: Quaff', 'Shortcut 3: Rest', 'Shortcut 4: Memorise spell']
+    const reordered = ['Shortcut 1: Map', 'Shortcut 2: Quaff', 'Shortcut 3: Rest']
     await expect.poll(() => labels(slots)).toEqual(reordered)
+    await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeHidden()
 
     await page.reload()
     await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeHidden()
@@ -696,7 +720,7 @@ test.describe('touch layout editor', () => {
     await expect(showAdd).not.toBeChecked()
     await showAdd.check()
     await close.tap()
-    await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeAttached()
+    await expect(slots.getByRole('button', { name: 'Add shortcut' })).toBeVisible()
   })
 
   test('shares the drawer direction and visible count while opening from a stationary toggle', smoke, async ({ page }) => {
@@ -710,11 +734,11 @@ test.describe('touch layout editor', () => {
     const edit = page.locator('.touchbar').getByRole('button', { name: 'Edit touch layout' })
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const drawerTab = editor.getByRole('tab', { name: 'Drawer', exact: true })
-    const select = editor.getByRole('combobox', { name: 'Shortcut drawer direction' })
-    const visibleCount = editor.getByRole('combobox', { name: 'Visible shortcut buttons' })
-    const sizeSlider = editor.getByRole('slider', { name: 'Drawer button size' })
-    const spacingSlider = editor.getByRole('slider', { name: 'Drawer button spacing' })
-    const backgroundSlider = editor.getByRole('slider', { name: 'Button background opacity' })
+    const select = editor.getByRole('combobox', { name: 'Direction' })
+    const visibleCount = editor.getByRole('combobox', { name: 'Visible buttons' })
+    const sizeSlider = editor.getByRole('slider', { name: 'Button size' })
+    const spacingSlider = editor.getByRole('slider', { name: 'Spacing' })
+    const backgroundSlider = editor.getByRole('slider', { name: 'Background opacity' })
     const contentSlider = editor.getByRole('slider', { name: 'Icon and text opacity' })
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     const arrow = () => toggle.evaluate(button => Number.parseFloat(getComputedStyle(button, '::after').rotate) % 360)
@@ -760,7 +784,7 @@ test.describe('touch layout editor', () => {
     await visibleCount.selectOption('4')
     await sizeSlider.fill('75')
     await spacingSlider.fill('10')
-    await expect(backgroundSlider).toHaveValue('65')
+    await expect(backgroundSlider).toHaveValue('80')
     await expect(contentSlider).toHaveValue('100')
     await backgroundSlider.fill('35')
     await contentSlider.fill('80')
@@ -791,11 +815,11 @@ test.describe('touch layout editor', () => {
     await expect(visibleCount).toHaveValue('3')
     await expect(sizeSlider).toHaveValue('100')
     await expect(spacingSlider).toHaveValue('4')
-    await expect(backgroundSlider).toHaveValue('65')
+    await expect(backgroundSlider).toHaveValue('80')
     await expect(contentSlider).toHaveValue('100')
     await close.tap()
     await testOpening('y', 1, 315, 3)
-    await expect(firstButton).toHaveCSS('background-color', 'rgba(10, 10, 14, 0.65)')
+    await expect(firstButton).toHaveCSS('background-color', 'rgba(10, 10, 14, 0.8)')
     await expect(firstButton.locator('.label')).toHaveCSS('opacity', '1')
   })
 

@@ -169,7 +169,7 @@ export const defaultSettings: Settings = {
   shortcutDrawerShowAdd: true,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,
-  shortcutDrawerBackgroundOpacity: 65,
+  shortcutDrawerBackgroundOpacity: 80,
   shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
@@ -267,7 +267,8 @@ function normalizeSettings(value: unknown): Settings {
   const drawerTransparency = saved.shortcutDrawerTransparency
   if (typeof drawerTransparency === 'number' && drawerTransparency >= 0 && drawerTransparency <= 80) {
     const opacity = (100 - drawerTransparency) / 100
-    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity *= opacity
+    // Legacy transparency was applied to a 65% background.
+    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity = 65 * opacity
     if (saved.shortcutDrawerContentOpacity === undefined) s.shortcutDrawerContentOpacity *= opacity
   }
   // Earlier versions stored a single movement share with an implicit complementary action share.

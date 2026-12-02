@@ -9,7 +9,7 @@ import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, HOLD_MS, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, touchLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { SLOT_CELLS, TILE_POSITIONS } from './touch-arrangement'
 import { defaultShortcutHold, loadDrawerShortcuts, loadShortcuts, saveDrawerShortcuts, saveShortcuts, shortcutAvailableWhileTargeting, shortcutLabel, showsQuiveredArt, SHORTCUTS } from './touch-shortcuts'
-import { shortcutDrawerAddButton, ShortcutDrawerPosition, styleShortcutDrawer } from './touch-shortcut-drawer'
+import { ShortcutDrawerPosition, styleShortcutDrawer } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
 import { editDrawerShortcut } from './touch-action-picker'
@@ -330,7 +330,9 @@ export class Hud {
     'aria-keyshortcuts': 'Shift+Enter',
     'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
   })
-  private drawerAdd = shortcutDrawerAddButton(true)
+  private drawerAdd = h('button', {
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled: true,
+  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
   private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
   private drawerPanel = h('div', {
     id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
