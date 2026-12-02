@@ -3296,7 +3296,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 
 .loading-actions:empty,
-.loading.behind .loading-art {
+.loading.behind .loading-art,
+.loading.illustrated.behind [role="status"] {
   display: none;
 }
 

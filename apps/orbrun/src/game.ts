@@ -52,6 +52,7 @@ const IDLE_TICK_MS = 250
 const SPELL_LOOK_STILL_MS = 500
 /** how long after the last thing that wanted a frame the loop keeps the display's rate before it parks (`awake`) */
 const ACTIVE_MS = 500
+const ENTRY_STALL_MS = 30_000
 
 /** Expire unechoed map cursor steps after one second. */
 const MAP_CURSOR_WINDOW_MS = 1000
@@ -234,6 +235,7 @@ export class GameScreen {
   private lastLevel = ''
   private loading: LoadingScreen
   private awaitingEntry: boolean
+  private entryTimer = 0
   private monsterDescriptions = new Map<number | Monster, {
     name: string; type?: number; baseType?: number; description: string
   }>()
@@ -628,7 +630,9 @@ export class GameScreen {
       this.renderer.setTiles(this.session.gamedata)
       if (this.session.loading) this.showLoading('Loading game data…')
       else this.finishLoadingData()
-    } else this.showLoading('Loading game data…')
+    } else this.showLoading(this.awaitingEntry && !session.state.version.gamedataVersion
+      ? 'Waiting for the game server…'
+      : 'Loading game data…')
     this.onKeyDown = this.onKeyDown.bind(this)
     window.addEventListener('keydown', this.onKeyDown, true)
     this.onResize = this.onResize.bind(this)
@@ -693,6 +697,7 @@ export class GameScreen {
     this.hooks.gamepad.virtualRelease()
     cancelFrame(this.raf)
     clearTimeout(this.idleTimer)
+    clearTimeout(this.entryTimer)
     window.removeEventListener('keydown', this.onKeyDown, true)
     window.removeEventListener('resize', this.onResize)
     document.removeEventListener('pointerdown', this.onDocPointer, true)
@@ -969,16 +974,28 @@ export class GameScreen {
   }
 
   private showLoading(text: string) {
+    clearTimeout(this.entryTimer)
+    this.loading.setActions()
     this.loading.text(text)
     this.loading.root.style.display = ''
   }
   private hideLoading() {
+    clearTimeout(this.entryTimer)
+    this.loading.setActions()
     this.loading.root.style.display = 'none'
   }
 
   private finishLoadingData() {
-    if (this.awaitingEntry) this.showLoading('Waiting for the dungeon…')
-    else this.hideLoading()
+    if (!this.awaitingEntry) return this.hideLoading()
+    if (!this.session.state.version.gamedataVersion) return this.showLoading('Waiting for the game server…')
+    this.showLoading('Waiting for the dungeon…')
+    this.entryTimer = window.setTimeout(() => {
+      this.showLoading('Still waiting for the game to start.')
+      this.loading.setActions(
+        ['Back to Play', () => this.hooks.onSystem('disconnect')],
+        ['Try again', () => this.session.close()],
+      )
+    }, ENTRY_STALL_MS)
   }
 
   private onResize() {
@@ -1038,8 +1055,8 @@ export class GameScreen {
     // so the veil stands behind open menus, including a spectator's system menu.
     const serverOverlay = st.dialog || st.menus.length || st.ui.length || st.textInput
     this.loading.root.classList.toggle('behind', !!(this.overlays.hasClientOverlay || serverOverlay))
-    if (this.awaitingEntry && this.session.gamedata && !this.session.loading
-      && (serverOverlay || st.crt.lines.size || this.session.scene.cells.size)) {
+    if (this.awaitingEntry && st.version.gamedataVersion && this.session.gamedata && !this.session.loading
+      && (st.gameViewReady || serverOverlay || st.crt.lines.size || this.session.scene.cells.size)) {
       this.awaitingEntry = false
       this.hideLoading()
     }
@@ -1555,6 +1572,7 @@ export class GameScreen {
 
   pad(ev: PadEvent) {
     if (this.destroyed) return
+    if (this.loading.hasActions) return this.loading.pad(ev)
     if (this.hud?.editingLayout) {
       if (ev.type === 'press' && ev.button === 'B') this.hud.closeLayoutEditor()
       return
@@ -1761,6 +1779,13 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
+    if (this.loading.hasActions) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        this.loading.back()
+      }
+      return
+    }
     const target = ev.target as HTMLElement | null
     if (ev.key === 'Shift' && target?.matches('.spell-drawer-toggle[aria-keyshortcuts]')) return
     if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
@@ -2015,6 +2040,7 @@ export class GameScreen {
    * view, nor the pad.
    */
   back() {
+    if (this.loading.hasActions) { this.loading.back(); return }
     if (this.hud?.editingLayout) { this.hud.closeLayoutEditor(); return }
     if (this.ctx.mode === 'command' && !this.session.watching && !this.overlays.hasClientOverlay && !this.chat.capturing) {
       this.runner.send(cm.input('S'))
