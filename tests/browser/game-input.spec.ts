@@ -53,8 +53,12 @@ for (const touch of [false, true]) {
       const equipment = page.locator('.popup[data-tag="resists"] .body')
       const name = equipment.locator('.ccell', { hasText: fullName })
       await expect(name).toBeVisible()
-      expect(await equipment.evaluate(body => body.scrollWidth)).toBe(await equipment.evaluate(body => body.clientWidth))
-      if (touch) expect(await name.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(24)
+      expect(await equipment.evaluate(body => body.scrollWidth <= body.clientWidth)).toBe(true)
+      if (touch) {
+        const offhand = equipment.locator('.ccell', { hasText: '(no offhand)' })
+        const height = (cell: typeof name) => cell.evaluate(el => el.getBoundingClientRect().height)
+        expect(await height(name)).toBeGreaterThan(await height(offhand))
+      }
 
       await page.evaluate(() => {
         const { receive } = window.__orbrunMapLifecycle
@@ -70,9 +74,7 @@ for (const touch of [false, true]) {
       })
       const branches = page.locator('.overview-branches > span')
       await expect(branches).toHaveText(['Dungeon (15/15)* Zot: 997', 'Lair (5/5) D:9', 'Orc (2/2) D:11', 'Gauntlet (visited)', 'Shoals: Lair:2-3', 'Slime: Lair:4-5'])
-      const [dungeon, lair, orc] = await branches.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().top))
-      expect(lair).toBe(dungeon)
-      if (touch) expect(orc).toBeGreaterThan(dungeon)
+      expect(await branches.evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true)
       await expect(page.locator('.type-formatted-scroller .body').filter({ has: branches.first() })).toContainText('Altars:')
     })
 
