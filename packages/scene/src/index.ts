@@ -59,7 +59,7 @@ export type Feature =
   | { type: 'altar'; god?: string }
   | { type: 'shop' }
   | { type: 'fountain'; kind: string }
-  | { type: 'portal' }
+  | { type: 'portal'; dir?: 'up' | 'down' }
   | { type: 'transporter' }
   | { type: 'trap'; kind?: string }
   | { type: 'other'; name: string }

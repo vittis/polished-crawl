@@ -1,4 +1,5 @@
 import { expect, type WebSocketRoute } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { cm, Keys, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
 import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
@@ -6,12 +7,96 @@ import type {} from '../../apps/orbrun/testbed/live-animation'
 import skills from '../../apps/orbrun/test/fixtures/skills-crt.json' with { type: 'json' }
 import gear from '../../apps/orbrun/test/fixtures/menus/menu-inventory-1.json' with { type: 'json' }
 
+test('both shopping list actions follow the selected DCSS mode', smoke, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 735 })
+  await page.goto('/testbed/map-lifecycle.html?preview-touch')
+  await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+  const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+  const footer = (mode: string) => `[<w>!</w>] ${['travel', 'examine', 'delete'].map(word => word === mode ? `<w>${word}</w>` : word).join('|')} items    a choose item`
+  await receive({
+    msg: 'menu', tag: 'shop', flags: 0x40002, last_hovered: 0, title: { text: 'Shopping list: 1 item, total cost 30 gold pieces' },
+    items: [{ text: 'a - [D:4]   30 gold  a potion', hotkeys: [97] }], more: footer('travel'), alt_more: footer('travel'),
+  })
+  const select = page.locator('.touchbar button[data-cell="select"]')
+  const enter = page.locator('.touchbar button[data-cell="actions"]')
+  const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent as ClientMessage[])
+  for (const [mode, label] of [['travel', 'Travel to item'], ['examine', 'Examine item'], ['delete', 'Delete item']]) {
+    await receive({ msg: 'update_menu', more: footer(mode), alt_more: footer(mode) })
+    await expect(select).toHaveAccessibleName(label)
+    await expect(enter).toHaveAccessibleName(label)
+    const previous = (await sent()).filter(m => m.msg === 'key' && m.keycode === Keys.ENTER).length
+    await select.click()
+    await enter.click()
+    await expect.poll(async () => (await sent()).filter(m => m.msg === 'key' && m.keycode === Keys.ENTER).length).toBe(previous + 2)
+  }
+})
+
 for (const touch of [false, true]) {
   test.describe(touch ? 'portrait gameplay popups' : 'desktop gameplay popups', () => {
     test.use(touch ? { viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true } : {})
     test.beforeEach(async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+    })
+
+    test('long equipment names wrap and dungeon branches stay together', smoke, async ({ page }) => {
+      const fullName = '+11 great sword of the Twelve Ancient Dungeon Guardians {flame rF+++ Will+++ Dex+8}'
+      await page.evaluate(fullName => {
+        const { receive } = window.__orbrunMapLifecycle
+        receive({ msg: 'player', inv: { 0: { name: fullName, quantity: 1 } } })
+        receive({ msg: 'ui-push', type: 'formatted-scroller', tag: 'resists', text: [
+          'rFire   . . .  (100%)   <w>a</w> - <lightgreen>' + fullName.slice(0, 52) + '</lightgreen>',
+          'rCold   . . .  (100%)   <darkgrey>(no offhand)</darkgrey>',
+          'rNeg    . . .  (100%)   <darkgrey>(no armour)</darkgrey>',
+        ].join('\n') })
+      }, fullName)
+      const equipment = page.locator('.popup[data-tag="resists"] .body')
+      const name = equipment.locator('.ccell', { hasText: fullName })
+      await expect(name).toBeVisible()
+      expect(await equipment.evaluate(body => body.scrollWidth)).toBe(await equipment.evaluate(body => body.clientWidth))
+      if (touch) expect(await name.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(24)
+
+      await page.evaluate(() => {
+        const { receive } = window.__orbrunMapLifecycle
+        receive({ msg: 'ui-pop' })
+        receive({ msg: 'ui-push', type: 'formatted-scroller', text: [
+          '                    <w>Dungeon Overview and Level Annotations</w>', '',
+          '<green>Branches:</green> (press <w>G</w> to reach them and <w>?/b</w> for more information)',
+          '<yellow>Dungeon</yellow> <darkgrey>(15/15)*</darkgrey>          Zot: <red>997</red>        <yellow>   Lair</yellow> <darkgrey>(5/5)</darkgrey> D:9',
+          '<yellow>    Orc</yellow> <darkgrey>(2/2)</darkgrey> D:11            <yellow>Gauntlet</yellow> <darkgrey>(visited)</darkgrey>',
+          '<darkgrey> Shoals: Lair:2-3</darkgrey>     <darkgrey> Slime: Lair:4-5</darkgrey>',
+          '', '<darkgrey>*You can no longer be shafted in this branch</darkgrey>', '', '<green>Altars:</green>',
+        ].join('\n') })
+      })
+      const branches = page.locator('.overview-branches > span')
+      await expect(branches).toHaveText(['Dungeon (15/15)* Zot: 997', 'Lair (5/5) D:9', 'Orc (2/2) D:11', 'Gauntlet (visited)', 'Shoals: Lair:2-3', 'Slime: Lair:4-5'])
+      const [dungeon, lair, orc] = await branches.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().top))
+      expect(lair).toBe(dungeon)
+      if (touch) expect(orc).toBeGreaterThan(dungeon)
+      await expect(page.locator('.type-formatted-scroller .body').filter({ has: branches.first() })).toContainText('Altars:')
+    })
+
+    test('the in-game character dump supports selection, copying and downloads', smoke, async ({ page }) => {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'formatted-scroller', tag: 'dump', text: 'Character dump\n\n  <<red>  &  >\n',
+      }))
+      const plain = 'Character dump\n\n  <red>  &  >\n'
+      const dump = page.getByRole('textbox', { name: 'Character dump text' })
+      await expect(dump).toHaveValue(plain)
+      await dump.focus()
+      await dump.press('ControlOrMeta+a')
+      expect(await dump.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(plain)
+      await page.getByRole('button', { name: 'Copy', exact: true }).click()
+      await expect(page.locator('.dump-actions [role="status"]')).toHaveText('Copied')
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(plain)
+      const download = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Download', exact: true }).click()
+      const file = await download
+      expect(file.suggestedFilename()).toBe('character-dump.txt')
+      expect(await readFile(await file.path(), 'utf8')).toBe(plain)
+      await dump.press('Escape')
+      expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.key(Keys.ESC))
     })
 
     test('Gear defaults match the device and an explicit override persists', smoke, async ({ page }) => {
