@@ -30,17 +30,15 @@ function n(tag: string, attrs: Record<string, string | number>): SVGElement {
   return el
 }
 
-const CORNER_ICON_OUTLINE = { fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }
-
 export function fullscreenGlyph(): SVGSVGElement {
   const d = 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'
-  return svg(24, 24, n('path', { d, ...CORNER_ICON_OUTLINE }))
+  return svg(24, 24, n('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }))
 }
 
 export function touchLayoutGlyph(): SVGSVGElement {
-  return svg(22, 14,
-    ...[2.5, 7.5, 12.5, 17.5].map(x => n('rect', { x, y: 2, width: 2, height: 2.5, rx: 0.5, ...CORNER_ICON_OUTLINE })),
-    ...[2.5, 12.5].map(x => n('rect', { x, y: 8.5, width: 7, height: 3.5, rx: 0.5, ...CORNER_ICON_OUTLINE })))
+  return svg(18, 13,
+    ...[0, 5, 10, 15].map(x => n('rect', { x, y: 0, width: 3, height: 4, rx: 1, fill: 'currentColor', opacity: 0.8 })),
+    ...[0, 10].map(x => n('rect', { x, y: 6, width: 8, height: 7, rx: 1.5, fill: 'currentColor' })))
 }
 
 export function backGlyph(): SVGSVGElement {
