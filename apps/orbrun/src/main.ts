@@ -276,8 +276,11 @@ function openSession(server: ServerInfo, username: string | null, i?: Intent): S
       }
       if (m === 'watching_started') count('spectate', { server: s.server.id, pad: gamepad.connected })
       // WebTiles can acknowledge game_started while the previous process still
-      // owns the save. game_client arrives when the new process is ready.
-      if ((m === 'game_client' || m === 'watching_started') && !game) startGame()
+      // owns the save. The launcher can also ask a question before it runs
+      // Crawl, which sends game_client only after the player answers.
+      const launcherDialog = (m === 'show_dialog' || m === 'game_started')
+        && boot?.loading.illustrated && s.playing && s.state.dialog
+      if (m === 'game_client' || m === 'watching_started' || launcherDialog) startGame()
       if (m === 'game_client' && typeof e.msg.version === 'string') {
         // the version this server's games run on, so the next visit can fetch its tiles before Play
         const last = getLast()
@@ -719,7 +722,7 @@ function startGame() {
   const launch = (starting = { session: s })
   const loading = boot?.loading.illustrated ? boot.loading : undefined
   if (loading) {
-    loading.text('Loading game data…')
+    if (s.state.version.gamedataVersion) loading.text('Loading game data…')
     loading.setActions()
   }
   void gameModule()
