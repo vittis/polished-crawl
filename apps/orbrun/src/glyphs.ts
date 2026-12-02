@@ -36,9 +36,10 @@ export function fullscreenGlyph(): SVGSVGElement {
 }
 
 export function touchLayoutGlyph(): SVGSVGElement {
+  const outline = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1 }
   return svg(18, 13,
-    ...[0, 5, 10, 15].map(x => n('rect', { x, y: 0, width: 3, height: 4, rx: 1, fill: 'currentColor', opacity: 0.8 })),
-    ...[0, 10].map(x => n('rect', { x, y: 6, width: 8, height: 7, rx: 1.5, fill: 'currentColor' })))
+    ...[0.5, 5.5, 10.5, 15.5].map(x => n('rect', { x, y: 0.5, width: 2, height: 3, rx: 0.5, ...outline })),
+    ...[0.5, 10.5].map(x => n('rect', { x, y: 6.5, width: 7, height: 6, rx: 1, ...outline })))
 }
 
 export function backGlyph(): SVGSVGElement {
