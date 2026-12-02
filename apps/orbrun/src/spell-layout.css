@@ -289,8 +289,7 @@
 .spell-position strong { overflow-wrap: anywhere; }
 .spell-position span, .spell-order-help { color: var(--ink-dim); font-size: 12px; }
 .spell-order-help { margin: 0 0 8px; }
-.spell-layout-options { border-top: 1px solid var(--edge); }
-.spell-layout-options label, .spell-placement > label { padding: 0; }
+.spell-layout-options > label, .spell-placement > label { padding: 0; }
 .spell-drawer-options { min-inline-size: 0; margin: 0; padding: 0 8px; border: 0; border-left: 1px solid var(--brass-edge); }
 .spell-drawer-options:disabled { opacity: 0.5; }
 .spell-dimensions { margin-top: 4px; }
@@ -303,18 +302,6 @@
   margin: 0 8px 4px;
   color: var(--ink-dim);
   font-size: 12px;
-}
-.spell-dimensions label {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  padding-block: 8px;
-  font-size: 12px;
-}
-.spell-dimensions input {
-  grid-column: 1 / -1;
-  width: 100%;
-  min-height: 24px;
 }
 .spell-layout-body select {
   min-height: 32px;
