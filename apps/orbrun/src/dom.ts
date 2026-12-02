@@ -51,28 +51,6 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-/** Try the Clipboard API, with native text selection as a fallback. */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    const focus = document.activeElement
-    const box = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' })
-    box.value = text
-    document.body.append(box)
-    box.select()
-    try {
-      return document.execCommand('copy')
-    } catch {
-      return false
-    } finally {
-      box.remove()
-      if (focus instanceof HTMLElement) focus.focus({ preventScroll: true })
-    }
-  }
-}
-
 /**
  * Calls `cb` whenever the window's device pixel ratio changes: dragged to a
  * screen of another density, or zoomed. A canvas drawn for the old ratio is

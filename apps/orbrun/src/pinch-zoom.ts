@@ -23,10 +23,10 @@ export function attachPinchZoom(panel: HTMLElement, options: PinchZoomOptions): 
     if (!pinch) return
     const ev = event as TouchEvent
     const [a, b] = Array.from(ev.touches)
-    if (ev.touches.length !== 2) return end(true)
+    if (ev.touches.length !== 2 || !ev.cancelable) return end(true)
     const ids = [a.identifier, b.identifier]
     if (!ids.includes(pinch.first) || !ids.includes(pinch.second)) return end(true)
-    if (ev.cancelable) ev.preventDefault()
+    ev.preventDefault()
     const { min, max } = options.range
     const scale = Math.max(min, Math.min(max, Math.round(pinch.initial * spread(a, b) / pinch.distance * 100) / 100))
     if (scale === pinch.scale) return
@@ -39,36 +39,22 @@ export function attachPinchZoom(panel: HTMLElement, options: PinchZoomOptions): 
     const { first, second } = pinch
     if (Array.from(ev.changedTouches).some(touch => touch.identifier === first || touch.identifier === second)) end(false)
   }
-  const cancel = () => end(true)
-  // Install the blocking listener before the first contact so the browser can
-  // offer us the gesture even when the second finger arrives later.
-  panel.addEventListener('touchmove', move, { passive: false })
-  panel.addEventListener('touchend', lift)
-  panel.addEventListener('touchcancel', cancel)
-
   panel.addEventListener('touchstart', ev => {
     if (ev.touches.length !== 2) return end(true)
-    if (pinch) return
+    if (pinch || !ev.cancelable) return
     const [a, b] = Array.from(ev.touches)
     if (!panel.contains(a.target as Node) || !panel.contains(b.target as Node)) return
     const scale = options.scale()
     if (scale === null) return
-    if (ev.cancelable) ev.preventDefault()
+    ev.preventDefault()
     const events = new AbortController()
     pinch = { first: a.identifier, second: b.identifier, distance: Math.max(1, spread(a, b)), initial: scale, scale, events }
-    const listener = { passive: false, signal: events.signal }
-    panel.ownerDocument.addEventListener('touchstart', next => {
-      if (next.touches.length > 2) cancel()
-    }, { capture: true, passive: true, signal: events.signal })
-    // A touch keeps its original target even if resizing replaces a stats row.
-    const onDetachedTarget = (handle: (event: Event) => void) => (event: Event) => {
-      if (!panel.contains(event.target as Node)) handle(event)
-    }
-    for (const target of new Set([a.target, b.target])) {
-      if (target === panel) continue
-      target.addEventListener('touchmove', onDetachedTarget(move), listener)
-      target.addEventListener('touchend', onDetachedTarget(lift), listener)
-      target.addEventListener('touchcancel', onDetachedTarget(cancel), listener)
+    const listener = { capture: true, passive: false, signal: events.signal }
+    // Resizing the HUD can replace a touched row. Listen on the original targets as well as the document.
+    for (const target of new Set([panel.ownerDocument, a.target, b.target])) {
+      target.addEventListener('touchmove', move, listener)
+      target.addEventListener('touchend', lift, listener)
+      target.addEventListener('touchcancel', () => end(true), listener)
     }
   }, { passive: false })
   return () => end(true)

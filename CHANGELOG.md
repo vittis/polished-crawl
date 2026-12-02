@@ -1,12 +1,8 @@
 # What's new
 
-## 0.1.6 — 2026-12-02
+## 0.1.5-hotfix.3 — 2026-12-02
 
-- **Arrange your portrait HUD.** Open **Edit touch layout → Panels** from the tile-grid button beside fullscreen. Stack the character panel, message log, and attached spell bar or arrange them in rows or columns. Drag panels to swap them and adjust the panel area, text sizes, and visible lines.
-- **Customize the floating drawers.** Hold either drawer toggle to open its editor. Preview the shortcut drawer, resize its toggle, and drag shortcuts to reorder or remove them. The spell drawer now shows a chevron for its open or closed state.
-- **Hold a compass direction to run.** A tap still takes one step. Pinching the character panel or Message History adjusts and saves its text size independently.
-- **Resume online saves more reliably.** Continue shows WebTiles launcher questions during loading. If the server stops responding, you can retry the same save or return to Play.
-- Long equipment names and dungeon overview entries wrap cleanly. The shopping list updates its Mark and Unmark actions as you move, the character dump supports copying and downloading, and special stairs show the correct direction.
+- Hide the open/close toggle for the shortcut drawer or detached spell bar in Edit touch layout. The shortcuts stay open in place until you restore the toggle from the editor.
 
 ## 0.1.5-hotfix.2 — 2026-12-01
 

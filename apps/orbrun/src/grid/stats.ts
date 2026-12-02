@@ -262,7 +262,7 @@ const rep = (ch: string, n: number) => ch.repeat(Math.max(0, n))
  * ends at the pane's right edge, the bars run to it). `corner` lays the same out
  * beside the minimap at the top of a phone held upright (`cornerRows`).
  */
-export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory = {}, width = STAT_WIDTH, portrait = 0, corner = false, mobile = false, compactPanel = false): { rows: Row[]; prev: BarMemory } {
+export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory = {}, width = STAT_WIDTH, portrait = 0, corner = false, mobile = false): { rows: Row[]; prev: BarMemory } {
   const { split } = statsColumns(width)
   const compact = mobile || corner || compactStats(width)
   const rows: Row[] = []
@@ -281,11 +281,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // title line, the wizmode marker floated right
   const wiz = p.wizard ? '*WIZARD*' : p.explore ? '*EXPLORE*' : ''
   const title: Row = [{ text: p.name + ((p.title || '')[0] === ',' ? '' : ' ') + (p.title || ''), fg: TITLE }]
-  const titleIn = (room: number): Row => {
-    if (!wiz) return mobile ? title : cutRow(title, room)
-    const markerStart = mobile ? Math.max(rowLength(title) + 1, room - wiz.length) : room - wiz.length
-    return joinRows(title, markerStart, [{ text: wiz, fg: WIZMODE }])
-  }
+  const titleIn = (room: number): Row => (wiz ? joinRows(title, room - wiz.length, [{ text: wiz, fg: WIZMODE }]) : cutRow(title, room))
 
   // species of god, piety pips, Gozag's gold. Trunk's player.js prints `species_display_name`; a 0.34
   // server (the recorded CDI session) sends only `species`, which its own client printed.
@@ -306,7 +302,6 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // gold whole: the species goes first, then the god's name is cut, the whole line its tooltip
   const line2 = (room: number): Row => {
     const full: Row = [{ text: speciesGod, fg: TITLE }, ...tail]
-    if (mobile) return full
     if (!p.god || rowLength(full) <= room) return cutRow(full, room)
     const head = cutRow([{ text: p.god, fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
     return cutRow([...head, ...tail], room)
@@ -357,12 +352,10 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // the column is as wide as the value at its maximum (`hp_max/hp_max`), not as the digits it shows now, so
   // health ticking past ten or a hundred moves nothing: the bar only changes length when a maximum does
   const widest = (value: Row, v: number, max: number) => rowLength(value) + Math.max(0, String(max).length - String(v).length)
-  const hpWidth = widest(hpValue, p.hp, p.hp_max)
-  const mpWidth = mpValue ? widest(mpValue, p.mp, p.mp_max) : 0
-  const valueW = Math.max(hpWidth, mpWidth)
-  const valueBar = (value: Row, room: number, valueWidth: number, paint: (cells: number) => Row): Row => [...paint(Math.max(1, room - valueWidth - 1)), blank(1), ...padRow(cutRow(value, valueWidth), valueWidth)]
-  const hpBar = (room: number) => valueBar(hpValue, room, compactPanel ? hpWidth : valueW, (cells) => paintBar(cells, barCells(BAR_FRAME, p.hp, p.hp_max, prev.hp, p.poison_survival), HP_BAR))
-  const mpBar = (room: number) => valueBar(mpValue!, room, compactPanel ? mpWidth : valueW, (cells) => paintBar(cells, barCells(BAR_FRAME, p.mp, p.mp_max, prev.mp), MP_BAR))
+  const valueW = Math.max(widest(hpValue, p.hp, p.hp_max), mpValue ? widest(mpValue, p.mp, p.mp_max) : 0)
+  const valueBar = (value: Row, room: number, paint: (cells: number) => Row): Row => [...paint(Math.max(1, room - valueW - 1)), blank(1), ...padRow(cutRow(value, valueW), valueW)]
+  const hpBar = (room: number) => valueBar(hpValue, room, (cells) => paintBar(cells, barCells(BAR_FRAME, p.hp, p.hp_max, prev.hp, p.poison_survival), HP_BAR))
+  const mpBar = (room: number) => valueBar(mpValue!, room, (cells) => paintBar(cells, barCells(BAR_FRAME, p.mp, p.mp_max, prev.mp), MP_BAR))
 
   // weapon, off-hand weapon (Coglins), quiver
   const weapon: Row = [cap(indexToLetter(p.weapon_index) + ')'), { text: ' ' }, wieldedWeapon(p, false)]
@@ -370,57 +363,29 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   const quiver = fromFormatted(quiverLine(p.quiver_desc))
 
   // status lights: only entries with a light, in the server's colour and order, wrapped
-  const lightFields: Row[] = []
+  const lights: Row = []
   for (const st of p.status) {
     if (!st.light) continue
     const fg = st.col ?? 7
     const light = st.use_html ? fromFormatted(st.light, fg) : [{ text: st.light, fg }]
     if (!light.length) continue
+    if (lights.length) lights.push({ text: ' ' })
     const statusDescription = st.desc || st.text || undefined
-    lightFields.push(light.map(span => ({ ...span, statusDescription })))
+    for (const span of light) lights.push({ ...span, statusDescription })
   }
-  const lights: Row = lightFields.flatMap((field, i) => i ? [blank(1), ...field] : field)
 
   if (mobile) {
     const join = (items: Row[], gap = ' '): Row => items.flatMap((item, i) => i ? [{ text: gap }, ...item] : item)
-    const short = (row: Row): Row => [{ ...row[0], text: row[0].text.replace(/:$/, '') }, ...row.slice(2)]
-    const defences = left.slice(0, 3).map(short)
-    const attributes = right.slice(0, 3).map(r => short(r.slice(0, 3)))
-    if (compactPanel) {
-      const room = width - lead
-      const level: Row = [cap('XL'), { text: String(p.xl), title: `Experience level ${p.xl} · ${p.progress}% to next level` }]
-      const location: Row = [{ text: '@', fg: CAPTION }, { text: p.place + (p.depth ? ':' + p.depth : ''), title: 'Location' }]
-      const context = p.place ? [level, location] : [level]
-      let identity = rowLength(join([title, ...context])) <= room ? title : [{ ...title[0], text: p.name, title: title[0].text }]
-      if (wiz) identity = join([identity, [{ text: wiz, fg: WIZMODE }]])
-      const remaining: Row[] = []
-      for (const field of context) {
-        const inline = join([identity, field])
-        if (rowLength(inline) <= room) identity = inline
-        else remaining.push(field)
-      }
-      rows.push(beside(identity))
-      rows.push(beside(mobileBars(hpBar, mpValue ? mpBar : null, room, { hp: hpWidth + 5, mp: mpWidth + 5 })))
-      // Pack whole values onto the available lines without wrapping a stat or status mid-value.
-      let details: Row = []
-      for (const field of [...lightFields, ...remaining, ...defences, ...attributes]) {
-        const inline = details.length ? join([details, field]) : field
-        if (details.length && rowLength(inline) > width) {
-          rows.push(details)
-          details = field
-        } else details = inline
-      }
-      if (details.length) rows.push(details)
-      return { rows, prev: next }
-    }
     const identity = join([title, line2(width)], ', ')
     const identityRows = p.god || wiz || rowLength(identity) > width - lead ? [titleIn(width - lead), line2(width - lead)] : [identity]
     for (const row of identityRows) rows.push(lead ? [blank(lead), ...row] : row)
     const barLead = rows.length < 2 ? lead : 0
     rows.push([blank(barLead), ...mobileBars(hpBar, mpValue ? mpBar : null, width - barLead)])
-    const combatRows = [join(defences), join(attributes)]
-    const combat = join(combatRows, '  ')
-    rows.push(...(rowLength(combat) <= width ? [combat] : combatRows))
+    const short = (row: Row): Row => [{ ...row[0], text: row[0].text.replace(/:$/, '') }, ...row.slice(2)]
+    const defences = join(left.slice(0, 3).map(short))
+    const attributes = join(right.slice(0, 3).map(r => short(r.slice(0, 3))))
+    const combat = join([defences, attributes], '  ')
+    rows.push(...(rowLength(combat) <= width ? [combat] : [defences, attributes]))
     const place = join([left[3], [{ text: '@', fg: CAPTION }, { text: p.place + (p.depth ? ':' + p.depth : '') }]])
     const indicators = join([
       [cap('T:'), { text: clock }],
@@ -434,7 +399,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     if (quiver.length) rows.push(quiver)
     if (lights.length) rows.push(...wrapRow(lights, width))
     if (!indicatorsFit) rows.push(indicators)
-    return { rows, prev: next }
+    return { rows: rows.map(row => cutRow(row, width, true)), prev: next }
   }
 
   if (corner) {
@@ -473,13 +438,11 @@ export function quiverLine(desc: string | undefined): string {
 }
 
 /** Label both bars. Djinni use health for casting, so their health takes the whole row. */
-function mobileBars(hp: (room: number) => Row, mp: ((room: number) => Row) | null, width: number, minimum?: { hp: number; mp: number }): Row {
-  const gap = minimum ? 1 : 2
-  const available = minimum ? Math.max(width - gap, minimum.hp + minimum.mp) : width - gap
-  const preferred = Math.floor(available * 0.55)
-  const left = !mp ? width : minimum ? Math.max(minimum.hp, Math.min(available - minimum.mp, preferred)) : preferred
+function mobileBars(hp: (room: number) => Row, mp: ((room: number) => Row) | null, width: number): Row {
+  const gap = 2
+  const left = mp ? Math.floor((width - gap) * 0.55) : width
   const hpRow: Row = [{ text: 'HP ', fg: HP_BAR.full }, ...hp(left - 3)]
-  return mp ? [...hpRow, blank(gap), { text: 'MP ', fg: MP_BAR.full }, ...mp(available - left - 3)] : hpRow
+  return mp ? [...hpRow, blank(gap), { text: 'MP ', fg: MP_BAR.full }, ...mp(width - left - gap - 3)] : hpRow
 }
 
 /** the noise bar's room in the corner, as `noiseRow`'s split: a short bar after the caption */

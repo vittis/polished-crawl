@@ -380,21 +380,4 @@ describe('mobile character sheet', () => {
     expect(rowLength(row)).toBe(40)
     expect(text(row)).toMatch(/^HP +7\/14 *$/)
   })
-
-  it('fits compact level, location, attributes and statuses into the available columns', () => {
-    const p = { ...st.player, name: 'Mara', title: 'the Slasher', wizard: false, explore: false,
-      xl: 3, progress: 27, place: 'Dungeon', depth: 2, hp: 23, hp_max: 28, real_hp_max: 28, mp: 2, mp_max: 3,
-      ac: 4, ev: 12, sh: 0, str: 14, int: 7, dex: 17, str_max: 14, int_max: 7, dex_max: 17,
-      status: [{ light: 'Pois', text: 'poisoned', col: 2 }],
-    }
-    const compact = (width: number) => statsRows(p, st.options, {}, width, 0, false, true, true).rows
-    expect(text(compact(40)[0])).toBe('Mara the Slasher XL3 @Dungeon:2')
-    const narrow = compact(19)
-    expect(narrow).toHaveLength(4)
-    expect(narrow.every(row => rowLength(row) <= 19)).toBe(true)
-    expect(text(narrow[0])).toBe('Mara XL3 @Dungeon:2')
-    expect(text(narrow[1])).toMatch(/^HP +23\/28 +MP +2\/3$/)
-    expect(narrow.slice(2).map(text).join(' ')).toBe('Pois AC4 EV12 SH0 St14 In7 Dx17')
-    expect(rowLength(compact(16)[1])).toBe(19)
-  })
 })

@@ -1,5 +1,5 @@
 import type { ServerMessage } from './protocol.js'
-import { MouseMode, UiState } from './protocol.js'
+import { MouseMode } from './protocol.js'
 
 // ---------------------------------------------------------------------------
 // Map
@@ -646,8 +646,6 @@ export interface GameState {
   messages: MessageLog
   inputMode: number
   uiState: number
-  /** WebTiles can enter the game view before Crawl sends a map. */
-  gameViewReady: boolean
   cursors: (({ x: number; y: number } | null) | undefined)[]
   ui: Popup[]
   /** the last `ui_cutoff` the server sent; what it hid is on each menu's and popup's `hidden` (`applyCutoff`) */
@@ -728,7 +726,6 @@ export function initialState(): GameState {
     messages: { lines: [], more: false, moreText: '', paneHeight: 7, textCursor: false, readTo: 0 },
     inputMode: MouseMode.NORMAL,
     uiState: 0,
-    gameViewReady: false,
     cursors: [],
     ui: [],
     uiCutoff: -1,
@@ -779,7 +776,6 @@ function resetGame(state: GameState) {
   state.messages = { lines: [], more: false, moreText: '', paneHeight: 7, textCursor: false, readTo: 0 }
   state.inputMode = MouseMode.NORMAL
   state.uiState = 0
-  state.gameViewReady = false
   state.cursors = []
   state.ui = []
   state.uiCutoff = -1
@@ -1372,8 +1368,6 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
       state.lobby.forceTerminate = false
       state.phase = 'lobby'
       state.watching = null
-      state.version.gamedataVersion = null
-      state.version.content = null
       resetGame(state)
       state.rev.lobby++
       break
@@ -1432,7 +1426,7 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
       state.rev.chat++
       break
     case 'layer':
-      if (m.layer === 'crt' || m.layer === 'normal') state.gameViewReady = true
+      // the official client's crt/normal layer switch; Orbrun derives its screens from state
       break
     case 'reload_url':
       state.lobby.reloadUrl = true
@@ -1487,12 +1481,10 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
     case 'layout': {
       const pane = m.message_pane as { height?: number; small_more?: boolean } | undefined
       if (pane?.height) state.messages.paneHeight = pane.height + (pane.small_more ? 0 : -1)
-      state.gameViewReady = true
       break
     }
     case 'ui_state':
       state.uiState = m.state as number
-      if (m.state === UiState.NORMAL || m.state === UiState.CRT) state.gameViewReady = true
       state.rev.ui++
       break
     case 'ui_cutoff':

@@ -23,7 +23,6 @@ const mobileHud = previewTouch || query.has('mobile-hud')
 const healthBars = query.has('health-bars')
 const quietHud = query.has('quiet-hud')
 const withSpells = mobileHud && query.has('spells')
-let seedPreviewSpells = previewTouch && withSpells
 const gamedata = withActionPanel || withNearby || mobileHud || spectating || healthBars
   ? await loadGamedata({ base: '/menu', version: '0703b2fa62e821390161d95cf52f9da1183761d4', io: browserIo() })
   : null
@@ -80,13 +79,6 @@ if (mobileHud) {
     },
   })
   if (!quietHud) reduce(state, { msg: 'msgs', messages: [
-    ...[
-      'You open the door.', 'A rat comes into view.', 'The rat squeaks.', 'You hit the rat.',
-      'You kill the rat!', 'You see here a stone.', 'You see here a scroll.', 'You pick up the scroll.',
-      'There is an open door here.', 'Found a potion of curing.', 'You pick up the potion.', 'You open the door.',
-      'Found 7 gold pieces.', 'You now have 7 gold pieces.', 'Found a stone staircase leading down.',
-      'There is a stone staircase leading down here.',
-    ].map((text, i) => ({ text, turn: 364 + i })),
     { text: 'You climb downwards.' },
     { text: '<lightred>You encounter a goblin.</lightred>', turn: 380 },
     { text: 'The goblin shouts!', turn: 381 },
@@ -115,18 +107,7 @@ const fixtureSession = { state, scene, gamedata: mobileHud ? null : gamedata, lo
   server: { offline: false }, conn: {}, closed: false, diagnostics: [],
   on: (fn: (e: SessionEvent) => void) => { listeners.add(fn); return () => listeners.delete(fn) },
   flushScene: () => false,
-  send: (msg: ClientMessage, own = false) => {
-    if (!own && fixtureSession.hold?.(msg)) return
-    sent.push(msg)
-    if (seedPreviewSpells && msg.msg === 'input' && msg.text === 'I') {
-      seedPreviewSpells = false
-      queueMicrotask(() => {
-        showSpellbook()
-        send({ msg: 'close_menu' })
-        send({ msg: 'input_mode', mode: MouseMode.COMMAND })
-      })
-    }
-  },
+  send: (msg: ClientMessage, own = false) => { if (own || !fixtureSession.hold?.(msg)) sent.push(msg) },
   deviceRc: () => null,
 }
 const session = fixtureSession as unknown as Session

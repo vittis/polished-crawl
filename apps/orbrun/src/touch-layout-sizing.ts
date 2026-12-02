@@ -2,17 +2,17 @@ import { isPhone, viewportMetrics } from './grid/host'
 import { resolveLayout } from './grid/layout'
 import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchRowHeight, type TouchControlSpace } from './grid/mobile'
 import { h } from './dom'
-import { updateSettingSlider } from './setting-slider'
 import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
 import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 
-export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string | ((value: number) => string), onInput?: (value: number) => void) {
-  const input = h('input', { class: 'setting-slider', type: 'range', ...range, value })
+export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string, onInput?: (value: number) => void) {
+  const input = h('input', { type: 'range', ...range, value })
   const readout = h('span', { class: 'size-value', 'aria-hidden': 'true' })
-  function refresh(text = typeof unit === 'function' ? unit(input.valueAsNumber) : input.value + unit) {
+  function refresh() {
+    const text = input.value + unit
     readout.textContent = text
-    updateSettingSlider(input, text)
+    input.setAttribute('aria-valuetext', text)
   }
   input.addEventListener('input', () => {
     refresh()
@@ -22,7 +22,7 @@ export function layoutSlider(label: string, range: { min: number; max: number; s
   return {
     element: h('label', { class: 'size-control' }, h('span', null, label), readout, input),
     input,
-    set(value: number, text?: string) { input.valueAsNumber = value; refresh(text) },
+    set(value: number) { input.valueAsNumber = value; refresh() },
   }
 }
 
@@ -37,16 +37,19 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
   const diagram = h('div', { class: 'size-diagram' }, movementLabel, actionsLabel, movement, actions)
   const panel = h('section', { class: 'layout-sizing', id: 'touch-layout-sizing', hidden: true }, diagram)
   const drawControls = TOUCH_SIZE_ROWS.map(row => {
-    const slider = layoutSlider(row.label, { min: 0, max: row.values.length - 1, step: 1 }, 0,
-      index => row.fmt(row.values[index]), index => {
-        draft[row.key] = row.values[index]
-        refresh()
-      })
-    panel.append(slider.element)
+    const input = h('input', { type: 'range', min: 0, max: row.values.length - 1, step: 1, 'aria-label': row.label })
+    const readout = h('span', { class: 'size-value' })
+    panel.append(h('label', { class: 'size-control' }, h('span', null, row.label), readout, input))
+    input.addEventListener('input', () => {
+      draft[row.key] = row.values[input.valueAsNumber]
+      refresh()
+    })
     return () => {
       const value = draft[row.key]
-      const index = row.values.reduce((best, v, i) => Math.abs(v - value) < Math.abs(row.values[best] - value) ? i : best, 0)
-      slider.set(index, row.fmt(value))
+      const text = row.fmt(value)
+      input.valueAsNumber = row.values.reduce((best, v, i) => Math.abs(v - value) < Math.abs(row.values[best] - value) ? i : best, 0)
+      input.setAttribute('aria-valuetext', text)
+      readout.textContent = text
     }
   })
   const swap = h('input', { type: 'checkbox' })

@@ -394,7 +394,7 @@
   },
   {
     "id": "CMD_MEMORISE_SPELL",
-    "label": "Memorise spell",
+    "label": "Spell library",
     "category": "magic",
     "mode": "command",
     "key": "M"
