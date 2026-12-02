@@ -514,6 +514,11 @@ export class GameScreen {
       actionTab: (to) => this.openActionTab(to),
       swipe: (step) => this.touchPress(step > 0 ? 'DR' : 'DL'),
       typed: () => this.wake(),
+      onShopHover: () => {
+        this.ctxKey = ''
+        this.inputContextDirty = true
+        this.wake()
+      },
       onItemSearchSubmitted: query => {
         if (this.hasTouchInput || this.touchControls) this.itemSearchHistory.record(query)
       },
@@ -1770,7 +1775,9 @@ export class GameScreen {
     // a key typed into a field is still the keyboard speaking (a server prompt's on-screen keyboard goes away for it)
     this.inputFrom('keyboard')
     this.prepareInput()
-    if (target && !target.matches?.('.setting-slider') && isTextEntry(target)) return
+    if (target?.closest?.('.dump-actions') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (target && !target.matches?.('.setting-slider') && isTextEntry(target) &&
+        !(ev.key === 'Escape' && target.matches('.dump-text'))) return
     if (this.overlays.hasClientOverlay) {
       if (ev.key === 'Escape') this.overlays.clientOverlayInput('cancel')
       else if (ev.key === 'Backspace' && this.overlays.sectionedSettingsOpen) this.overlays.clientOverlayInput('resetSetting')
