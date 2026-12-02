@@ -540,7 +540,7 @@ test.describe('touch layout editor', () => {
     await expect(spellPreview).toBeHidden()
   })
 
-  test('drags panels to new positions and saves the compact sheet and message line count', smoke, async ({ page }) => {
+  test('drags panels to new positions and saves the compact sheet and message log dimensions', smoke, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 560 })
     await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
     await expect(page.locator('.hud .spellbar').getByRole('button', { name: /Foxfire/ })).toBeVisible()
@@ -554,7 +554,9 @@ test.describe('touch layout editor', () => {
     const logPreview = editor.getByRole('group', { name: 'Message log preview' })
     const count = editor.getByRole('combobox', { name: 'Message lines' })
     const compact = editor.getByRole('checkbox', { name: 'Compact character panel' })
-    const logScale = editor.getByRole('group', { name: 'Message log', exact: true }).getByRole('slider', { name: 'Text size' })
+    const logSettings = editor.getByRole('group', { name: 'Message log', exact: true })
+    const logScale = logSettings.getByRole('slider', { name: 'Text size' })
+    const logWidth = logSettings.getByRole('slider', { name: 'Width' })
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     await open.tap()
     await panels.tap()
@@ -587,12 +589,22 @@ test.describe('touch layout editor', () => {
     await logScale.fill('80')
     await expect(previewLines).toHaveCount(6)
     expect((await logPreview.boundingBox())!.height).toBeLessThan(logHeight)
+    const fullLog = (await logPreview.boundingBox())!
+    const beforeResize = await previewLines.allTextContents()
+    await expect(logWidth).toHaveValue('100')
+    await logWidth.fill('65')
+    await expect(previewLines).toHaveCount(6)
+    const narrowLog = (await logPreview.boundingBox())!
+    expect(narrowLog.width).toBeCloseTo(fullLog.width * 0.65, 1)
+    expect(narrowLog.height).toBeCloseTo(fullLog.height, 0)
     const sixLines = await previewLines.allTextContents()
+    expect(sixLines).not.toEqual(beforeResize)
     await close.tap()
 
     await expect(gameLines).toHaveText(sixLines)
     expect(sixLines.every(line => line.trim() !== '')).toBe(true)
     expect((await stats.boundingBox())!.x).toBeGreaterThan((await log.boundingBox())!.x)
+    expect((await log.boundingBox())!.width - 8).toBeCloseTo((await stats.boundingBox())!.width * 0.65, 1)
     expect((await stats.boundingBox())!.height).toBeLessThan(fullStatsHeight)
     await expect(stats).not.toContainText('+0 staff')
     await expect(stats.getByText('Fly', { exact: true })).toHaveCount(0)
@@ -600,6 +612,7 @@ test.describe('touch layout editor', () => {
     await expect(panels).toHaveAttribute('aria-selected', 'true')
     await expect(panels).toBeInViewport({ ratio: 1 })
     await expect(count).toHaveValue('6')
+    await expect(logWidth).toHaveValue('65')
     await expect(compact).toBeChecked()
     expect((await statPreview.boundingBox())!.x).toBeGreaterThan((await logPreview.boundingBox())!.x)
     await count.selectOption('20')
@@ -622,6 +635,8 @@ test.describe('touch layout editor', () => {
     await page.reload()
     await open.tap()
     await expect(editor.getByRole('tab', { name: 'Size' })).toHaveAttribute('aria-selected', 'true')
+    await panels.tap()
+    await expect(logWidth).toHaveValue('65')
   })
 
   test('sizes and scrolls the character panel independently of the message log and spells', smoke, async ({ page }) => {

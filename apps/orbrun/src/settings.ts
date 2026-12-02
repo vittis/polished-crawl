@@ -8,7 +8,7 @@ import type { HintMode } from './gamepad-hints'
 export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split'] as const
 export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
 export const TOUCH_PANEL_WIDTH = { min: 25, max: 100, step: 1 }
-export const TOUCH_CHARACTER_PANEL_WIDTH = { min: 50, max: 100, step: 1 }
+export const TOUCH_PANEL_COLUMN_WIDTH = { min: 50, max: 100, step: 1 }
 export const TOUCH_CHARACTER_PANEL_ROWS = { min: 0, max: 16, step: 1 }
 export const TOUCH_PANELS = ['messages', 'spells', 'character'] as const
 export type TouchPanel = typeof TOUCH_PANELS[number]
@@ -84,6 +84,7 @@ export interface Settings {
   touchPanelOrder: readonly TouchPanel[]
   touchCharacterPanelWidth: number
   touchCharacterPanelRows: number
+  touchMessageLogWidth: number
   compactCharacterPanel: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
@@ -186,6 +187,7 @@ export const defaultSettings: Settings = {
   touchPanelOrder: TOUCH_PANELS,
   touchCharacterPanelWidth: 100,
   touchCharacterPanelRows: 0,
+  touchMessageLogWidth: 100,
   compactCharacterPanel: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
@@ -263,8 +265,9 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
   touchPanelAreaWidth: { ...TOUCH_PANEL_WIDTH, integer: true },
-  touchCharacterPanelWidth: { ...TOUCH_CHARACTER_PANEL_WIDTH, integer: true },
+  touchCharacterPanelWidth: { ...TOUCH_PANEL_COLUMN_WIDTH, integer: true },
   touchCharacterPanelRows: { ...TOUCH_CHARACTER_PANEL_ROWS, integer: true },
+  touchMessageLogWidth: { ...TOUCH_PANEL_COLUMN_WIDTH, integer: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
   shortcutDrawerToggleSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },

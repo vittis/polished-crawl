@@ -24,7 +24,8 @@ const TALL_PORTRAIT_HEIGHT = 680
 
 export type MobileDungeon = ReturnType<typeof mobileDungeonLayout>
 export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanelAreaWidth' | 'touchPanelOrder' |
-  'compactCharacterPanel' | 'characterPanelScale' | 'touchCharacterPanelWidth' | 'touchCharacterPanelRows' | 'messageLogScale' | 'messageLines'>
+  'compactCharacterPanel' | 'characterPanelScale' | 'touchCharacterPanelWidth' | 'touchCharacterPanelRows' |
+  'messageLogScale' | 'messageLines' | 'touchMessageLogWidth'>
 export type TouchPanelPreview = (settings: TouchPanelSettings, spellHeight: number) => MobileDungeon | undefined
 
 export function portraitMessageRows(height: number) {
@@ -65,6 +66,7 @@ interface MobileHudOptions {
   compactCharacterPanel: boolean
   characterWidthPercent: number
   characterRows: number
+  messageWidthPercent: number
   spellHeight: number
   characterScale: number
   messageScale: number
@@ -213,7 +215,8 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const panelWidth = (portrait ? right - controlsWidth : messageRight) - panelLeft
   const landscapeCell = portrait ? 0 : Math.min(panelCell, Math.floor((panelWidth - PANEL_FRAME) / 2), Math.max(PANEL_CELL, aboveCompass - messageRow - MOBILE_GAP))
   const minimumPanelHeight = landscapeCell > 0 ? (options.panelButtons ? landscapeCell + PANEL_FRAME : FOLDED_PANEL_HEIGHT) : 0
-  const messageWidth = (panelBesideLog ? panelLeft - MOBILE_GAP : messageRight) - messageLeft
+  const messageColumnWidth = (panelBesideLog ? panelLeft - MOBILE_GAP : messageRight) - messageLeft
+  const messageWidth = messageColumnWidth * options.messageWidthPercent / 100
   // In portrait, hang the message prefix in the safe-area gutter beside the character sheet.
   const messageGutter = portrait ? GUTTER : 0
   const messageCols = Math.floor(messageWidth / (text.cw * messageScale)) + Number(portrait)

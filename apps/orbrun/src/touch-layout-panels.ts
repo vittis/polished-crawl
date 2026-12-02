@@ -6,7 +6,7 @@ import { MOBILE_GAP, mobileControlSpace, portraitMessageCapacity, portraitMessag
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
 import { touchPanelColumns } from './grid/touch-panels'
-import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_CHARACTER_PANEL_WIDTH, TOUCH_PANEL_LAYOUTS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_LAYOUTS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
@@ -43,7 +43,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const draft = {
     touchPanelAreaWidth: initial.touchPanelAreaWidth, characterPanelScale: initial.characterPanelScale,
     touchCharacterPanelWidth: initial.touchCharacterPanelWidth, touchCharacterPanelRows: initial.touchCharacterPanelRows,
-    messageLogScale: initial.messageLogScale, messageLines: initial.messageLines,
+    messageLogScale: initial.messageLogScale, messageLines: initial.messageLines, touchMessageLogWidth: initial.touchMessageLogWidth,
   }
   const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
@@ -100,10 +100,13 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
       draft[key] = value / 100
       refresh()
     }).element)
-  const characterWidth = layoutSlider('Width', TOUCH_CHARACTER_PANEL_WIDTH, draft.touchCharacterPanelWidth, '%', value => {
-    draft.touchCharacterPanelWidth = value
-    refresh()
-  })
+  const columnWidth = (key: 'touchCharacterPanelWidth' | 'touchMessageLogWidth') =>
+    layoutSlider('Width', TOUCH_PANEL_COLUMN_WIDTH, draft[key], '%', value => {
+      draft[key] = value
+      refresh()
+    })
+  const characterWidth = columnWidth('touchCharacterPanelWidth')
+  const messageWidth = columnWidth('touchMessageLogWidth')
   const formatRows = (rows: number) => `${rows} ${rows === 1 ? 'row' : 'rows'}`
   const characterHeight = layoutSlider('Height', TOUCH_CHARACTER_PANEL_ROWS, draft.touchCharacterPanelRows,
     rows => rows === 0 ? 'Auto' : formatRows(rows), value => {
@@ -114,6 +117,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const characterFit = h('p', { class: 'panels-help', id: 'panels-character-fit', role: 'status', hidden: true })
   characterWidth.input.setAttribute('aria-describedby', characterHelp.id)
   characterHeight.input.setAttribute('aria-describedby', `${characterHelp.id} ${characterFit.id}`)
+  messageWidth.input.setAttribute('aria-description', 'Percentage of the message log’s column')
   const fit = h('p', { class: 'panels-help', id: 'panels-message-fit', role: 'status', hidden: true })
   const messageLines = h('select', { 'aria-describedby': fit.id, onchange: () => {
     draft.messageLines = Number(messageLines.value)
@@ -122,12 +126,12 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   messageLines.value = String(draft.messageLines)
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, caption, mock, previewSpellBarOption),
-    h('div', { class: 'panels-scales' },
-      h('h3', { class: 'panels-section-title' }, 'Panel settings'), width.element,
+    h('section', { class: 'panels-scales', 'aria-labelledby': 'panels-settings-title' },
+      h('h3', { id: 'panels-settings-title', class: 'panels-section-title' }, 'Panel settings'), width.element,
       h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Character panel'), characterHelp,
         characterTextSize, characterWidth.element, characterHeight.element, characterFit,
         h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel')),
-      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Message log'), messageTextSize,
+      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Message log'), messageTextSize, messageWidth.element,
         h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), fit)))
 
   function refresh() {
@@ -140,11 +144,11 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const showSpellBar = spells.hasAttachedSpells || !!previewSpellBar?.checked
     const spellHeight = showSpellBar ? spells.previewHeight + MOBILE_GAP : 0
     const display = panelLayout?.({ ...draft, touchPanelLayout: layout, touchPanelOrder: order, compactCharacterPanel: compact.checked }, spellHeight)
-    previewSample.hidden = !useSample && hasStatusLights
-    previewSample.textContent = useSample ? 'Sample character' : 'Sample statuses'
+    previewSample.hidden = !useSample
     mock.dataset.layout = layout
     mock.style.setProperty('--panel-width', draft.touchPanelAreaWidth + '%')
-    blocks.character.style.setProperty('--character-width', String(draft.touchCharacterPanelWidth / 100))
+    blocks.character.style.setProperty('--panel-content-width', String(draft.touchCharacterPanelWidth / 100))
+    blocks.messages.style.setProperty('--panel-content-width', String(draft.touchMessageLogWidth / 100))
     const columns = touchPanelColumns(layout, order)
     const focused = document.activeElement
     for (const side of ['left', 'right'] as const) {
@@ -181,7 +185,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     characterFit.hidden = draft.touchCharacterPanelRows <= visibleStatsRows
     const characterFitText = characterFit.hidden ? '' : `Fits ${formatRows(visibleStatsRows)} on this screen.`
     if (characterFit.textContent !== characterFitText) characterFit.textContent = characterFitText
-    const previewScale = display ? Math.min(1, Math.max(10 / display.text.fs, logPreview.clientWidth / Math.max(1, display.messageWidth))) : 1
+    const previewScale = display ? Math.min(1, Math.max(10 / display.text.fs, logPreview.getBoundingClientRect().width / Math.max(1, display.messageWidth))) : 1
     logPreview.style.fontSize = display ? display.messageFont * previewScale + 'px' : messageLogScale + 'em'
     logPreview.style.setProperty('--preview-row', messageRow * previewScale + 'px')
     const logColumn = columns.left.includes('messages') ? columns.left : columns.right
