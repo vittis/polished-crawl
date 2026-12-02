@@ -821,8 +821,9 @@ test.describe('touch layout editor', () => {
 
     await add.scrollIntoViewIfNeeded()
     await expect(add).toBeInViewport({ ratio: 1 })
-    await add.tap()
+    await add.press('Enter')
     const picker = page.getByRole('dialog', { name: 'Add shortcut' })
+    await expect(picker).toBeVisible()
     await picker.getByRole('searchbox').fill('memorise')
     await picker.getByRole('button', { name: 'Memorise spell M', exact: true }).tap()
     await expect(picker).toBeHidden()
