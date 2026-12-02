@@ -8,7 +8,6 @@ import { statsRows } from './grid/stats'
 import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_LAYOUTS, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
-import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
 
@@ -36,7 +35,7 @@ function sampleCharacter() {
   return state
 }
 
-export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>, arrangement: () => Arrangement,
+export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>,
   panelState?: () => GameState | undefined, panelLayout?: TouchPanelPreview, panelPortrait?: HTMLCanvasElement) {
   let layout = initial.touchPanelLayout
   const order = [...initial.touchPanelOrder]
@@ -63,9 +62,6 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const caption = h('figcaption', null,
     h('div', { class: 'panels-preview-heading' }, previewLabel, previewSample),
     hint)
-  const actions = h('span', { class: 'panels-mock-actions' })
-  const controls = h('div', { class: 'panels-mock-controls', 'aria-hidden': 'true' },
-    h('span', { class: 'panels-mock-pad' }, ...['↖', '↑', '↗', '←', '·', '→', '↙', '↓', '↘'].map(text => h('i', null, text))), actions)
   const blocks = { messages: logPreview, spells: spellPreview, character: statPreview }
   for (const id of Object.keys(blocks) as TouchPanel[]) {
     blocks[id].dataset.panel = id
@@ -74,7 +70,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   }
   spellPreview.setAttribute('aria-label', 'Spell bar preview')
   spellPreview.setAttribute('role', 'group')
-  const hud = h('div', { class: 'panels-preview-hud' }, statPreview, logPreview, spellPreview, controls)
+  const hud = h('div', { class: 'panels-preview-hud' }, statPreview, logPreview, spellPreview)
   const mock = h('div', { class: 'panels-mock' }, measure, hud)
   const reorderStatus = h('span', { class: 'panel-reorder-status', role: 'status' })
   const cancelDrag = touchPanelReorder(hud, reorderStatus, (from, to) => {
@@ -170,22 +166,14 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     previewSample.hidden = !useSample
     const { panelBoxes, statsFont, statsRow, statsCols, messageFont, messageRow, messageCols, messageGutter, lines } = display
     const top = Math.min(panelBoxes.character.top, panelBoxes.messages.top, showSpellBar ? panelBoxes.spells.top : display.barTop)
-    const height = display.bottom - top
+    const height = display.barTop - top
     const scale = Math.min(1, mock.clientWidth / Math.max(1, display.right))
     mock.style.height = height * scale + 2 + 'px'
     Object.assign(hud.style, { width: display.right + 'px', height: height + 'px', transform: `scale(${scale})` })
-    hud.style.setProperty('--panel-touch-row', display.rowHeight + 'px')
     const place = (element: HTMLElement, box: { left: number; top: number; width: number; height: number }) => Object.assign(element.style, {
       left: box.left + 'px', top: box.top - top + 'px', width: box.width + 'px', height: box.height + 'px',
     })
     for (const id of Object.keys(blocks) as TouchPanel[]) place(blocks[id], panelBoxes[id])
-    place(controls, { left: display.left, top: display.barTop, width: display.right - display.left, height: display.bottom - display.barTop })
-    controls.style.gridTemplateColumns = display.swapped
-      ? `${display.actionWidth}px 1fr ${display.dpadWidth}px`
-      : `${display.dpadWidth}px 1fr ${display.actionWidth}px`
-    controls.classList.toggle('swapped', display.swapped)
-    actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({ row, col, size }) => h('i', { style: { gridArea: `${row} / ${col} / span ${size} / span ${size}` } })))
-
     const showPortrait = initial.showCharacterPortrait && panelPortrait && panelPortrait.width > 0 && !useSample
     const portraitCols = showPortrait ? mobilePortraitCols(display.text, statsRow, draft.characterPanelScale) : 0
     if (showPortrait) {

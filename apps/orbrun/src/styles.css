@@ -1671,7 +1671,7 @@ button.fullscreen-control,
   touch-action: manipulation;
 }
 .game > .layout-launcher > svg {
-  font-size: 24px;
+  font-size: 22px;
   translate: 2px 0;
 }
 

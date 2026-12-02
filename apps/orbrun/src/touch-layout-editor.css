@@ -399,13 +399,6 @@
 .panels-mock-spells > .spellbar { position: relative; }
 .panels-mock-spells .spell-settings { cursor: default; pointer-events: none; }
 .panels-mock-spells .shortcut-icon { max-width: var(--spell-slot); max-height: var(--spell-slot); }
-.panels-preview-hud > .panels-mock-controls { display: grid; gap: 4px; pointer-events: none; }
-.panels-mock-controls > span { display: grid; grid-template-rows: repeat(3, var(--panel-touch-row)); gap: 4px; }
-.panels-mock-pad { grid-column: 1; grid-row: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.panels-mock-actions { grid-column: 3; grid-row: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.panels-mock-controls.swapped .panels-mock-pad { grid-column: 3; }
-.panels-mock-controls.swapped .panels-mock-actions { grid-column: 1; }
-.panels-mock-controls i { display: grid; place-items: center; background: #15151b; border: 1px solid #ffffff26; border-radius: 5px; color: #a49e98; font-style: normal; }
 .panels-picker { min-width: 0; padding: 0; border: 0; }
 .panels-picker legend { padding: 0; margin-bottom: 8px; }
 .panels-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 84px)); justify-content: center; gap: 6px; }

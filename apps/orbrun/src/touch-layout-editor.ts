@@ -289,7 +289,7 @@ export function editTouchLayout(
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
-  const panels = touchLayoutPanels(initial, spells, () => arrangement, panelState, panelLayout, panelPortrait)
+  const panels = touchLayoutPanels(initial, spells, panelState, panelLayout, panelPortrait)
   const drawer = touchDrawerEditor(host, initial, drawerShortcuts, renderTile)
   dialog.addEventListener('close', drawer.disconnect, { once: true })
   sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
