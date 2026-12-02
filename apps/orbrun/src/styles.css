@@ -3537,6 +3537,68 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   touch-action: pan-x pan-y;
 }
 
+.popup[data-tag='dump'] {
+  width: min(92vw, 82ch);
+}
+
+.popup .dump-text {
+  box-sizing: border-box;
+  height: min(55vh, 35rem);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.popup .dump-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.popup .dump-actions .btn {
+  min-height: 36px;
+  padding: 0.25em 0.8em;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #1b1b21;
+  color: inherit;
+  cursor: pointer;
+}
+
+.popup .dump-actions .btn:is(.focused, :focus-visible) {
+  outline: 1px solid var(--accent);
+}
+
+.popup[data-tag='resists'] .body {
+  overflow-wrap: anywhere;
+}
+
+.popup[data-tag='resists'] .ccell .keep {
+  white-space: inherit;
+}
+
+.overview-branches {
+  --branch-width: 22ch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--branch-width)), 1fr));
+  gap: 0.15em 1ch;
+}
+
+.overview-branches.unseen {
+  --branch-width: 16ch;
+}
+
+.overview-branches > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .popup .footer,
 .popup .more,
 .popup .actions {

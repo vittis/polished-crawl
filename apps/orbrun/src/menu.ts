@@ -8,7 +8,7 @@ import { isSettingsSliderKey } from './keys'
 import { trackPlayerEvent } from './analytics'
 import { settingGroups, type SettingGroup } from './settings-rows'
 import { controlsSheet } from './controls-sheet'
-import { h, replace } from './dom'
+import { copyText, h, replace } from './dom'
 import { activateMenuRow, FocusNav, type Focusable } from './focus'
 import { MenuBackdrop } from './menu-backdrop'
 import { HomeView, continueHint, homeGame, type HomeRow, type MainPage } from './menu-home'
@@ -101,31 +101,6 @@ interface MorgueBook {
 const MORGUES_SHOWN = 500
 /** how many heads are read at once */
 const MORGUE_READERS = 4
-
-/**
- * Put text on the clipboard: the Clipboard API, and where a browser refuses it (an older one, a page not served
- * securely) the selection of a box of it, as pages did before. False when neither would.
- */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // and the old way
-  }
-  const box = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' })
-  box.value = text
-  document.body.append(box)
-  box.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  }
-  box.remove()
-  return ok
-}
 
 /** A text file read through the shell's proxy; a status that is not success is the failure's words. */
 async function fetchText(url: string): Promise<string> {

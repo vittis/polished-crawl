@@ -31,7 +31,7 @@
  * after it. test/e2e/record-describes.test.ts records crawl's own text for
  * each of these from the offline engine (test/fixtures/describes.json).
  */
-import { formattedStringToSpans, type FormattedSpan } from '@orbrun/webtiles'
+import { formattedStringToSpans, type FormattedSpan, type PlayerState } from '@orbrun/webtiles'
 import { escapeHtml } from './dom'
 
 /** a line of the text, in the colours crawl gave it */
@@ -60,10 +60,24 @@ const KEY = /^\S: (?=\S)/
 const INDENT = /^ +(?=\S)/
 /** an item in a list, by its letter: the overview's gear (output.cc `_append_overview_screen_item`) */
 const ITEM = /^\S - (?=\S)/
+const EQUIPPED_ITEM = /(?:^| {2,})([a-zA-Z]) - (?:melded )?(\S.*)$/
+const INVENTORY_LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 /** words set against the console's right edge, across a gap from the rest of the line: output.cc `_overview_screen_title`'s turn count */
 const RIGHT = / {4,}(\S+(?: \S+)*)$/
 
 const plain = (l: Line) => l.map((s) => s.text).join('')
+
+/** The overview clips names to its console width. Extend a matching name from the same inventory letter. */
+function fullEquipmentLine(line: Line, inventory: PlayerState['inv']): Line {
+  const row = plain(line).trimEnd()
+  const item = EQUIPPED_ITEM.exec(row)
+  if (!item) return line
+  const name = inventory[INVENTORY_LETTERS.indexOf(item[1])]?.name
+  const full = name?.startsWith(item[2]) ? name : name?.replace(/^(?:an?|the) /i, '')
+  if (!full?.startsWith(item[2]) || full.length === item[2].length) return line
+  const trimmed = slice(line, 0, row.length)
+  return [...trimmed, { ...trimmed[trimmed.length - 1], text: full.slice(item[2].length) }]
+}
 
 /** the text's lines, each a run of spans in the colours crawl gave them */
 function linesOf(text: string): Line[] {
@@ -255,8 +269,9 @@ function gridAt(rows: string[], i: number): number {
 const pushedRight = (row: string) => row.length === CONSOLE_COLS && (INDENT.exec(row)?.[0].length ?? 0) >= CONSOLE_COLS / 2
 
 /** a formatted string's lines as HTML for a white-space: pre-wrap box: its tables, hanging lines and the rest */
-export function consoleHtml(text: string): string {
-  const lines = linesOf(text)
+export function consoleHtml(text: string, inventory?: PlayerState['inv']): string {
+  const source = linesOf(text)
+  const lines = inventory ? source.map(line => fullEquipmentLine(line, inventory)) : source
   const rows = lines.map((l) => plain(l).trimEnd())
   const out: { html: string; block: boolean; empty: boolean }[] = []
   let run = { by: 0, end: -1 }
@@ -312,4 +327,41 @@ export function consoleHtml(text: string): string {
   }
   // a line ends at a <br>, but a block (a table, a hanging line) takes a line of its own; a blank line before one keeps its height by a <br>
   return out.map((o, k) => o.html + (!o.block && k + 1 < out.length && (!out[k + 1].block || o.empty) ? '<br>' : '')).join('')
+}
+
+export function isDungeonOverview(text: string): boolean {
+  return /^(\s|<[^>]+>)*Dungeon Overview and Level Annotations/.test(text)
+}
+
+/** Keep a branch's name, progress, entrance and Zot clock together when its row wraps. */
+export function dungeonOverviewHtml(text: string): string {
+  const lines = linesOf(text)
+  const rows = lines.map(line => plain(line).trimEnd())
+  const heading = rows.findIndex(row => row.startsWith('Branches:'))
+  const html = (i: number) => spansHtml(slice(lines[i], i === 0 ? rows[i].length - rows[i].trimStart().length : 0, rows[i].length))
+  if (heading < 0) return rows.map((_, i) => html(i)).join('<br>')
+
+  let i = heading + 1
+  const groups = [
+    { starts: /(?:^| +)\S+ \((?:\d+\/\d+|visited)\)\*?/g, className: 'seen' },
+    { starts: /(?:^| +)\S+: \S+:\d+(?:-\d+)?(?= |$)/g, className: 'unseen' },
+  ]
+  const grids: string[] = []
+  for (const { starts, className } of groups) {
+    const entries: string[] = []
+    for (; i < rows.length; i++) {
+      const row = rows[i]
+      const matches = [...row.matchAll(starts)]
+      if (!matches.length || row.slice(0, matches[0].index).trim()) break
+      matches.forEach((match, index) => {
+        const from = match.index + match[0].length - match[0].trimStart().length
+        const to = row.slice(0, matches[index + 1]?.index ?? row.length).trimEnd().length
+        entries.push(`<span>${spansHtml(slice(lines[i], from, to))}</span>`)
+      })
+    }
+    if (entries.length) grids.push(`<span class="overview-branches ${className}">${entries.join('')}</span>`)
+  }
+  const before = rows.slice(0, heading + 1).map((_, index) => html(index)).join('<br>')
+  const after = rows.slice(i).map((_, index) => html(i + index)).join('<br>')
+  return grids.length ? before + grids.join('') + after : before + '<br>' + after
 }

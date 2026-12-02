@@ -126,6 +126,7 @@ export interface MenuContext {
   actions?: { current: ActionTabId; prev: string; next: string }
   /** the shop menu (tag `shop`): what its letters, `$` and Enter do right now */
   shop?: ShopContext
+  shoppingList?: { mode: 'travel' | 'examine' | 'delete'; canCycle: boolean }
 }
 
 /**
@@ -724,7 +725,11 @@ function menuContext(state: GameState): MenuContext | undefined {
   const list = menu.tag === 'travel' ? TRAVEL_LIST_RE.exec(formattedStringToText(menu.title?.text ?? '')) : null
   if (list) ctx.listSwitch = { key: list[1], label: list[2] }
   if (known) ctx.togglesAtOnce = true
-  if (menu.tag === 'shop') ctx.shop = shopContext(menu)
+  if (menu.tag === 'shop') {
+    // DCSS gives both ShopMenu and ShoppingListMenu the same tag.
+    if (/^Shopping list:/i.test(formattedStringToText(menu.title?.text ?? '').trimStart())) ctx.shoppingList = shoppingListContext(menu)
+    else ctx.shop = shopContext(menu)
+  }
   const strip = packStrip(menu, state)
   if (strip) ctx.pack = { current: strip.tabs[strip.current]?.id, prev: strip.tabs[neighbour(strip, -1)]?.label, next: strip.tabs[neighbour(strip, 1)]?.label }
   const tab = actionTabOf(menu)
@@ -766,6 +771,16 @@ export function shopContext(menu: MenuState): ShopContext {
   const ctx: ShopContext = { canBuy, mode: buy ? 'buy' : 'examine', hoveredMarked, hoveredListed, anyMarked, anyListed }
   if (sort) ctx.sortOrder = sort[1]
   return ctx
+}
+
+function shoppingListContext(menu: MenuState): NonNullable<MenuContext['shoppingList']> {
+  for (const more of [menu.more, menu.alt_more]) {
+    if (!more || !formattedStringToText(more).includes('travel|examine|delete items')) continue
+    const active = formattedStringToSpans(more).find(span => span.fg === 15 && /^(travel|examine|delete)$/.test(span.text))
+    const mode = active?.text === 'examine' || active?.text === 'delete' ? active.text : 'travel'
+    return { mode, canCycle: true }
+  }
+  return { mode: 'examine', canCycle: false }
 }
 
 /**

@@ -123,6 +123,12 @@ function word(w: FlagWord | number | number[] | undefined): number {
   return w[0] || 0
 }
 
+const STAIR_TILE = /^DNGN_(?:STONE|ZOT|METAL|SHOALS|SLIMY)_STAIRS_(UP|DOWN)(?:_|$)/
+const HATCH_TILE = /^DNGN_(?:ESCAPE_HATCH|ONE_WAY_STAIRS)_(UP|DOWN)(?:_|$)/
+// These exits use the upstairs command even when the server draws an arch and reports MF_PORTAL.
+// The Abyss and Pandemonium exits use downstairs (terrain.cc feat_stair_direction).
+const UP_PORTAL_TILE = /^DNGN_(?:RETURN(?:_|$)|EXIT_(?!(?:ABYSS|THROUGH_ABYSS|PANDEMONIUM)(?:_|$)))/
+
 /**
  * Feature classification from name, glyph, and minimap category. Two of three
  * must agree. Under the player only two signals exist: the server sends the
@@ -136,13 +142,13 @@ function word(w: FlagWord | number | number[] | undefined): number {
  */
 export function classifyFeature(name: string | undefined, glyph: string | undefined, mf: number | undefined, MF: MfTable = MF_DEFAULT): Feature | undefined {
   const n = name || ''
+  const stair = STAIR_TILE.exec(n)
+  const hatch = HATCH_TILE.exec(n)
   const votes: { feature: Feature; from: 'name' | 'glyph' | 'mf' }[] = []
   // name
   if (/^DNGN_EXIT_DUNGEON$/.test(n)) votes.push({ feature: { type: 'stairs', dir: 'up', exit: true }, from: 'name' })
-  else if (/^DNGN_STONE_STAIRS_DOWN/.test(n)) votes.push({ feature: { type: 'stairs', dir: 'down' }, from: 'name' })
-  else if (/^DNGN_STONE_STAIRS_UP/.test(n)) votes.push({ feature: { type: 'stairs', dir: 'up' }, from: 'name' })
-  else if (/^DNGN_ESCAPE_HATCH_DOWN|^DNGN_TRAP_SHAFT/.test(n)) votes.push({ feature: { type: 'hatch', dir: 'down' }, from: 'name' })
-  else if (/^DNGN_ESCAPE_HATCH_UP/.test(n)) votes.push({ feature: { type: 'hatch', dir: 'up' }, from: 'name' })
+  else if (stair) votes.push({ feature: { type: 'stairs', dir: stair[1] === 'UP' ? 'up' : 'down' }, from: 'name' })
+  else if (hatch || /^DNGN_TRAP_SHAFT/.test(n)) votes.push({ feature: { type: 'hatch', dir: hatch?.[1] === 'UP' ? 'up' : 'down' }, from: 'name' })
   else if (/^DNGN_ENTER_SHOP|^DNGN_.*SHOP/.test(n) || /^SHOP_/.test(n)) votes.push({ feature: { type: 'shop' }, from: 'name' })
   else if (/^DNGN_ALTAR_/.test(n)) votes.push({ feature: { type: 'altar', god: n.replace(/^DNGN_ALTAR_/, '').toLowerCase() }, from: 'name' })
   else if (/FOUNTAIN/.test(n)) votes.push({ feature: { type: 'fountain', kind: n.replace(/^DNGN_/, '').toLowerCase() }, from: 'name' })
@@ -154,7 +160,8 @@ export function classifyFeature(name: string | undefined, glyph: string | undefi
   // a door in a row of doors wears a piece of gate art (tilepick.cc `door_connect`); a broken one hangs open
   else if (/^DNGN_V?GATE_/.test(n))
     votes.push({ feature: { type: 'door', state: /_CLOSED_/.test(n) ? 'closed' : /_RUNED_/.test(n) ? 'runed' : /_SEALED_/.test(n) ? 'sealed' : 'open' }, from: 'name' })
-  else if (/^DNGN_ENTER_|^DNGN_RETURN_|^DNGN_EXIT_|^DNGN_PORTAL|^DNGN_ABYSSAL_STAIR|^DNGN_TRANSIT|^DNGN_ENTRANCE/.test(n))
+  else if (UP_PORTAL_TILE.test(n)) votes.push({ feature: { type: 'portal', dir: 'up' }, from: 'name' })
+  else if (/^DNGN_ENTER_|^DNGN_EXIT_|^DNGN_PORTAL|^DNGN_ABYSSAL_STAIR|^DNGN_TRANSIT|^DNGN_ENTRANCE/.test(n))
     votes.push({ feature: { type: 'portal' }, from: 'name' })
   else if (n) votes.push({ feature: { type: 'other', name: n.replace(/^DNGN_/, '').toLowerCase() }, from: 'name' })
   // glyph

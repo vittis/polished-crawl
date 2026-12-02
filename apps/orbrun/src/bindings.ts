@@ -164,6 +164,15 @@ function menuTable(m: MenuContext | undefined, ctx: Context): Partial<Record<But
     B: { kind: 'menu', op: 'cancel' },
   }
   if (!m) return t
+  if (m.shoppingList) {
+    t.START = kc(Keys.ENTER, shoppingListAction(m.shoppingList.mode))
+    if (m.shoppingList.canCycle) t.X = k('!', 'travel|examine|delete items')
+    if (ctx.pageable) {
+      t.LB = { kind: 'menu', op: 'pagePrev' }
+      t.RB = { kind: 'menu', op: 'pageNext' }
+    }
+    return t
+  }
   // the menu's own help, on the key it names (the inventory's `_`); a menu that names none has none
   if (m.helpKey) t.Y = k(m.helpKey, 'Help')
   // X's actions as tabs (action-tabs.ts): the bumpers turn them
@@ -204,6 +213,10 @@ function menuTable(m: MenuContext | undefined, ctx: Context): Partial<Record<But
     t.RT = { kind: 'menu', op: 'sectionNext' }
   }
   return t
+}
+
+function shoppingListAction(mode: NonNullable<MenuContext['shoppingList']>['mode']): string {
+  return { travel: 'Travel to item', examine: 'Examine item', delete: 'Delete item' }[mode]
 }
 
 /**
@@ -877,6 +890,7 @@ const SWITCH_OVERFLOW: readonly TouchCell[] = ['spare', 'explore', 'fight', 'gea
  * footer has not printed them.
  */
 const SHOP_HOME: Readonly<Partial<Record<Button | SwitchButton, TouchCell>>> = { 'key:!': 'examine', X: 'examine', 'key:/': 'spare', R3: 'spare', Y: 'gear', START: 'actions', LT: 'explore' }
+const SHOPPING_LIST_HOME: typeof SHOP_HOME = { 'key:!': 'examine', X: 'examine', START: 'actions' }
 /** the switches that are an anchor's already, by keycode: Esc is Esc, and Enter is the menu's accept or its verb */
 const ANCHOR_SWITCHES = new Set<number>([Keys.ESC, Keys.ENTER])
 
@@ -974,7 +988,7 @@ export function touchLabels(labels: readonly BindingLabel[], ctx: Context, panel
     out.push({ button: `key:${sw.key}`, label: caption, action: { kind: 'keys', label: words, seq: [code ? { key: code } : { text: sw.key }] }, contextual: true, ...picture, ...(captionHtml !== undefined ? { labelHtml: captionHtml } : {}), ...(choices ? { choices: true, selectedChoice: choices.selected } : {}), ...(lit ? { lit } : {}), ...(sw.pressed !== undefined ? { pressed: sw.pressed } : {}), ...(idle ? { idle } : {}), cell })
   }
   // a screen laid out as its footer is (SHOP_HOME) has its switches and buttons where the footer puts them
-  const screenHome = ctx.menu?.shop ? SHOP_HOME : {}
+  const screenHome = ctx.menu?.shop ? SHOP_HOME : ctx.menu?.shoppingList ? SHOPPING_LIST_HOME : {}
   const homed = new Set(Object.values(screenHome))
   const unhomed = switches.filter((sw) => {
     const cell = screenHome[`key:${sw.key}`]
@@ -1455,6 +1469,10 @@ const OSK_ICONS: Partial<Record<Extract<Action, { kind: 'osk' }>['op'], TouchIco
  * meanings of a key are not.
  */
 function touchIcon(a: Action, ctx: Context, panel: boolean): TouchIcon {
+  const shoppingList = ctx.menu?.shoppingList
+  if (shoppingList && ((a.kind === 'menu' && a.op === 'select') || lastKey(a) === Keys.ENTER)) {
+    return { travel: TRAVEL, examine: LOOK, delete: { icon: 'CMD_DROP' } }[shoppingList.mode]
+  }
   switch (a.kind) {
     case 'contextual':
       return YES
@@ -1691,8 +1709,8 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
       return actionLabel(a.tap, ctx, button)
     case 'menu': {
       const shop = ctx.menu?.shop
-      // the letter switches, in the shop's own words; they read the same marked or not, as the footer does
-      if (shop && a.op === 'select') return shop.mode === 'buy' ? 'mark item for purchase' : 'examine item'
+      if (ctx.menu?.shoppingList && a.op === 'select') return shoppingListAction(ctx.menu.shoppingList.mode)
+      if (shop && a.op === 'select') return shop.mode === 'buy' ? (shop.hoveredMarked ? 'unmark item' : 'mark item for purchase') : 'examine item'
       if (shop && a.op === 'altSelect') return 'put item on shopping list'
       // the bumpers in the pack name the page they turn to
       const pack = ctx.menu?.pack
@@ -1750,7 +1768,7 @@ const TRAVEL_FEATURES = ['stairs', 'hatch', 'portal', 'transporter']
 const INTERACTION_FEATURES = [...TRAVEL_FEATURES, 'shop', 'altar']
 
 export function featureInteractionKey(feature: Feature): '<' | '>' | undefined {
-  if (feature.type === 'stairs' || feature.type === 'hatch') return feature.dir === 'up' ? '<' : '>'
+  if (feature.type === 'stairs' || feature.type === 'hatch' || feature.type === 'portal') return feature.dir === 'up' ? '<' : '>'
   if (INTERACTION_FEATURES.includes(feature.type)) return '>'
 }
 
