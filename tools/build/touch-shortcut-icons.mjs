@@ -8,6 +8,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { loadGamedata } from '../../packages/gamedata/src/index.ts'
 import { glyphPath } from '../../apps/orbrun/src/touch-glyphs.ts'
+import { FIRE_ELEMENTALIST_PREVIEW } from '../../apps/orbrun/src/preview-spells.ts'
 
 const data = new URL('../../apps/orbrun/data/', import.meta.url)
 const source = new URL('../public/menu/gamedata/0703b2fa62e821390161d95cf52f9da1183761d4/', data)
@@ -215,7 +216,10 @@ function addBadge(pixels, id) {
   }
 }
 
-const specs = { ...art, ...Object.fromEntries(commands.map(({ id }) => [id, art[id] ?? id])) }
+const specs = {
+  ...art, ...Object.fromEntries(commands.map(({ id }) => [id, art[id] ?? id])),
+  ...Object.fromEntries(FIRE_ELEMENTALIST_PREVIEW.map(([, tile]) => [tile, tile])),
+}
 const pixels = new Map()
 const icons = {}
 const images = []

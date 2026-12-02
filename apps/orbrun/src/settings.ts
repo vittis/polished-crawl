@@ -5,6 +5,14 @@ import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPositio
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
+export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'split-left', 'rows-top', 'rows-bottom'] as const
+export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
+export const TOUCH_PANEL_WIDTH = { min: 25, max: 100, step: 1 }
+export const TOUCH_PANEL_COLUMN_WIDTH = { min: 50, max: 100, step: 1 }
+export const TOUCH_CHARACTER_PANEL_ROWS = { min: 0, max: 16, step: 1 }
+export const TOUCH_PANELS = ['messages', 'spells', 'character'] as const
+export type TouchPanel = typeof TOUCH_PANELS[number]
+
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
@@ -13,6 +21,7 @@ export const SHORTCUT_SPACING = { min: 0, max: 24, step: 1 }
 export const SHORTCUT_BACKGROUND_OPACITY = { min: 0, max: 100, step: 1 }
 export const SHORTCUT_CONTENT_OPACITY = { min: 20, max: 100, step: 1 }
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
+export const MESSAGE_LOG_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
 export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
 export const LOW_HEALTH_VIGNETTE_DURATION = { min: 1, max: 10, default: 5.6 }
@@ -70,14 +79,24 @@ export interface Settings {
   menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
+  touchPanelLayout: TouchPanelLayout
+  touchPanelAreaWidth: number
+  touchPanelOrder: readonly TouchPanel[]
+  touchCharacterPanelWidth: number
+  touchCharacterPanelRows: number
+  touchMessageLogWidth: number
+  compactCharacterPanel: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
+  shortcutDrawerShowAdd: boolean
+  shortcutDrawerToggleSize: number
   shortcutDrawerSize: number
   shortcutDrawerSpacing: number
   shortcutDrawerBackgroundOpacity: number
   shortcutDrawerContentOpacity: number
   showActionPanel: boolean
   characterPanelScale: number
+  messageLogScale: number
   pinchPanelText: boolean
   messageHistoryTextScale: number
   touchMovementWidth: number
@@ -163,14 +182,24 @@ export const defaultSettings: Settings = {
   menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
+  touchPanelLayout: 'stacked',
+  touchPanelAreaWidth: 100,
+  touchPanelOrder: TOUCH_PANELS,
+  touchCharacterPanelWidth: 100,
+  touchCharacterPanelRows: 0,
+  touchMessageLogWidth: 100,
+  compactCharacterPanel: false,
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
+  shortcutDrawerShowAdd: true,
+  shortcutDrawerToggleSize: 100,
   shortcutDrawerSize: 100,
   shortcutDrawerSpacing: 4,
-  shortcutDrawerBackgroundOpacity: 65,
+  shortcutDrawerBackgroundOpacity: 80,
   shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
+  messageLogScale: 1,
   pinchPanelText: true,
   messageHistoryTextScale: 1,
   touchMovementWidth: 0,
@@ -230,11 +259,17 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   uiScale: { min: 0.85, max: 1.5 },
   minimapBackgroundOpacity: { min: 0, max: 1 },
   characterPanelScale: CHARACTER_PANEL_SCALE,
+  messageLogScale: MESSAGE_LOG_SCALE,
   messageHistoryTextScale: MESSAGE_HISTORY_TEXT_SCALE,
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
+  touchPanelAreaWidth: { ...TOUCH_PANEL_WIDTH, integer: true },
+  touchCharacterPanelWidth: { ...TOUCH_PANEL_COLUMN_WIDTH, integer: true },
+  touchCharacterPanelRows: { ...TOUCH_CHARACTER_PANEL_ROWS, integer: true },
+  touchMessageLogWidth: { ...TOUCH_PANEL_COLUMN_WIDTH, integer: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
+  shortcutDrawerToggleSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },
   shortcutDrawerBackgroundOpacity: { ...SHORTCUT_BACKGROUND_OPACITY, integer: true },
@@ -254,6 +289,15 @@ function normalizeSettings(value: unknown): Settings {
   }
   if (!MINIMAP_SIZES.includes(s.minimapSize)) s.minimapSize = defaultSettings.minimapSize
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
+  if (!TOUCH_PANEL_LAYOUTS.includes(s.touchPanelLayout)) s.touchPanelLayout = defaultSettings.touchPanelLayout
+  if (saved.touchPanelLayout === undefined && saved.splitTouchPanels === true) s.touchPanelLayout = 'split'
+  if (saved.touchPanelLayout === 'half' && saved.touchPanelAreaWidth === undefined) {
+    const width = saved.touchPanelWidth
+    s.touchPanelAreaWidth = typeof width === 'number' && Number.isFinite(width) ? width : 50
+  }
+  const order = s.touchPanelOrder
+  if (!Array.isArray(order) || order.length !== TOUCH_PANELS.length || !TOUCH_PANELS.every(panel => order.includes(panel)) ||
+      TOUCH_PANELS.every((panel, i) => order[i] === panel)) s.touchPanelOrder = TOUCH_PANELS
   if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
   if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
   if (!SHORTCUT_DRAWER_DIRECTIONS.includes(s.shortcutDrawerDirection)) s.shortcutDrawerDirection = defaultSettings.shortcutDrawerDirection
@@ -265,7 +309,8 @@ function normalizeSettings(value: unknown): Settings {
   const drawerTransparency = saved.shortcutDrawerTransparency
   if (typeof drawerTransparency === 'number' && drawerTransparency >= 0 && drawerTransparency <= 80) {
     const opacity = (100 - drawerTransparency) / 100
-    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity *= opacity
+    // Legacy transparency was applied to a 65% background.
+    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity = 65 * opacity
     if (saved.shortcutDrawerContentOpacity === undefined) s.shortcutDrawerContentOpacity *= opacity
   }
   // Earlier versions stored a single movement share with an implicit complementary action share.
@@ -280,6 +325,10 @@ function normalizeSettings(value: unknown): Settings {
     const { min, max, integer, auto } = numericDomains[key]
     const value = s[key]
     s[key] = auto && value <= 0 ? 0 : Math.max(min, Math.min(max, integer ? Math.round(value) : value))
+  }
+  // A smaller text scale also narrowed the touch sheet before it had its own width.
+  if (saved.touchCharacterPanelWidth === undefined && s.characterPanelScale < 1) {
+    s.touchCharacterPanelWidth = Math.round(s.characterPanelScale * 100)
   }
   if (!['ease-out', 'smooth', 'linear'].includes(s.depthMovementEasing)) s.depthMovementEasing = defaultSettings.depthMovementEasing
   if (!['default', 'alternate'].includes(s.minibarStyle)) s.minibarStyle = defaultSettings.minibarStyle
@@ -312,6 +361,8 @@ export function saveSettings(settings: Settings) {
   for (const key of Object.keys(defaultSettings) as (keyof Settings)[]) {
     if (s[key] !== defaultSettings[key]) (out as Record<string, unknown>)[key] = s[key]
   }
+  // Save a full width explicitly when an older save would have inferred a smaller one.
+  if (s.characterPanelScale < 1) out.touchCharacterPanelWidth = s.touchCharacterPanelWidth
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(out))
   } catch {

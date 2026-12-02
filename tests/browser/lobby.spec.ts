@@ -349,7 +349,7 @@ for (const touch of [false, true]) {
             gameSocket = socket
             starts.push(m.game_id)
           }
-          if (m.msg === 'stop_stale_process_purge' || m.msg === 'force_terminate') replies.push(m)
+          if (m.msg === 'stop_stale_process_purge' || m.msg === 'force_terminate' || m.msg === 'input') replies.push(m)
         })
       })
       if (touch) await page.goto(`/play/cdi/${username}/${gameId}`)
@@ -419,15 +419,82 @@ for (const touch of [false, true]) {
       }
 
       const entryArt = await art.getAttribute('src')
+      // The trunk launcher asks before it starts Crawl, so game_client can
+      // only arrive after the player answers on the original connection.
+      send(
+        { msg: 'layer', layer: 'crt' },
+        { msg: 'show_dialog', html: '<p>Transfer your save?</p><input type="button" data-key="N" value="No"> <input type="button" data-key="T" value="Yes">' },
+      )
+      await expect(page.getByText('Transfer your save?', { exact: true })).toBeVisible()
+      await expect(status).toBeHidden()
+      await page.screenshot({ path: testInfo.outputPath('launcher-dialog.png') })
+      const decline = page.locator('.dialog-html').getByRole('button', { name: 'No', exact: true })
+      if (touch) await decline.tap()
+      else await decline.click()
+      await expect.poll(() => replies.at(-1)).toEqual({ msg: 'input', data: [78] })
+
+      send({ msg: 'hide_dialog' })
       send({ msg: 'game_client', version })
       await expect(status).toHaveText('Waiting for the dungeon…')
       await expect(art).toHaveAttribute('src', entryArt!)
+
+      // Official WebTiles opens its game layer on layout. Crawl can already
+      // ask for input here, even when it hasn't published any map cells.
+      send({ msg: 'layout', message_pane: { height: 7 } })
+      await expect(loading).toBeHidden()
       send({ msg: 'show_dialog', html: 'Ready to enter the dungeon?' })
       await expect(page.getByText('Ready to enter the dungeon?', { exact: true })).toBeVisible()
-      await expect(loading).toBeHidden()
     })
   })
 }
+
+test('retries the same save when the first game view stalls', smoke, async ({ page }) => {
+  const username = 'startup-retry'
+  const gameId = 'dcss-web-0.34'
+  const version = '0703b2fa62e821390161d95cf52f9da1183761d4'
+  const starts: string[] = []
+  await page.clock.install()
+  await page.addInitScript(username => {
+    const account = { serverId: 'cdi', username }
+    localStorage.setItem('orbrun.accounts', JSON.stringify([account]))
+    localStorage.setItem('orbrun.account', JSON.stringify(account))
+    localStorage.setItem('orbrun.tokens', JSON.stringify({ ['cdi/' + username]: 'fixture-session' }))
+  }, username)
+  await page.route('**/gamedata-proxy/crawl.dcss.io/**', async route => {
+    const url = route.request().url().replace('/gamedata-proxy/crawl.dcss.io/', '/menu/')
+    await route.fulfill({ response: await route.fetch({ url }) })
+  })
+  await page.routeWebSocket('wss://crawl.dcss.io/socket', socket => {
+    const send = (...msgs: ServerMessage[]) => socket.send(JSON.stringify({ msgs }))
+    socket.onMessage(raw => {
+      const m = JSON.parse(String(raw))
+      if (m.msg === 'token_login') send({ msg: 'login_success', username })
+      if (m.msg === 'set_login_cookie') send({ msg: 'login_cookie', cookie: 'fixture-renewed', expires: 7 })
+      if (m.msg === 'get_rc') send({ msg: 'rcfile_contents', game_id: m.game_id, contents: '' })
+      if (m.msg === 'play') {
+        starts.push(m.game_id)
+        send({ msg: 'game_started' }, { msg: 'game_client', version })
+        if (starts.length === 2) send(
+          { msg: 'layout', message_pane: { height: 7 } },
+          { msg: 'player', name: 'Recovered adventurer', hp: 20, hp_max: 20, pos: { x: 0, y: 0 } },
+          { msg: 'map', player_on_level: true, vgrdc: { x: 0, y: 0 }, cells: [{ x: 0, y: 0, g: '.', t: { bg: 2 } }] },
+        )
+      }
+    })
+  })
+  await page.goto(`/play/cdi/${username}/${gameId}`)
+  const loading = page.locator('.loading.illustrated')
+  await expect(loading.getByRole('status')).toHaveText('Waiting for the dungeon…')
+  await page.clock.fastForward(30_000)
+  const retry = loading.getByRole('button', { name: 'Try again', exact: true })
+  await expect(retry).toBeVisible()
+  expect(starts).toEqual([gameId])
+  await retry.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => starts).toEqual([gameId, gameId])
+  await expect(page.locator('.screen.game > .loading.illustrated')).toBeHidden()
+  await expect(page.locator('.screen.game .stats')).toContainText('Recovered adventurer')
+})
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'Polished menu touch' : 'Polished menu desktop', () => {

@@ -1,6 +1,5 @@
-import { editTouchLayout } from './touch-layout-editor'
-import { editSpellLayout } from './spell-layout'
-import { loadShortcuts, saveShortcuts } from './touch-shortcuts'
+import { editTouchLayout, type TouchLayoutTab } from './touch-layout-editor'
+import { loadShortcuts, saveDrawerShortcuts, saveShortcuts } from './touch-shortcuts'
 import { previewTouchShortcut } from './hud'
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
 import { settingsPanel } from './settings-panel'
@@ -9,7 +8,7 @@ import { isSettingsSliderKey } from './keys'
 import { trackPlayerEvent } from './analytics'
 import { settingGroups, type SettingGroup } from './settings-rows'
 import { controlsSheet } from './controls-sheet'
-import { h, replace } from './dom'
+import { copyText, h, replace } from './dom'
 import { activateMenuRow, FocusNav, type Focusable } from './focus'
 import { MenuBackdrop } from './menu-backdrop'
 import { HomeView, continueHint, homeGame, type HomeRow, type MainPage } from './menu-home'
@@ -102,31 +101,6 @@ interface MorgueBook {
 const MORGUES_SHOWN = 500
 /** how many heads are read at once */
 const MORGUE_READERS = 4
-
-/**
- * Put text on the clipboard: the Clipboard API, and where a browser refuses it (an older one, a page not served
- * securely) the selection of a box of it, as pages did before. False when neither would.
- */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // and the old way
-  }
-  const box = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' })
-  box.value = text
-  document.body.append(box)
-  box.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  }
-  box.remove()
-  return ok
-}
 
 /** A text file read through the shell's proxy; a status that is not success is the failure's words. */
 async function fetchText(url: string): Promise<string> {
@@ -238,7 +212,7 @@ export class FrontEnd {
   /** pad-driven keyboard for the login, register and add-server fields */
   private osk = new Osk(oskPrompts('Submit'), () => this.hooks.padKind?.() ?? 'generic')
   /** the silent recording behind the screens */
-  private layoutEditor?: ReturnType<typeof editTouchLayout> | ReturnType<typeof editSpellLayout>
+  private layoutEditor?: ReturnType<typeof editTouchLayout>
   private media: MenuBackdrop
   private home: HomeView
   private modal: MenuModal | null = null
@@ -1612,23 +1586,16 @@ export class FrontEnd {
     this.list({ cls: 'settings-list', title: 'Settings', lede: 'They are kept on this device.', rows })
   }
 
-  private editTouchLayout() {
+  private editTouchLayout(initialTab?: TouchLayoutTab) {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
-    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts)
-    window.addEventListener('resize', editor.refreshSize)
+    const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, (layout, _settingsChanged, drawerOrder) => {
+      saveShortcuts(layout)
+      if (drawerOrder) saveDrawerShortcuts(drawerOrder)
+    }, { initialTab })
+    window.addEventListener('resize', editor.refreshGeometry)
     this.layoutEditor = editor
     editor.dialog.addEventListener('close', () => {
-      window.removeEventListener('resize', editor.refreshSize)
-      if (this.layoutEditor === editor) this.layoutEditor = undefined
-    }, { once: true })
-    return editor.dialog
-  }
-
-  private editSpellLayout() {
-    if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
-    const editor = editSpellLayout(this.root)
-    this.layoutEditor = editor
-    editor.dialog.addEventListener('close', () => {
+      window.removeEventListener('resize', editor.refreshGeometry)
       if (this.layoutEditor === editor) this.layoutEditor = undefined
     }, { once: true })
     return editor.dialog
@@ -1647,7 +1614,7 @@ export class FrontEnd {
     const panel = settingsPanel(group, {
       controls: () => this.showControls(),
       editTouchLayout: () => this.editTouchLayout(),
-      editSpellLayout: () => this.editSpellLayout(),
+      editSpellLayout: () => this.editTouchLayout('Spells'),
     })
     this.refreshSettingsPanel = panel.refresh
     // Only the front-end instance gets the title-screen treatment; the pause

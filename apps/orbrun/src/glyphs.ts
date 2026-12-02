@@ -35,6 +35,12 @@ export function fullscreenGlyph(): SVGSVGElement {
   return svg(24, 24, n('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }))
 }
 
+export function touchLayoutGlyph(): SVGSVGElement {
+  return svg(18, 13,
+    ...[0, 5, 10, 15].map(x => n('rect', { x, y: 0, width: 3, height: 4, rx: 1, fill: 'currentColor', opacity: 0.8 })),
+    ...[0, 10].map(x => n('rect', { x, y: 6, width: 8, height: 7, rx: 1.5, fill: 'currentColor' })))
+}
+
 export function backGlyph(): SVGSVGElement {
   return svg(24, 24, n('path', { d: 'M9 5 3 11l6 6v-4h7a3 3 0 0 1 3 3v3h3v-3a6 6 0 0 0-6-6H9Z', fill: 'currentColor' }))
 }

@@ -1621,7 +1621,12 @@ a.item.beside {
   --fullscreen-right: calc(env(safe-area-inset-right, 0px) + 4px);
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button) {
+.game { --fullscreen-slot: 0px; }
+.game:has(> .fullscreen-control:not([hidden])) { --fullscreen-slot: var(--fullscreen-size); }
+
+button.fullscreen-control,
+.game > .layout-launcher,
+.game:is(.phone, .touch-dungeon) > .system-menu-button {
   position: absolute;
   top: calc(max(env(safe-area-inset-top, 0px), var(--fullscreen-view-top, 0px)) + 4px);
   right: max(var(--fullscreen-right), calc(var(--fullscreen-view-right, 0px) + 4px));
@@ -1640,12 +1645,12 @@ a.item.beside {
   pointer-events: auto;
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button):is(:focus-visible, :active) {
+:is(button.fullscreen-control, .game > .layout-launcher, .game:is(.phone, .touch-dungeon) > .system-menu-button):is(:focus-visible, :active) {
   background: rgb(0 0 0 / 75%);
   color: #efd28c;
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button):focus-visible {
+:is(button.fullscreen-control, .game > .layout-launcher, .game:is(.phone, .touch-dungeon) > .system-menu-button):focus-visible {
   outline: 2px solid #efd28c;
   outline-offset: 1px;
 }
@@ -1661,7 +1666,21 @@ a.item.beside {
   right: calc(var(--fullscreen-right) + var(--fullscreen-size));
 }
 
-.game.touch-dungeon > :is(.system-menu-button, .fullscreen-control) {
+.game > .layout-launcher {
+  right: calc(max(var(--fullscreen-right), var(--fullscreen-view-right, 0px) + 4px) + var(--fullscreen-slot));
+  touch-action: manipulation;
+}
+.game > .layout-launcher > svg {
+  font-size: 22px;
+  translate: 2px 0;
+}
+
+.game.touch-dungeon > .layout-launcher {
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  right: calc(var(--fullscreen-right) + var(--fullscreen-size) + var(--fullscreen-slot));
+}
+
+.game.touch-dungeon > :is(.system-menu-button, .fullscreen-control, .layout-launcher) {
   font-size: 18px;
 }
 
@@ -1672,6 +1691,12 @@ a.item.beside {
 
 .game.touch-landscape > .fullscreen-control {
   top: calc(env(safe-area-inset-top, 0px) + var(--fullscreen-size) + 4px);
+}
+
+.game.touch-landscape > .layout-launcher {
+  top: calc(env(safe-area-inset-top, 0px) + var(--fullscreen-slot) + 4px);
+  left: calc(var(--landscape-controls-left) - var(--fullscreen-size));
+  right: auto;
 }
 
 .game:not(.phone, .touch-dungeon) > .system-menu-button {
@@ -1693,7 +1718,7 @@ a.item.beside {
 .game.manual-desktop > .system-menu-button {
   top: calc(max(env(safe-area-inset-top, 0px), var(--desktop-menu-top, 0px)) + 4px);
 }
-:is(button.fullscreen-control, .game > .system-menu-button)[hidden] {
+:is(button.fullscreen-control, .game > .system-menu-button, .game > .layout-launcher)[hidden] {
   display: none;
 }
 /* Use the action-panel placeholder's compact frame inside the touch target. */
@@ -1851,7 +1876,7 @@ a.item.beside {
  * (--gx, --gy); every block below is set on a rectangle of cells by
  * hud.ts `layout`, so nothing floats and nothing is sized in rem.
  */
-.hud {
+:is(.hud, .panels-preview-hud) {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1861,19 +1886,19 @@ a.item.beside {
   color: var(--color-7); /* lightgray, as #stats and the messages inherit it */
 }
 
-.hud > * {
+:is(.hud, .panels-preview-hud) > * {
   pointer-events: auto;
   position: absolute;
 }
 
 /* one row of grid text: a line of cells, its spans painted full height so a bar's background fills the cell */
-.hud .line {
+:is(.hud, .panels-preview-hud) .line {
   height: var(--ch, 19px);
   line-height: var(--ch, 19px);
   white-space: pre;
   overflow: hidden;
 }
-.hud .line span {
+:is(.hud, .panels-preview-hud) .line span {
   display: inline-block;
   height: var(--ch, 19px);
   vertical-align: top;
@@ -1894,7 +1919,7 @@ a.item.beside {
  * stats pane and the message pane are bare, their text shadowed instead, so
  * the view stays open behind them.
  */
-.hud .stats {
+:is(.hud, .panels-preview-hud) .stats {
   font-size: calc(var(--fs, 16px) * var(--character-panel-scale, 1));
   line-height: var(--ch, 19px);
   background: rgba(0, 0, 0, 0);
@@ -1957,10 +1982,21 @@ a.item.beside {
 /* The WebTiles stats pane (player.js / game.html). Its text widths are in grid/stats.ts. */
 .stats {
   overflow: hidden;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+.stats.scrollable-character-panel {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+/* A fitted panel has no native scroll gesture to claim from swipe movement. */
+.game.swipe-to-move .stats.character-panel-fits { touch-action: none; }
+.scrollable-character-panel > .line { width: max-content; min-width: 100%; }
 /* Touch tips highlight their targets and let taps reach them. */
 .hud > .touch-ring,
 .hud > .touch-caption {
@@ -2169,7 +2205,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
    shadowed instead. A pending --more-- changes nothing on the pane, as in WebTiles: no
    ring, no tag, no colour of its own (a ring read as a focused panel, a tag as a
    control). The more row and action bar indicate the pause without dimming the world. */
-.hud > .messages {
+:is(.hud, .panels-preview-hud) > .messages {
   overflow: hidden;
   pointer-events: none;
   background: transparent;
@@ -2403,37 +2439,33 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 
 /* Mobile dungeon HUD. The grid host measures its bands inside the safe area. */
-.hud.mobile-dungeon > .stats {
+:is(.hud.mobile-dungeon, .panels-preview-hud) > .stats {
   padding-top: 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  touch-action: pan-y;
   box-shadow: 0 -1px rgb(255 255 255 / 12%);
 }
 .hud.mobile-landscape > .stats {
   box-shadow: none;
 }
-.mobile-dungeon .stats canvas.portrait {
+:is(.mobile-dungeon, .panels-preview-hud) .stats canvas.portrait {
   top: 4px;
 }
-.mobile-dungeon .stats .fg6 {
+:is(.mobile-dungeon, .panels-preview-hud) .stats .fg6 {
   color: color-mix(in srgb, var(--color-6) 68%, var(--color-7));
 }
-.mobile-dungeon .stats .stat-bar {
+:is(.mobile-dungeon, .panels-preview-hud) .stats .stat-bar {
   height: 65%;
   margin-top: calc(var(--ch) * 0.175);
   border-radius: 1px;
 }
-.hud.mobile-dungeon > .messages {
+:is(.hud.mobile-dungeon, .panels-preview-hud) > .messages {
   color: var(--color-7);
 }
-.hud.mobile-dungeon:not(.mobile-landscape) .messages .line:not(.more) > span:first-child {
+:is(.hud.mobile-dungeon:not(.mobile-landscape), .panels-preview-hud) .messages .line:not(.more) > span:first-child {
   display: inline-block;
   width: var(--message-gutter);
   text-align: right;
 }
-.hud.mobile-dungeon:not(.mobile-landscape) .messages .line.more {
+:is(.hud.mobile-dungeon:not(.mobile-landscape), .panels-preview-hud) .messages .line.more {
   padding-left: var(--message-gutter);
 }
 .hud.mobile-landscape > .messages {
@@ -2530,44 +2562,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .touchbar.command-deck {
   --action-columns: 4;
-  --launcher-bottom: calc(100% + var(--mobile-gap));
-  --launcher-right: 0px;
 }
-.touchbar.command-deck.edit-in-gap {
-  --launcher-bottom: 0px;
-  --launcher-right: calc(var(--mobile-right-bank) + var(--mobile-gap));
-}
-.touchbar.command-deck.landscape.swapped.edit-in-gap > .layout-launcher {
-  left: calc(var(--mobile-actions) + var(--mobile-gap));
-  right: auto;
-}
-.touchbar > .layout-launcher {
-  position: absolute;
-  right: var(--launcher-right);
-  bottom: var(--launcher-bottom);
-  width: var(--tb-h);
-  height: var(--tb-h);
-  display: grid;
-  place-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--ink-dim);
-  touch-action: manipulation;
-}
-/* The small mark sits inside a full-size touch target. */
-.layout-mark {
-  display: grid;
-  width: 18px;
-  height: 13px;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: 4px 7px;
-  gap: 2px;
-}
-.layout-mark i { border-radius: 1px; background: currentColor; opacity: .8; }
-.layout-mark i:nth-last-child(-n+2) { grid-column: span 2; border-radius: 1.5px; opacity: 1; }
-.touchbar > .layout-launcher[hidden] { display: none; }
-.touchbar > .layout-launcher:active { color: var(--gold-bright); }
-.hud > .shortcut-drawer {
+.shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
   --drawer-toggle-border: rgb(255 255 255 / 12%);
@@ -2576,6 +2572,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --drawer-slide-x: 0px;
   --drawer-slide-y: 0px;
   --drawer-pan: pan-y;
+}
+.hud > .shortcut-drawer {
   inset: 0;
   overflow: clip;
   pointer-events: none;
@@ -2584,7 +2582,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer[data-side="right"] { --drawer-arrow: 225deg; --drawer-slide-x: -16px; --drawer-pan: pan-x; }
 .shortcut-drawer[data-side="up"] { --drawer-arrow: 135deg; --drawer-slide-y: 16px; }
 .shortcut-drawer[data-side="down"] { --drawer-arrow: 315deg; --drawer-slide-y: -16px; }
-.shortcut-drawer-toggle {
+:is(.hud, .touch-layout-editor) .shortcut-drawer-toggle {
   position: absolute;
   /* Keep a dragged toggle reachable even over the system menu button. */
   z-index: 42;
@@ -2593,6 +2591,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   transform: translate(-50%, -50%);
   width: var(--drawer-toggle-size);
   height: var(--drawer-toggle-size);
+  min-height: 0;
   display: grid;
   place-items: center;
   padding: 0;
@@ -2612,10 +2611,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .shortcut-drawer-toggle::after {
   content: '';
-  width: 7px;
-  height: 7px;
-  border-left: 2px solid;
-  border-bottom: 2px solid;
+  width: calc(var(--drawer-toggle-size) * 7 / 24);
+  height: calc(var(--drawer-toggle-size) * 7 / 24);
+  border-left: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
+  border-bottom: clamp(1px, calc(var(--drawer-toggle-size) / 12), 3px) solid;
   rotate: var(--drawer-arrow);
   transition: rotate var(--drawer-duration) ease;
 }
@@ -2666,7 +2665,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .shortcut-drawer-panel:not([inert]) :is(.shortcut-drawer-list, button) {
   pointer-events: auto;
 }
-.shortcut-drawer-panel .tb {
+:is(.shortcut-drawer-panel, .drawer-preview) .tb {
   flex: none;
   width: var(--tb-w);
   height: var(--tb-w);
@@ -2674,12 +2673,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   cursor: pointer;
   touch-action: var(--drawer-pan);
 }
+.shortcut-drawer .shortcut-drawer-add[hidden] { display: none; }
 .drawer-shortcut > * { pointer-events: none; }
 .shortcut-drawer-list > .tb {
   --drawer-icon-size: calc(var(--tb-w) * 20 / 44);
   font-size: clamp(7px, calc(var(--tb-w) / 4), 14px);
   gap: min(2px, calc((var(--tb-w) - 22px) / 11));
-  background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.65));
+  background-color: rgb(10 10 14 / var(--drawer-background-opacity, 0.8));
 }
 .shortcut-drawer-list > .tb > * {
   opacity: var(--drawer-content-opacity, 1);
@@ -2703,7 +2703,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-color: currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud > .shortcut-drawer { --drawer-duration: 0ms; }
+  .shortcut-drawer { --drawer-duration: 0ms; }
 }
 .shortcut-plus {
   width: min(14px, var(--drawer-icon-size));
@@ -2872,9 +2872,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.split.landscape.swapped:not(.dock-interact) .tb.touch-interact {
   left: calc(var(--mobile-actions) + var(--mobile-gap));
   right: auto;
-}
-.touchbar.split.landscape.edit-in-gap:not(.dock-interact):has(> .layout-launcher) .tb.touch-interact {
-  bottom: calc(var(--mobile-row-height) + var(--mobile-gap));
 }
 .touchbar.command-deck .primary-slot, .layout-preview .primary-slot {
   gap: 6px;
@@ -3305,7 +3302,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 
 .loading-actions:empty,
-.loading.behind .loading-art {
+.loading.behind .loading-art,
+.loading.illustrated.behind [role="status"] {
   display: none;
 }
 
@@ -3543,6 +3541,72 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   margin: 0 0 0.6em;
   font: inherit;
   white-space: pre-wrap;
+}
+
+.popup .body.message-history {
+  touch-action: pan-x pan-y;
+}
+
+.popup[data-tag='dump'] {
+  width: min(92vw, 82ch);
+}
+
+.popup .dump-text {
+  box-sizing: border-box;
+  height: min(55vh, 35rem);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.popup .dump-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.popup .dump-actions .btn {
+  min-height: 36px;
+  padding: 0.25em 0.8em;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #1b1b21;
+  color: inherit;
+  cursor: pointer;
+}
+
+.popup .dump-actions .btn:is(.focused, :focus-visible) {
+  outline: 1px solid var(--accent);
+}
+
+.popup[data-tag='resists'] .body {
+  overflow-wrap: anywhere;
+}
+
+.popup[data-tag='resists'] .ccell .keep {
+  white-space: inherit;
+}
+
+.overview-branches {
+  --branch-width: 22ch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--branch-width)), 1fr));
+  gap: 0.15em 1ch;
+}
+
+.overview-branches.unseen {
+  --branch-width: 16ch;
+}
+
+.overview-branches > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .popup .footer,
@@ -5187,7 +5251,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   line-height: 1.2;
   overflow-wrap: normal;
 }
-.sectioned-settings .setting-slider {
+.setting-slider {
   --slider-track: color-mix(in srgb, var(--gold) 23%, #1b1711);
   --slider-fill: color-mix(in srgb, var(--gold) 70%, #352719);
   --slider-stop: calc(5.5px + (100% - 11px) * var(--slider-position, 0));
@@ -5196,10 +5260,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   --slider-thumb-shade: color-mix(in srgb, var(--gold) 56%, #352719);
   --slider-thumb: linear-gradient(var(--slider-thumb-light), var(--slider-thumb-shade));
   appearance: none;
-  grid-area: slider;
   align-self: center;
-  justify-self: center;
-  width: min(100%, 8rem);
   min-width: 0;
   height: 36px;
   margin: 0;
@@ -5207,7 +5268,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   cursor: pointer;
   touch-action: pan-y;
 }
-.sectioned-settings .setting-slider:is(:hover, :focus-visible):not(:disabled) {
+.sectioned-settings .setting-slider {
+  grid-area: slider;
+  justify-self: center;
+  width: min(100%, 8rem);
+}
+.setting-slider:is(:hover, :focus-visible):not(:disabled) {
   --slider-thumb-light: var(--gold-bright);
 }
 .setting-slider::-webkit-slider-runnable-track {
@@ -5241,7 +5307,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   box-shadow: 0 1px 3px #0009;
 }
 @media (forced-colors: active) {
-  .sectioned-settings .setting-slider {
+  .setting-slider {
     appearance: auto;
   }
 }
@@ -5284,7 +5350,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .sectioned-settings button.setting-reset[aria-disabled='true'],
 .sectioned-settings li.setting-control button.arrow:disabled,
-.sectioned-settings .setting-slider:disabled {
+.setting-slider:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -5295,7 +5361,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--gold-bright);
   outline-offset: -1px;
 }
-.sectioned-settings .setting-slider:focus-visible {
+:is(.sectioned-settings, .touch-layout-editor) .setting-slider:focus-visible {
+  outline: 1px solid var(--gold-bright);
   outline-offset: -3px;
   border-radius: 5px;
 }
@@ -5317,7 +5384,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   .sectioned-settings {
     --setting-target: 44px;
   }
-  .sectioned-settings .setting-slider {
+  .setting-slider {
     height: 44px;
   }
 }

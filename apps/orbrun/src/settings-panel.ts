@@ -1,6 +1,7 @@
 import { h } from './dom'
 import { gamepadHints } from './gamepad-hints'
 import { touchHints } from './touch-hints'
+import { updateSettingSlider } from './setting-slider'
 import { defaultSettings, getSettings, saveSettings, type Settings } from './settings'
 import { adjustSetting, chooseSetting, groupAtDefaults, resetGroup, resetSetting, rowHint, rowOff, settingGroups, settingValue, type SettingGroup } from './settings-rows'
 import { audio } from './audio/controller'
@@ -106,8 +107,7 @@ export function settingsPanel(group: SettingGroup, opts: {
     )
     const updateSliderReadout = (input: HTMLInputElement, text: string) => {
       val.textContent = text
-      input.setAttribute('aria-valuetext', text)
-      input.style.setProperty('--slider-position', String(input.valueAsNumber / (sliderStops.length - 1)))
+      updateSettingSlider(input, text)
     }
     if (slider) {
       slider.addEventListener('click', ev => ev.stopPropagation())

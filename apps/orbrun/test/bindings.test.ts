@@ -583,9 +583,8 @@ describe('the shop menu', () => {
     expect(t.START).toMatchObject({ kind: 'keys', seq: [{ key: Keys.ENTER }], label: 'buy marked items' })
     expect(t.LT).toMatchObject({ kind: 'keys', seq: [{ text: '$' }], label: 'List marked' })
     expect(t.R3).toMatchObject({ kind: 'keys', seq: [{ text: '/' }] })
-    // the letters read the same on a marked row, as the footer's own line does
     const c2 = shopCtx('buy', [row('a', '-', 'a potion'), row('b', '+', 'a scroll')], 1)
-    expect(actionLabel(bindingTable(c2).A!, c2)).toBe('mark item for purchase')
+    expect(actionLabel(bindingTable(c2).A!, c2)).toBe('unmark item')
     expect(actionLabel(bindingTable(c2).Y!, c2)).toBe('put item on shopping list')
     // the d-pad still hovers rows
     expect(resolve({ type: 'dir', source: 'dpad', dir: 4 }, c)).toEqual({ kind: 'menu', op: 'next' })
@@ -669,7 +668,7 @@ describe('the action bar shows only what the situation created', () => {
     expect(show(ctx({ mode: 'menu', menu }))).toEqual([])
     expect(show(ctx({ mode: 'menu', menu: { ...menu, multiselect: true, anyMarked: true } }))).toEqual(['START accept'])
     const shop = { canBuy: true, mode: 'buy', hoveredMarked: true, hoveredListed: false, anyMarked: true, anyListed: false } as const
-    expect(show(ctx({ mode: 'menu', menu: { ...menu, shop } }))).toEqual(['A mark item for purchase', 'X buy|examine items', 'Y put item on shopping list', 'LT List marked', 'START buy marked items'])
+    expect(show(ctx({ mode: 'menu', menu: { ...menu, shop } }))).toEqual(['A unmark item', 'X buy|examine items', 'Y put item on shopping list', 'LT List marked', 'START buy marked items'])
     // nothing marked: the flip still shows, since the footer's `[!] buy|examine items` is the only way to it on a pad
     const bare = { ...shop, hoveredMarked: false, anyMarked: false } as const
     expect(show(ctx({ mode: 'menu', menu: { ...menu, shop: bare } }))).toEqual(['A mark item for purchase', 'X buy|examine items', 'Y put item on shopping list'])

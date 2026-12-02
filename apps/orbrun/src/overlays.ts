@@ -1,6 +1,7 @@
 import {
   cm,
   formattedStringToHtml,
+  formattedStringToSpans,
   formattedStringToText,
   topMenu,
   topPopup,
@@ -16,7 +17,7 @@ import {
 import type { Gamedata } from '@orbrun/gamedata'
 import type { Dir8 } from '@orbrun/scene'
 import { controlsSheet } from './controls-sheet'
-import { h, clear, escapeHtml, onDprChange, snapToPixels } from './dom'
+import { h, clear, copyText, escapeHtml, onDprChange, snapToPixels } from './dom'
 import { Osk, oskPrompts, type OskOp, type OskTarget } from './osk'
 import { CATALOGUE, commandMessage, keyName } from './command-catalogue'
 import { activateMenuRow, FocusNav, focusStep, tapLights, type Focusable, type FocusInfo, type FocusOp, type FocusOptions } from './focus'
@@ -27,7 +28,7 @@ import { settingGroups, type SettingGroup } from './settings-rows'
 import { backGlyph, glyph, glyphName } from './glyphs'
 import { packRows, packStrip, turnKeys, type PackStrip } from './pack-tabs'
 import { fits, menuColumns } from './menu-columns'
-import { consoleHtml } from './console-text'
+import { consoleHtml, dungeonOverviewHtml, isDungeonOverview } from './console-text'
 import { attachSwipe } from './swipe'
 import { attachPinchZoom } from './pinch-zoom'
 import { getSettings, MESSAGE_HISTORY_TEXT_SCALE, saveSettings } from './settings'
@@ -98,6 +99,7 @@ export interface OverlayHooks {
   /** a letter went into a field typed in the message log (`typedInLog`), which the pane shows */
   typed?(): void
   onItemSearchSubmitted?(query: string): void
+  onShopHover?(): void
 }
 
 export interface TileRef {
@@ -376,7 +378,7 @@ function parseActionWord(w: string): ActionWord {
  * replaces the text when one is pressed, so the tag names it, not the text).
  */
 function scrollerActions(tag: string, text: string, pushed = text): string {
-  if (/^(\s|<[^>]+>)*Dungeon Overview and Level Annotations/.test(text)) return '(G) Travel, (_) Altar, ($) Shops, (!) Annotate'
+  if (isDungeonOverview(text)) return '(G) Travel, (_) Altar, ($) Shops, (!) Annotate'
   if (tag === 'help' || /Dungeon Crawl Help/.test(text)) {
     // the menu is the text the popup was pushed with; a section shown since replaced it
     const out: string[] = []
@@ -1686,6 +1688,7 @@ export class Overlays {
     if (index < 0 || itemSelectable(menu, index) || this.padHoverable(menu, index)) {
       this.hovered = index
       menu.last_hovered = index
+      if (menu.tag === 'shop') this.hooks.onShopHover?.()
       paint()
       if (index >= 0 && snap) this.snapInPage(menu, index)
       this.hooks.send(cm.menuHover(index, mouse))
@@ -2065,12 +2068,21 @@ export class Overlays {
         const tag = str('tag')
         const title = str('title')
         if (tag) el.dataset.tag = tag
-        header(title)
+        header(title || (tag === 'dump' ? 'Character dump' : ''))
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
-        // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
-        const body = h('div', { class: 'body', html: tag === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) })
+        if (tag === 'dump') {
+          this.renderCharacterDump(el, text, items, row++)
+          if (str('more')) el.append(h('div', { class: 'more menu-footer', html: formattedStringToHtml(str('more')) }))
+          break
+        }
+        const html = tag === 'resists' ? consoleHtml(text, state.player.inv)
+          : isDungeonOverview(text) ? dungeonOverviewHtml(text) : formattedStringToHtml(text)
+        const body = h('div', { class: 'body', html })
         el.append(body)
-        if (tag === 'message_history' || (!tag && formattedStringToText(title) === 'Message History')) {
+        const plainTitle = formattedStringToText(title)
+        // Crawl's message replay opens an untitled, untagged scroller at the end.
+        if (tag === 'message_history' || (!tag && (plainTitle === 'Message History' || (!plainTitle && d.start_at_end === true)))) {
+          body.classList.add('message-history')
           body.style.fontSize = `${getSettings().messageHistoryTextScale * 100}%`
           if (top) this.attachHistoryPinch(body)
         }
@@ -2260,6 +2272,32 @@ export class Overlays {
       else this.registerFocus('popup:' + p.type + ':' + this.popupId(p), items, {}, initial)
     }
     return el
+  }
+
+  private renderCharacterDump(el: HTMLElement, text: string, items: Focusable[], row: number) {
+    const plain = formattedStringToSpans(text).map(span => span.text).join('')
+    const body = h('textarea', { class: 'body dump-text', readonly: true, 'aria-label': 'Character dump text', spellcheck: 'false' })
+    body.value = plain
+    const status = h('span', { role: 'status' })
+    const copy = async () => {
+      status.textContent = await copyText(plain) ? 'Copied' : 'Select the text to copy it manually.'
+    }
+    const download = () => {
+      const url = URL.createObjectURL(new Blob([plain], { type: 'text/plain;charset=utf-8' }))
+      const link = h('a', { href: url, download: 'character-dump.txt', hidden: true })
+      el.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+    const controls = h('div', { class: 'footer dump-actions' })
+    for (const [col, [label, activate]] of ([['Copy', copy], ['Download', download]] as const).entries()) {
+      const button = h('button', { class: 'btn', type: 'button', onclick: activate }, label)
+      controls.append(button)
+      items.push({ id: label, label, el: button, activate, row, col })
+    }
+    el.append(body, controls)
+    controls.append(status)
   }
 
   /**

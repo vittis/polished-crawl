@@ -20,6 +20,21 @@ const command = { msg: 'input_mode', mode: MouseMode.COMMAND }
 describe('touch interactions', () => {
   const floorItem = { msg: 'msgs', messages: [{ text: 'You see here a dagger.', channel: MSGCH.FLOOR_ITEMS }] }
 
+  it('drops a pending compass run when Crawl enters targeting between frames', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const north = game.element('button[data-cell="up"]')
+    game.pointer('pointerdown', north, { pointerType: 'touch' })
+    game.receive(target)
+    game.advance(HOLD_MS)
+    game.pointer('pointerup', north, { pointerType: 'touch' })
+    expect(game.sent).toEqual([])
+
+    game.frame()
+    game.pointer('pointerdown', north, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input('k')])
+    game.pointer('pointerup', north, { pointerType: 'touch' })
+  })
+
   it('holds to examine the item underfoot through Crawl’s cell description', () => {
     const game = mountGame({ initialInput: 'touch' })
     game.receive(floorItem)
@@ -53,6 +68,29 @@ describe('touch interactions', () => {
     expect(game.sent).toEqual([cm.input(key)])
   })
 
+  it.each([
+    ['DNGN_ZOT_STAIRS_UP', MapFeature.STAIR_UP, 'Ascend', '<'],
+    ['DNGN_ZOT_STAIRS_DOWN', MapFeature.STAIR_DOWN, 'Descend', '>'],
+    ['DNGN_RETURN_ZOT', MapFeature.PORTAL, 'Enter', '<'],
+    ['DNGN_ENTER_ZOT_OPEN', MapFeature.PORTAL, 'Enter', '>'],
+    ['DNGN_EXIT_VAULTS_OPEN', MapFeature.PORTAL, 'Enter', '<'],
+    ['DNGN_EXIT_ABYSS', MapFeature.PORTAL, 'Enter', '>'],
+    ['DNGN_METAL_STAIRS_UP', MapFeature.STAIR_UP, 'Ascend', '<'],
+    ['DNGN_SHOALS_STAIRS_DOWN', MapFeature.STAIR_DOWN, 'Descend', '>'],
+    ['DNGN_SLIMY_STAIRS_UP', MapFeature.STAIR_UP, 'Ascend', '<'],
+    ['DNGN_ONE_WAY_STAIRS_DOWN', MapFeature.STAIR_DOWN, 'Descend', '>'],
+  ] as const)('offers the correct travel action on %s under the player glyph', (tile, mf, label, key) => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id(tile)
+    expect(bg).toBeDefined()
+    game.receive({ msg: 'map', cells: [{ x: 0, y: 0, g: '@', mf, t: { bg } }] })
+    game.frame()
+    const button = game.element(`button[data-cell="select"][aria-label="${label}"]`)
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    expect(game.sent).toEqual([cm.input(key)])
+  })
+
   it('picks up on a short tap and cancels if the player leaves the item during a press', () => {
     const game = mountGame({ initialInput: 'touch' })
     game.receive(floorItem)
@@ -71,6 +109,23 @@ describe('touch interactions', () => {
   })
 })
 
+it('updates the shop action when the local cursor leaves a marked item', () => {
+  const game = mountGame({ initialInput: 'touch' })
+  game.receive({
+    msg: 'menu', tag: 'shop', last_hovered: 0, flags: MenuFlag.MULTISELECT,
+    title: { text: 'Shop' }, more: '[<w>!</w>] <w>buy</w>|examine items',
+    items: [{ text: 'a + 30 gold   potion', hotkeys: [97] }, { text: 'b - 30 gold   scroll', hotkeys: [98] }],
+  })
+  game.frame()
+  game.element('button[data-cell="select"][aria-label="Unmark item"]')
+  const down = game.element('button[data-cell="down"]')
+  game.pointer('pointerdown', down, { pointerType: 'touch' })
+  game.pointer('pointerup', down, { pointerType: 'touch' })
+  game.frame()
+  game.element('button[data-cell="select"][aria-label="Mark item"]')
+  expect(game.sent).toContainEqual(cm.menuHover(1))
+})
+
 describe('level map actions', () => {
   const cursor = (x: number, y = 0): ServerMessage => ({ msg: 'cursor', id: 2, loc: { x, y } })
   const normal = { msg: 'input_mode', mode: MouseMode.NORMAL }
@@ -84,12 +139,13 @@ describe('level map actions', () => {
   }
 
   it.each([
-    ['UP', 'Ascend', '<', MapFeature.STAIR_UP],
-    ['DOWN', 'Descend', '>', MapFeature.STAIR_DOWN],
-  ] as const)('travels to the highlighted %s staircase before using it', async (dir, caption, key, mf) => {
+    ['DNGN_STONE_STAIRS_UP', 'Ascend', '<', '<', MapFeature.STAIR_UP],
+    ['DNGN_STONE_STAIRS_DOWN', 'Descend', '>', '>', MapFeature.STAIR_DOWN],
+    ['DNGN_RETURN_ZOT', 'Enter', '<', '\\', MapFeature.PORTAL],
+  ] as const)('travels to the highlighted %s before using it', async (tile, caption, key, g, mf) => {
     const game = mountGame({ initialInput: 'touch' })
-    const bg = game.session.gamedata!.dngn.id(`DNGN_STONE_STAIRS_${dir}`)
-    game.receive({ msg: 'map', cells: [{ x: 2, y: 0, g: key, mf, t: { bg } }] }, normal, map, cursor(2))
+    const bg = game.session.gamedata!.dngn.id(tile)
+    game.receive({ msg: 'map', cells: [{ x: 2, y: 0, g, mf, t: { bg } }] }, normal, map, cursor(2))
     game.frame()
     pick(game, `button.map-action[aria-label="${caption}"]`)
     expect(game.sent).toEqual([travel])

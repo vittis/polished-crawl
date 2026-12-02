@@ -525,7 +525,7 @@ test.describe('touch HUD shortcuts', () => {
     const history = page.locator('.popup.type-formatted-scroller > .body')
     const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
     const openHistory = async () => {
-      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: 'Message History', text: 'You hit the rat.\n'.repeat(200) })
+      await receive({ msg: 'ui-push', type: 'formatted-scroller', tag: '', title: '', more: '', start_at_end: true, text: 'You hit the rat.\n'.repeat(200) })
       await receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: 2147483647 })
       await expect(history).toBeVisible()
       await expect.poll(() => history.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
@@ -539,7 +539,9 @@ test.describe('touch HUD shortcuts', () => {
         { x: x + width / 2 - half, y: y + height / 2, id: 1 },
         { x: x + width / 2 + half, y: y + height / 2, id: 2 },
       ]
-      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: contacts(50) })
+      const start = contacts(50)
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start[0]] })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: start })
       await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts((50 + spread) / 2) })
       await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts(spread) })
       await device.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] })
@@ -551,6 +553,8 @@ test.describe('touch HUD shortcuts', () => {
     await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
     expect(await font(log)).toBe(logFont)
     expect(await saved()).toEqual({ characterPanelScale: 1.4 })
+    await pinch(stats, 40)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.12, 2)
     expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toEqual([])
 
     await openHistory()
@@ -562,33 +566,53 @@ test.describe('touch HUD shortcuts', () => {
     await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.4, 2)
     await pinch(history, 40)
     await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
-    expect(await saved()).toEqual({ characterPanelScale: 1.4, messageHistoryTextScale: 1.12 })
+    expect(await saved()).toEqual({ characterPanelScale: 1.12, messageHistoryTextScale: 1.12 })
     await receive({ msg: 'ui-pop' })
     await expect(history).toBeHidden()
 
     await openHudSettings(page)
-    await page.getByRole('button', { name: 'Pinch to resize text: On. Advance value', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Pinch to resize text: Off. Advance value', exact: true })).toBeVisible()
+    const toggle = (value: 'On' | 'Off') => page.getByRole('button', {
+      name: `Pinch zoom for character and Message History: ${value}. Advance value`, exact: true,
+    })
+    await toggle('On').click()
+    await expect(toggle('Off')).toBeVisible()
     await page.reload()
     await expect(stats).toContainText('Mara')
     await pinch(stats, 35)
-    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.4, 2)
+    await expect.poll(() => font(stats)).toBeCloseTo(statsFont * 1.12, 2)
     await openHistory()
     await pinch(history, 70)
     await expect.poll(() => font(history)).toBeCloseTo(historyFont * 1.12, 2)
-    expect(await saved()).toEqual({ characterPanelScale: 1.4, pinchPanelText: false, messageHistoryTextScale: 1.12 })
+    expect(await saved()).toEqual({ characterPanelScale: 1.12, pinchPanelText: false, messageHistoryTextScale: 1.12 })
+  })
+
+  test('keeps resizing the character panel when touch moves cannot cancel browser defaults', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const stats = page.locator('.hud .stats')
+    await expect(stats).toContainText('Mara')
+    const saved = await stats.evaluate(panel => {
+      const contact = (identifier: number, clientX: number) => new Touch({ identifier, target: panel, clientX })
+      const first = contact(1, 20)
+      const second = contact(2, 120)
+      panel.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [first, second] }))
+      const moved = [first, contact(2, 160)]
+      panel.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: false, touches: moved }))
+      panel.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: moved }))
+      return JSON.parse(localStorage.getItem('orbrun.settings') ?? '{}')
+    })
+    expect(saved).toEqual({ characterPanelScale: 1.4 })
   })
 
   for (const [tag, title, startLine, direction] of [
-    ['message_history', 'Message History', 2147483647, 1],
+    ['', '', 2147483647, 1],
     ['dump', 'Character Dump', 0, -1],
   ] as const) {
-    test(`keeps one finger drag scrolling ${title} through both Crawl replies`, smoke, async ({ page }) => {
+    test(`keeps one finger drag scrolling ${title || 'Message History'} through both Crawl replies`, smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html?preview-touch')
       await expect(page.locator('.touchbar').getByRole('button', { name: 'Gear', exact: true })).toBeVisible()
       await page.evaluate(({ tag, title, startLine }) => {
         const { receive } = window.__orbrunMapLifecycle
-        receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, text: 'A line to read.\n'.repeat(200) })
+        receive({ msg: 'ui-push', type: 'formatted-scroller', tag, title, start_at_end: !!startLine, text: 'A line to read.\n'.repeat(200) })
         receive({ msg: 'ui-state', type: 'formatted-scroller', scroll: startLine })
       }, { tag, title, startLine })
       const body = page.locator('.popup.type-formatted-scroller > .body')
@@ -801,7 +825,7 @@ for (const [layout, width, height, hasTouch] of [
   test.describe(layout, () => {
     test.use({ viewport: { width, height }, screen: { width, height }, hasTouch })
 
-    test('character panel scale shrinks the stats and portrait in place and persists', async ({ page }) => {
+    test('character panel scale resizes the text and portrait in place and persists', async ({ page }) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem('orbrun.settings')) {
           localStorage.setItem('orbrun.settings', JSON.stringify({ showCharacterPortrait: true, showNearbyMonsters: true }))
@@ -853,7 +877,8 @@ for (const [layout, width, height, hasTouch] of [
       const after = await measure()
       const anchor = hasTouch ? 'left' : 'right'
       expect(after[anchor]).toBeCloseTo(before[anchor], 0)
-      for (const dimension of ['width', 'font', 'row', 'portrait'] as const) {
+      expect(after.width / before.width).toBeCloseTo(hasTouch ? 1 : 0.8, 2)
+      for (const dimension of ['font', 'row', 'portrait'] as const) {
         expect(after[dimension] / before[dimension], dimension).toBeCloseTo(0.8, 2)
       }
       await expect(messages).toHaveCSS('font-size', messageFont)

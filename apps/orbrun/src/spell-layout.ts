@@ -2,9 +2,10 @@ import type { Gamedata } from '@orbrun/gamedata'
 import { h } from './dom'
 import { editGlyph } from './glyphs'
 import { commandTileId, tileCanvas } from './overlays'
+import { FIRE_ELEMENTALIST_PREVIEW } from './preview-spells'
 import { SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, defaultSettings, type ShortcutDrawerDirection } from './settings'
 import type { Spell } from './spell-bar'
-import { SpellReorder } from './spell-reorder'
+import { TileReorder } from './tile-reorder'
 import { ShortcutDrawerPosition, type DrawerBounds } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { layoutSlider } from './touch-layout-sizing'
@@ -18,8 +19,16 @@ type Range = typeof SHORTCUT_SIZE_PERCENT
 type Preferences = {
   rows: 1 | 2; order: string[]; showKeys: boolean
   detached: boolean; drawerOpen: boolean; direction: ShortcutDrawerDirection; visibleCount: number
-  tileScale: number; tileSpacing: number; holdToEdit: boolean
+  tileScale: number; tileSpacing: number
+  holdToEdit: boolean // Saved key for hiding the detached drawer's edit button.
 }
+type LayoutOptions = Omit<Preferences, 'drawerOpen' | 'order'>
+const DEFAULT_SPELL_LAYOUT: LayoutOptions = {
+  rows: 1, showKeys: false, detached: false,
+  direction: 'Right', visibleCount: defaultSettings.shortcutDrawerVisibleCount,
+  tileScale: 100, tileSpacing: 2, holdToEdit: false,
+}
+const spellLayoutKeys = Object.keys(DEFAULT_SPELL_LAYOUT) as (keyof LayoutOptions)[]
 export type SpellBarView = { spells: Spell[]; lit: string | null; short: string[]; commands: boolean }
 
 function readRange(value: unknown, fallback: number, { min, max, step }: Range) {
@@ -27,11 +36,7 @@ function readRange(value: unknown, fallback: number, { min, max, step }: Range) 
 }
 
 function load(): Preferences {
-  const defaults: Preferences = {
-    rows: 1, order: [], showKeys: false, detached: false, drawerOpen: true,
-    direction: 'Right', visibleCount: defaultSettings.shortcutDrawerVisibleCount,
-    tileScale: 100, tileSpacing: 2, holdToEdit: false,
-  }
+  const defaults: Preferences = { ...DEFAULT_SPELL_LAYOUT, order: [], drawerOpen: true }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
     if (saved) return {
@@ -74,10 +79,14 @@ function spellButton(spell: Spell, gd: Gamedata | null, size: number, action: ()
   const name = spell.fail ? `${spell.name}, ${spell.fail} fail` : spell.name
   const button = h('button', {
     type: 'button', class: 'tb spell-tile', 'data-spell': spell.name, title: name, 'aria-label': name, onclick: action,
-  }, tileCanvas(gd, spell.tile, 1, size), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, spell.letter))
+  }, spellFace(spell, gd, size))
   button.addEventListener('pointerdown', () => button.classList.add('down'))
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, () => button.classList.remove('down'))
   return button
+}
+
+function spellFace(spell: Spell, gd: Gamedata | null, size: number) {
+  return [tileCanvas(gd, spell.tile, 1, size), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, spell.letter)]
 }
 
 function spellCommandArt(gd: Gamedata | null, size: number) {
@@ -112,13 +121,14 @@ export class SpellLayout {
   private editBadge = editGlyph()
   private launcher = h('button', {
     type: 'button', class: 'spell-settings', title: 'Spell layout settings', 'aria-label': 'Spell layout settings', 'aria-haspopup': 'dialog',
-    onclick: () => this.edit(),
+    onclick: () => this.edit(this.launcher),
   }, h('span', { class: 'spell-settings-edit', 'aria-hidden': 'true' }, this.editArt, this.editBadge))
   readonly root = h('div', { class: 'touchbar spellbar', hidden: true, role: 'group', 'aria-label': 'Spell shortcuts' }, this.track, this.launcher)
   private drawerArt = h('span', { class: 'spell-drawer-art', 'aria-hidden': 'true' })
   private drawerToggle = h('button', {
     type: 'button', class: 'shortcut-drawer-toggle spell-drawer-toggle', title: 'Spell drawer', 'aria-label': 'Spell drawer',
-    'aria-description': 'Drag to move the spell drawer.', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
+    'aria-description': 'Hold or press Shift+Enter to edit the spell layout. Drag to move the spell drawer.',
+    'aria-keyshortcuts': 'Shift+Enter', 'aria-expanded': 'false', 'aria-controls': 'spell-drawer-panel',
   }, this.drawerArt)
   private drawerPanel = h('div', {
     id: 'spell-drawer-panel', class: 'shortcut-drawer-panel spell-drawer-panel', role: 'group', 'aria-label': 'Spell shortcuts', inert: true,
@@ -126,22 +136,24 @@ export class SpellLayout {
   readonly drawer = h('div', { class: 'shortcut-drawer spell-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.drawer, this.drawerToggle,
     () => this.setDrawerOpen(this.drawerPanel.inert), DRAWER_POSITION_KEY, {
-      enabled: () => this.prefs.holdToEdit && !!this.view?.commands,
-      activate: () => this.edit(),
+      enabled: () => !!this.view?.commands,
+      activate: () => this.edit(this.drawerToggle),
     })
   private drawerSpace?: { bounds: DrawerBounds; landscape: boolean; canvas: DrawerBounds }
-  private reorder = new SpellReorder(this.track, names => this.save({ order: mergeSpellOrder(this.prefs.order, names) }))
+  private reorder = new TileReorder(this.track, 'data-spell', names => this.save({ order: mergeSpellOrder(this.prefs.order, names) }))
   private buttons = new Map<string, HTMLButtonElement>()
   private view: SpellBarView | null = null
   private gd: Gamedata | null = null
   private key = ''
   private mobile = false
   private dockedHeightLimit?: number
-  private editor?: ReturnType<typeof editSpellLayout> & { fromSettings: boolean }
+  constructor(private hooks: {
+    tap: (spell: Spell) => void
+    edit: (returnFocus: () => HTMLElement | undefined) => void
+    changed: () => void
+    bookChanged: () => void
+  }) {}
 
-  constructor(private hooks: { tap: (spell: Spell) => void; edit: () => void; changed: () => void }) {}
-
-  get editing() { return !!this.editor?.dialog.open }
   get pressing() { return this.reorder.pending || this.drawerPosition.pressing }
 
   dockedHeight(mobile: boolean) { return this.prefs.detached ? 0 : this.height(mobile) }
@@ -167,11 +179,8 @@ export class SpellLayout {
     return true
   }
 
-  closeEditor() {
-    this.editor?.close()
-  }
-
   render(view: SpellBarView | null, gd: Gamedata | null, mobile: boolean) {
+    const hadView = !!this.view
     this.view = view
     this.gd = gd
     this.mobile = mobile
@@ -179,14 +188,17 @@ export class SpellLayout {
     if (!this.reorder.enabled) this.reorder.cancel()
     this.launcher.disabled = !view?.commands
     this.updateVisibility()
-    if (!view) { this.closeBarEditor(); return }
+    if (!view) {
+      if (hadView) this.hooks.bookChanged()
+      return
+    }
     const key = JSON.stringify(view.spells) + '@' + window.devicePixelRatio + '#' + gd?.version + ':' + mobile
     if (this.key !== key) {
       this.key = key
       this.reorder.cancel()
-      this.closeBarEditor()
+      this.hooks.bookChanged()
       this.editArt.replaceChildren(spellCommandArt(gd, 20))
-      this.drawerArt.replaceChildren(spellCommandArt(gd, 26))
+      this.drawerArt.replaceChildren(spellCommandArt(gd, 16))
       const { scrollLeft, scrollTop } = this.track
       const tileSize = spellSize(this.prefs, mobile)
       this.buttons = new Map(view.spells.map(spell => [spell.name, spellButton(spell, gd, tileSize, () => this.hooks.tap(spell))]))
@@ -251,11 +263,6 @@ export class SpellLayout {
     setSpellGrid(surface, this.prefs, spellSize(this.prefs, this.mobile))
     surface.classList.toggle('spell-keys', showKeys)
     this.launcher.hidden = detached && holdToEdit
-    this.drawerToggle.setAttribute('aria-description', holdToEdit
-      ? 'Hold or press Shift+Enter to edit the spell layout. Drag to move the spell drawer.'
-      : 'Drag to move the spell drawer.')
-    if (holdToEdit) this.drawerToggle.setAttribute('aria-keyshortcuts', 'Shift+Enter')
-    else this.drawerToggle.removeAttribute('aria-keyshortcuts')
     if (detached && this.track.parentElement !== this.drawerPanel) {
       this.track.append(this.launcher)
       this.drawerPanel.append(this.track)
@@ -290,41 +297,20 @@ export class SpellLayout {
     this.hooks.changed()
   }
 
-  private closeBarEditor() {
-    if (!this.editor?.fromSettings) this.closeEditor()
-  }
-
-  private edit() {
-    if (this.view?.commands) this.openEditor(this.view.spells, this.gd, false)
-  }
-
-  openSettingsEditor(spells: readonly Spell[], gd: Gamedata | null) {
-    return this.openEditor(spells, gd, true)
+  private edit(opener: HTMLButtonElement) {
+    if (!this.view?.commands) return
+    const wasDetached = this.prefs.detached
+    this.hooks.edit(() => {
+      if (!this.view?.commands) return
+      if (!this.prefs.detached) return this.launcher
+      return !wasDetached || this.launcher.hidden ? this.drawerToggle : opener
+    })
   }
 
   editorPanel(spells: readonly Spell[] = this.view?.spells ?? [], gd = this.gd) {
-    return spellLayoutPanel(this.editorOptions(spells, gd))
-  }
-
-  private editorOptions(spells: readonly Spell[], gd: Gamedata | null): SpellEditorOptions {
-    return { spells, gd, mobile: this.mobile, dockedHeightLimit: this.dockedHeightLimit, prefs: this.prefs, save: change => this.save(change) }
-  }
-
-  private openEditor(spells: readonly Spell[], gd: Gamedata | null, fromSettings: boolean) {
-    const host = this.root.parentElement?.parentElement
-    if (!host || this.editing) return
-    this.cancelDrag()
-    this.hooks.edit()
-    const wasDetached = this.prefs.detached
-    const editor = editSpellLayout(host, this.editorOptions(spells, gd))
-    this.editor = { ...editor, fromSettings }
-    editor.dialog.addEventListener('close', () => {
-      if (this.editor?.dialog === editor.dialog) this.editor = undefined
-      if (!fromSettings && this.view?.commands && (wasDetached !== this.prefs.detached || this.launcher.hidden)) {
-        (this.prefs.detached ? this.drawerToggle : this.launcher).focus({ preventScroll: true })
-      }
-    }, { once: true })
-    return editor.dialog
+    return spellLayoutPanel({
+      spells, gd, mobile: this.mobile, dockedHeightLimit: this.dockedHeightLimit, prefs: this.prefs, save: change => this.save(change),
+    })
   }
 }
 
@@ -347,10 +333,10 @@ export function spellLayoutPanel({
   let inspected = orderedSpells(spells, prefs.order)[0]?.name
   let picked: string | null = null
   const status = h('div', { class: 'spell-position', 'aria-live': 'polite' })
-  const reset = h('button', { type: 'button', class: 'spell-reset', onclick: () => {
+  const resetOrder = h('button', { type: 'button', class: 'spell-reset', onclick: () => {
+    reorder.cancel()
     save({ order: [] })
-    picked = null
-    preview.append(...orderedSpells(spells, prefs.order).map(spell => tiles.get(spell.name)!))
+    restorePreviewOrder()
     updateSelection()
   } }, 'Reset order')
   const tiles = new Map(orderedSpells(spells, prefs.order).map(spell => [spell.name, spellButton(spell, gd, spellSize(prefs, mobile), () => {
@@ -362,15 +348,20 @@ export function spellLayoutPanel({
     }
   })]))
   preview.append(...tiles.values())
+  const restorePreviewOrder = () => {
+    picked = null
+    reorder.setOrder(orderedSpells(spells, prefs.order).map(spell => tiles.get(spell.name)!))
+  }
 
   const names = () => Array.from(preview.children, child => (child as HTMLElement).dataset.spell!)
   const updateSelection = () => {
     const index = inspected ? names().indexOf(inspected) : -1
     for (const [name, button] of tiles) button.setAttribute('aria-pressed', String(name === picked))
     status.replaceChildren(h('strong', null, inspected), h('span', null, picked ? 'Choose a spell to swap with' : `${index + 1} of ${tiles.size}`))
-    reset.disabled = prefs.order.length === 0
+    resetOrder.disabled = prefs.order.length === 0
+    resetDefaults.disabled = resetOrder.disabled && spellLayoutKeys.every(key => prefs[key] === DEFAULT_SPELL_LAYOUT[key])
   }
-  const reorder = new SpellReorder(preview, (order, moved) => {
+  const reorder = new TileReorder(preview, 'data-spell', (order, moved) => {
     inspected = moved
     picked = null
     save({ order: mergeSpellOrder(prefs.order, order) })
@@ -385,76 +376,98 @@ export function spellLayoutPanel({
     visibleLabel.textContent = prefs.direction === 'Up' || prefs.direction === 'Down' ? 'Visible spells per column' : 'Visible spells per row'
     updateSelection()
   }
+  const resizePreviewTiles = () => {
+    const size = spellSize(prefs, mobile)
+    for (const spell of spells) resizeSpellArt(tiles.get(spell.name)!, spell, gd, size)
+  }
   const dimension = (field: 'tileScale' | 'tileSpacing', label: string, range: Range, unit: string) => {
     return layoutSlider(label, range, prefs[field], unit, value => {
       reorder.cancel()
       save({ [field]: value })
-      if (field === 'tileScale') {
-        const size = spellSize(prefs, mobile)
-        for (const spell of spells) resizeSpellArt(tiles.get(spell.name)!, spell, gd, size)
-      }
+      if (field === 'tileScale') resizePreviewTiles()
       refreshPreview()
-    }).element
+    })
   }
   const rowChoice = (rows: 1 | 2) => {
     const input = h('input', { type: 'radio', name: 'spell-rows', value: rows })
     input.checked = prefs.rows === rows
     input.addEventListener('change', () => { reorder.cancel(); save({ rows }); refreshPreview() })
-    return h('label', null, input, rows === 1 ? 'One row' : 'Two rows')
+    return { input, element: h('label', null, input, rows === 1 ? 'One row' : 'Two rows') }
   }
   const toggle = (field: 'showKeys' | 'detached' | 'holdToEdit', label: string, describedBy?: string) => {
     const input = h('input', { type: 'checkbox', 'aria-describedby': describedBy })
     input.checked = prefs[field]
     input.addEventListener('change', () => { save({ [field]: input.checked }); refreshPreview() })
-    return h('label', null, input, label)
+    return { input, element: h('label', null, input, label) }
   }
+  const oneRow = rowChoice(1)
+  const twoRows = rowChoice(2)
+  const detach = toggle('detached', 'Detach spell bar')
+  const hideEdit = toggle('holdToEdit', 'Hide edit button', 'spell-hold-help')
+  const showKeys = toggle('showKeys', 'Show cast keys')
+  const tileScale = dimension('tileScale', 'Spell tile size', SHORTCUT_SIZE_PERCENT, '%')
+  const tileSpacing = dimension('tileSpacing', 'Spell tile spacing', SHORTCUT_SPACING, ' px')
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
   direction.value = prefs.direction
   direction.addEventListener('change', () => { save({ direction: direction.value as ShortcutDrawerDirection }); refreshPreview() })
   const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value }, value)))
   visibleCount.value = String(prefs.visibleCount)
-  visibleCount.addEventListener('change', () => save({ visibleCount: Number(visibleCount.value) }))
+  visibleCount.addEventListener('change', () => { save({ visibleCount: Number(visibleCount.value) }); refreshPreview() })
   const visibleLabel = h('span')
   const drawerOptions = h('fieldset', { class: 'spell-drawer-options' },
     h('label', null, 'Spell drawer direction', direction), h('label', null, visibleLabel, visibleCount),
-    toggle('holdToEdit', 'Hold drawer toggle to edit', 'spell-hold-help'),
-    h('p', { id: 'spell-hold-help', class: 'spell-hold-help' }, 'Hides the edit icon at the end of the drawer.'))
+    hideEdit.element,
+    h('p', { id: 'spell-hold-help', class: 'spell-hold-help' }, 'You can still open the edit menu by pressing and holding the drawer toggle.'))
+  const resetDefaults = h('button', { type: 'button', class: 'layout-reset', onclick: () => {
+    reorder.cancel()
+    save({ ...DEFAULT_SPELL_LAYOUT, order: [] })
+    restorePreviewOrder()
+    inspected = spells[0]?.name
+    resizePreviewTiles()
+    tileScale.set(prefs.tileScale)
+    tileSpacing.set(prefs.tileSpacing)
+    oneRow.input.checked = prefs.rows === 1
+    twoRows.input.checked = prefs.rows === 2
+    detach.input.checked = prefs.detached
+    hideEdit.input.checked = prefs.holdToEdit
+    showKeys.input.checked = prefs.showKeys
+    direction.value = prefs.direction
+    visibleCount.value = String(prefs.visibleCount)
+    refreshPreview()
+  } }, 'Reset to defaults')
   body.append(
-    h('fieldset', { class: 'spell-row-choices' }, h('legend', null, 'Shortcut rows'), rowChoice(1), rowChoice(2)),
-    h('div', { class: 'spell-placement' }, toggle('detached', 'Detach spell bar'), drawerOptions),
+    h('fieldset', { class: 'spell-row-choices' }, h('legend', null, 'Shortcut rows'), oneRow.element, twoRows.element),
+    h('div', { class: 'spell-placement' }, detach.element, drawerOptions),
     h('section', { 'aria-label': 'Arrange spells' },
-      h('div', { class: 'spell-order-heading' }, h('h3', null, 'Spell order'), tiles.size ? reset : null),
+      h('div', { class: 'spell-order-heading' }, h('h3', null, 'Spell order'), tiles.size ? resetOrder : null),
       tiles.size ? [
         h('p', { id: 'spell-order-help', class: 'spell-order-help' },
           mobile ? 'Hold and drag to reorder, or select two spells to swap them.' : 'Drag to reorder, or select two spells to swap them.'),
         preview, status,
       ] : h('p', { class: 'spell-order-help' }, 'Your character’s spells appear here once the spell bar has loaded.')),
     h('div', { class: 'spell-layout-options' },
-      h('div', { class: 'spell-dimensions' },
-        dimension('tileScale', 'Spell tile size', SHORTCUT_SIZE_PERCENT, '%'), dimension('tileSpacing', 'Spell tile spacing', SHORTCUT_SPACING, ' px')),
-      toggle('showKeys', 'Show cast keys')),
+      h('div', { class: 'spell-dimensions' }, tileScale.element, tileSpacing.element),
+      showKeys.element),
+    resetDefaults,
   )
   refreshPreview()
-  return { panel: body, cancelDrag: () => reorder.cancel() }
-}
-
-export function editSpellLayout(host: HTMLElement, options?: SpellEditorOptions) {
-  const { panel, cancelDrag } = spellLayoutPanel(options)
-  const dialog = h('dialog', { class: 'touch-layout-editor spell-layout-editor', 'aria-labelledby': 'spell-layout-title' })
-  dialog.append(
-    h('header', null, h('h2', { id: 'spell-layout-title' }, 'Spell layout'),
-      h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Close spell layout', onclick: close }, '×')),
-    panel,
-  )
-  function close() {
-    cancelDrag()
-    dialog.close()
+  return {
+    panel: body, cancelDrag: () => reorder.cancel(),
+    get hasAttachedSpells() { return !prefs.detached && spells.length > 0 },
+    get previewHeight() { return spellGridHeight(prefs, spellSize(prefs, true)) },
+    dockedPreview() {
+      const size = spellSize(prefs, true)
+      const track = h('div', { class: 'spell-track', tabindex: 0, 'aria-label': 'Scroll spell shortcuts' },
+        !spells.length
+          ? FIRE_ELEMENTALIST_PREVIEW.map(([name, tile], i) => h('span', { class: 'tb spell-tile', title: name },
+            touchShortcutIcon(tile), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, String.fromCharCode(97 + i))))
+          : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'tb spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
+      const settingsPreview = h('span', { class: 'spell-settings', 'aria-hidden': 'true' },
+        h('span', { class: 'spell-settings-edit' }, h('span', { class: 'spell-settings-art' }, spellCommandArt(gd, 20)), editGlyph()))
+      const bar = h('div', { class: 'touchbar spellbar mobile-spells', role: 'group', 'aria-label': 'Attached spell bar preview' }, track, settingsPreview)
+      bar.classList.toggle('spell-keys', prefs.showKeys)
+      setSpellGrid(bar, prefs, size)
+      return bar
+    },
   }
-  dialog.addEventListener('close', () => {
-    cancelDrag()
-    dialog.remove()
-  }, { once: true })
-  host.append(dialog)
-  dialog.showModal()
-  return { dialog, close }
 }

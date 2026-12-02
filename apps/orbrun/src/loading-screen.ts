@@ -29,6 +29,10 @@ export class LoadingScreen {
     }, label)))
   }
 
+  get hasActions(): boolean {
+    return this.actions.childElementCount > 0
+  }
+
   back() {
     this.actions.querySelector('button')?.click()
   }

@@ -15,13 +15,13 @@ import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from '.
 import { GridHost, isPhone } from './grid/host'
 import { portraitLayout, resolveLayout, tabletLayout } from './grid/layout'
 import { gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn, TOUCH_BUTTON_H } from './grid/console'
-import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout } from './grid/mobile'
+import { CORNER_CONTROL_SIZE, MOBILE_GAP, mobileDungeonLayout, touchPanelOptions, type TouchPanelSettings } from './grid/mobile'
 import { PANEL_CELL, panelScale } from './grid/panel'
 import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
 import { directionKey, isSettingsSliderKey, isTextEntry, keydownMessage } from './keys'
 import { installFullscreenButton } from './fullscreen'
-import { settingsGlyph } from './glyphs'
+import { settingsGlyph, touchLayoutGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
 import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
@@ -30,7 +30,7 @@ import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
 import { CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
-import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
+import { MESSAGE_LINES_AUTO, messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
 import { MapHold } from './map-hold'
@@ -38,6 +38,7 @@ import { swipeLean, swipeStep } from './swipe'
 import { PointerDrag } from './pointer-drag'
 import { requestRenderFrame, cancelFrame } from './frames'
 import { SpellBar, SpellBook, isSpellPrompt, spellShort, type Spell } from './spell-bar'
+import type { TouchLayoutTab } from './touch-layout-editor'
 import { CombatFeedback } from './combat-feedback'
 import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
@@ -51,6 +52,7 @@ const IDLE_TICK_MS = 250
 const SPELL_LOOK_STILL_MS = 500
 /** how long after the last thing that wanted a frame the loop keeps the display's rate before it parks (`awake`) */
 const ACTIVE_MS = 500
+const ENTRY_STALL_MS = 30_000
 
 /** Expire unechoed map cursor steps after one second. */
 const MAP_CURSOR_WINDOW_MS = 1000
@@ -233,6 +235,7 @@ export class GameScreen {
   private lastLevel = ''
   private loading: LoadingScreen
   private awaitingEntry: boolean
+  private entryTimer = 0
   private monsterDescriptions = new Map<number | Monster, {
     name: string; type?: number; baseType?: number; description: string
   }>()
@@ -335,6 +338,9 @@ export class GameScreen {
   private spellBar: SpellBar
   private fullscreenButton?: HTMLButtonElement
   private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': 'Open system menu', title: 'System menu' }, settingsGlyph())
+  private editLayout = h('button', {
+    type: 'button', class: 'layout-launcher', hidden: true, title: 'Edit touch layout', 'aria-label': 'Edit touch layout', 'aria-haspopup': 'dialog',
+  }, touchLayoutGlyph())
   private systemMenuArt: Session['gamedata'] = null
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
@@ -360,7 +366,8 @@ export class GameScreen {
     const fullscreen = new AbortController()
     this.fullscreenButton = installFullscreenButton(this.root, fullscreen.signal)
     this.unsub.push(() => fullscreen.abort())
-    this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu)
+    this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu, this.editLayout)
+    this.editLayout.addEventListener('click', () => this.hud.openLayoutEditor(undefined, undefined, () => this.editLayout))
     this.systemMenu.addEventListener('click', ev => {
       this.prepareInput()
       if (this.systemMenu.hidden || !this.canOpenSystemMenu()) return
@@ -416,6 +423,16 @@ export class GameScreen {
         if (down) this.hooks.gamepad.virtualDown(button, performance.now(), true)
         else this.hooks.gamepad.virtualUp(button, performance.now(), true, cancelled)
       },
+      onTouchMove: (dir, run) => {
+        if (this.destroyed || document.hidden || this.hud.editingLayout || this.chat.capturing || this.monsterPreview ||
+            this.session.watching || this.overlays.hasClientOverlay) return
+        this.prepareInput()
+        if (this.ctx.mode !== 'command') return
+        this.inputFrom('touch')
+        this.inputActed()
+        this.runner.step(dir, { run })
+        this.wake()
+      },
       onTouchInteract: () => this.touchInteraction(),
       onSpellTap: (spell) => this.spellTap(spell),
       onTouchSwitch: (key) => {
@@ -467,7 +484,7 @@ export class GameScreen {
         this.inputActed()
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
-    }, this.fullscreenButton)
+    })
     this.cancelCharacterPinch = this.hud.attachCharacterPanelPinch({
       scale: () => this.settings().pinchPanelText ? this.settings().characterPanelScale : null,
       range: CHARACTER_PANEL_SCALE,
@@ -503,6 +520,11 @@ export class GameScreen {
       actionTab: (to) => this.openActionTab(to),
       swipe: (step) => this.touchPress(step > 0 ? 'DR' : 'DL'),
       typed: () => this.wake(),
+      onShopHover: () => {
+        this.ctxKey = ''
+        this.inputContextDirty = true
+        this.wake()
+      },
       onItemSearchSubmitted: query => {
         if (this.hasTouchInput || this.touchControls) this.itemSearchHistory.record(query)
       },
@@ -608,7 +630,9 @@ export class GameScreen {
       this.renderer.setTiles(this.session.gamedata)
       if (this.session.loading) this.showLoading('Loading game data…')
       else this.finishLoadingData()
-    } else this.showLoading('Loading game data…')
+    } else this.showLoading(this.awaitingEntry && !session.state.version.gamedataVersion
+      ? 'Waiting for the game server…'
+      : 'Loading game data…')
     this.onKeyDown = this.onKeyDown.bind(this)
     window.addEventListener('keydown', this.onKeyDown, true)
     this.onResize = this.onResize.bind(this)
@@ -673,6 +697,7 @@ export class GameScreen {
     this.hooks.gamepad.virtualRelease()
     cancelFrame(this.raf)
     clearTimeout(this.idleTimer)
+    clearTimeout(this.entryTimer)
     window.removeEventListener('keydown', this.onKeyDown, true)
     window.removeEventListener('resize', this.onResize)
     document.removeEventListener('pointerdown', this.onDocPointer, true)
@@ -749,7 +774,8 @@ export class GameScreen {
     const beside = mobile ? !portrait : !hideSidebar && touchBeside(g)
     const barRows = Math.ceil(this.hud.touchbarHeight / g.ch)
     // the Message lines setting; on Auto a phone's few, elsewhere what the server's `layout` asks for
-    const msgRows = messageLinesOf(settings, st.messages.paneHeight, layout !== 'Desktop' && !tabletLayout(layout))
+    const phoneLayout = layout !== 'Desktop' && !tabletLayout(layout)
+    const msgRows = messageLinesOf(settings, st.messages.paneHeight, phoneLayout)
     // off a phone, the settings' Message lines row reads Auto with what this server asks for
     setAutoMessageLines(st.messages.paneHeight)
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
@@ -765,16 +791,19 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, settings.messageLines, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.touchMessageLogWidth, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, settings.touchPanelAreaWidth, settings.touchPanelOrder, settings.compactCharacterPanel, settings.touchCharacterPanelWidth, settings.touchCharacterPanelRows, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
-    const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
-      stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight, characterScale,
+    const layoutPanels = mobile ? (panels: TouchPanelSettings, spellHeight: number, characterScale = panels.characterPanelScale) => mobileDungeonLayout(this.grid, layout, {
+      stats: characterReady, monsters, minimap, touch, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
+      msgRows: messageLinesOf({ messageLines: panels.messageLines, layoutPreset: settings.layoutPreset }, st.messages.paneHeight, phoneLayout),
+      autoMessageLines: panels.messageLines === MESSAGE_LINES_AUTO,
+      ...touchPanelOptions(panels), spellHeight, characterScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
-    }) : null
+    }) : undefined
+    const phone = layoutPanels?.(settings, spellHeight, characterScale) ?? null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
     this.root.style.setProperty('--landscape-controls-left', phone && !phone.portrait ? phone.controlsLeft + 'px' : '')
     const cells = phone?.cells ?? gameSplit(g, msgRows, undefined, beside ? 0 : barRows, beside ? barRows : 0, beside && barRows ? touchColumn(g) : undefined, 0, 0, spellRows, true, characterScale)
@@ -848,8 +877,7 @@ export class GameScreen {
     const insets = this.grid.insets
     // Keep the default rail clear of the corner controls and any floor action.
     const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
-    const verticalDrawer = settings.shortcutDrawerDirection === 'Up' || settings.shortcutDrawerDirection === 'Down'
-    const drawerTopInset = verticalDrawer ? Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP) : drawerInset
+    const drawerTopInset = Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP)
     this.hud.placeShortcutDrawer(phone?.portrait ? {
       left: Math.min(px.left + px.width, this.grid.width - insets.right) - PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET,
       top: Math.max(px.top, insets.top) + drawerTopInset,
@@ -861,8 +889,8 @@ export class GameScreen {
       stats: hideStats, sidebar: hideSidebar, messages: hideMessages, levelMap: mapView,
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
-      desktopMenu: manualDesktop, editTouchLayout: settings.hideEditTouchLayout,
-    }, characterScale, phone)
+      desktopMenu: manualDesktop,
+    }, characterScale, phone, phone?.portrait ? layoutPanels : undefined)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone
@@ -889,15 +917,14 @@ export class GameScreen {
     return r
   }
 
-  openTouchLayoutSettings() {
+  openTouchLayoutSettings(initialTab?: TouchLayoutTab) {
     const gd = this.session.gamedata
     const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
-    return this.hud.openLayoutEditor(commandShortcutPreview(this.ctx, gd), spells, gd)
+    return this.hud.openLayoutEditor(initialTab, { preview: commandShortcutPreview(this.ctx, gd), spells, gd })
   }
 
   openSpellLayoutSettings() {
-    const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
-    return this.hud.openSpellLayoutSettings(spells, this.session.gamedata)
+    return this.openTouchLayoutSettings('Spells')
   }
 
   applySettings() {
@@ -946,16 +973,28 @@ export class GameScreen {
   }
 
   private showLoading(text: string) {
+    clearTimeout(this.entryTimer)
+    this.loading.setActions()
     this.loading.text(text)
     this.loading.root.style.display = ''
   }
   private hideLoading() {
+    clearTimeout(this.entryTimer)
+    this.loading.setActions()
     this.loading.root.style.display = 'none'
   }
 
   private finishLoadingData() {
-    if (this.awaitingEntry) this.showLoading('Waiting for the dungeon…')
-    else this.hideLoading()
+    if (!this.awaitingEntry) return this.hideLoading()
+    if (!this.session.state.version.gamedataVersion) return this.showLoading('Waiting for the game server…')
+    this.showLoading('Waiting for the dungeon…')
+    this.entryTimer = window.setTimeout(() => {
+      this.showLoading('Still waiting for the game to start.')
+      this.loading.setActions(
+        ['Back to Play', () => this.hooks.onSystem('disconnect')],
+        ['Try again', () => this.session.close()],
+      )
+    }, ENTRY_STALL_MS)
   }
 
   private onResize() {
@@ -1015,8 +1054,8 @@ export class GameScreen {
     // so the veil stands behind open menus, including a spectator's system menu.
     const serverOverlay = st.dialog || st.menus.length || st.ui.length || st.textInput
     this.loading.root.classList.toggle('behind', !!(this.overlays.hasClientOverlay || serverOverlay))
-    if (this.awaitingEntry && this.session.gamedata && !this.session.loading
-      && (serverOverlay || st.crt.lines.size || this.session.scene.cells.size)) {
+    if (this.awaitingEntry && st.version.gamedataVersion && this.session.gamedata && !this.session.loading
+      && (st.gameViewReady || serverOverlay || st.crt.lines.size || this.session.scene.cells.size)) {
       this.awaitingEntry = false
       this.hideLoading()
     }
@@ -1075,7 +1114,7 @@ export class GameScreen {
     const dungeonInput = this.ctx.mode === 'command' || this.ctx.mode === 'targeting' || passing
     const shortcutsAvailable = st.phase === 'playing' && dungeonInput && !this.mapShown
       && !this.overlays.hasClientOverlay && !this.chat.capturing && !this.session.closed && this.loading.root.style.display === 'none'
-    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata)
+    this.hud.renderShortcutDrawer(shortcutsAvailable, this.ctx, this.session.gamedata, settings)
     // Reserve space for this frame's controls, including a menu's action rows.
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
@@ -1088,6 +1127,7 @@ export class GameScreen {
     this.overlays.placeLogInput(() => this.hud.logRect())
     this.root.classList.toggle('spectating', this.session.watching)
     this.systemMenu.hidden = !this.canOpenSystemMenu()
+    this.editLayout.hidden = this.systemMenu.hidden || settings.hideEditTouchLayout || touch?.mode !== 'command' || !touch.labels.length
     const menuArt = this.session.watching ? null : this.session.gamedata
     if (menuArt !== this.systemMenuArt) {
       this.systemMenuArt = menuArt
@@ -1531,6 +1571,7 @@ export class GameScreen {
 
   pad(ev: PadEvent) {
     if (this.destroyed) return
+    if (this.loading.hasActions) return this.loading.pad(ev)
     if (this.hud?.editingLayout) {
       if (ev.type === 'press' && ev.button === 'B') this.hud.closeLayoutEditor()
       return
@@ -1737,6 +1778,13 @@ export class GameScreen {
 
   private onKeyDown(ev: KeyboardEvent) {
     if (this.hud?.editingLayout) return
+    if (this.loading.hasActions) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        this.loading.back()
+      }
+      return
+    }
     const target = ev.target as HTMLElement | null
     if (ev.key === 'Shift' && target?.matches('.spell-drawer-toggle[aria-keyshortcuts]')) return
     if (target?.closest?.('.layout-launcher, .shortcut-drawer') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
@@ -1760,7 +1808,9 @@ export class GameScreen {
     // a key typed into a field is still the keyboard speaking (a server prompt's on-screen keyboard goes away for it)
     this.inputFrom('keyboard')
     this.prepareInput()
-    if (target && !target.matches?.('.setting-slider') && isTextEntry(target)) return
+    if (target?.closest?.('.dump-actions') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (target && !target.matches?.('.setting-slider') && isTextEntry(target) &&
+        !(ev.key === 'Escape' && target.matches('.dump-text'))) return
     if (this.overlays.hasClientOverlay) {
       if (ev.key === 'Escape') this.overlays.clientOverlayInput('cancel')
       else if (ev.key === 'Backspace' && this.overlays.sectionedSettingsOpen) this.overlays.clientOverlayInput('resetSetting')
@@ -1989,6 +2039,7 @@ export class GameScreen {
    * view, nor the pad.
    */
   back() {
+    if (this.loading.hasActions) { this.loading.back(); return }
     if (this.hud?.editingLayout) { this.hud.closeLayoutEditor(); return }
     if (this.ctx.mode === 'command' && !this.session.watching && !this.overlays.hasClientOverlay && !this.chat.capturing) {
       this.runner.send(cm.input('S'))
@@ -2136,7 +2187,7 @@ export class GameScreen {
       this.messageTap = null
       this.cancelMoveSwipe()
     }
-    if (t?.closest('.fullscreen-control, .system-menu-button')) return
+    if (t?.closest('.fullscreen-control, .system-menu-button, .layout-launcher')) return
     this.wake()
     this.pointerClosed = false
     // a finger anywhere (a menu's row, a prompt's chip) is the finger speaking: the touch bar comes up for it
@@ -2169,7 +2220,7 @@ export class GameScreen {
         this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
       }
       if (touch && ev.isPrimary && this.canSwipeMove() && t && this.root.contains(t) && !this.chat.owns(t) &&
-          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .chip, .action-panel, .perf, .popup, .osk')) {
+          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .scrollable-character-panel:not(.character-panel-fits), .chip, .action-panel, .perf, .popup, .osk')) {
         this.moveSwipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
       }
       return
