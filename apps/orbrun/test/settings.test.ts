@@ -51,15 +51,18 @@ describe('settings storage boundary', () => {
     expect(store.get(key)).toBe(raw)
   })
 
-  it('carries earlier split and half-width layouts forward and saves a custom width', () => {
+  it('carries earlier panel layouts forward and saves the shared area width', () => {
     store.set(key, JSON.stringify({ splitTouchPanels: true, characterPanelScale: 1.2 }))
-    const settings = getSettings()
-    expect(settings.touchPanelLayout).toBe('split')
+    expect(getSettings()).toMatchObject({ touchPanelLayout: 'split', touchPanelAreaWidth: 100 })
+    store.set(key, JSON.stringify({ touchPanelLayout: 'split', touchPanelWidth: 65 }))
+    expect(getSettings()).toMatchObject({ touchPanelLayout: 'split', touchPanelAreaWidth: 100 })
     store.set(key, JSON.stringify({ touchPanelLayout: 'half', characterPanelScale: 1.2 }))
-    expect(getSettings().touchPanelWidth).toBe(50)
-    saveSettings({ ...getSettings(), touchPanelWidth: 70 })
-    expect(JSON.parse(store.get(key)!)).toEqual({ touchPanelLayout: 'half', touchPanelWidth: 70, characterPanelScale: 1.2 })
-    expect(getSettings()).toMatchObject({ touchPanelLayout: 'half', touchPanelWidth: 70 })
+    expect(getSettings()).toMatchObject({ touchPanelLayout: 'stacked', touchPanelAreaWidth: 50 })
+    store.set(key, JSON.stringify({ touchPanelLayout: 'half', touchPanelWidth: 65, characterPanelScale: 1.2 }))
+    expect(getSettings()).toMatchObject({ touchPanelLayout: 'stacked', touchPanelAreaWidth: 65 })
+    saveSettings({ ...getSettings(), touchPanelLayout: 'split', touchPanelAreaWidth: 70 })
+    expect(JSON.parse(store.get(key)!)).toEqual({ touchPanelLayout: 'split', touchPanelAreaWidth: 70, characterPanelScale: 1.2 })
+    expect(getSettings()).toMatchObject({ touchPanelLayout: 'split', touchPanelAreaWidth: 70 })
   })
 
   it('keeps a complete panel order and restores the default for an invalid order', () => {

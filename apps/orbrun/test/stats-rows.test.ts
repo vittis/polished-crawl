@@ -394,7 +394,7 @@ describe('mobile character sheet', () => {
     expect(narrow.every(row => rowLength(row) <= 19)).toBe(true)
     expect(text(narrow[0])).toBe('Mara XL3 @Dungeon:2')
     expect(text(narrow[1])).toMatch(/^HP +23\/28 +MP +2\/3$/)
-    expect(narrow.slice(2).map(text).join(' ')).toBe('AC4 EV12 SH0 St14 In7 Dx17 Pois')
+    expect(narrow.slice(2).map(text).join(' ')).toBe('Pois AC4 EV12 SH0 St14 In7 Dx17')
     expect(rowLength(compact(16)[1])).toBe(19)
   })
 })

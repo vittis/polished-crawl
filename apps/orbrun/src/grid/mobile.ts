@@ -23,7 +23,7 @@ const MIN_CONTEXT_WIDTH = 5 * TOUCH_BUTTON_H + 4 * MOBILE_GAP
 const TALL_PORTRAIT_HEIGHT = 680
 
 export type MobileDungeon = ReturnType<typeof mobileDungeonLayout>
-export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanelWidth' | 'touchPanelOrder' |
+export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanelAreaWidth' | 'touchPanelOrder' |
   'compactCharacterPanel' | 'characterPanelScale' | 'messageLogScale' | 'messageLines'>
 export type TouchPanelPreview = (settings: TouchPanelSettings, spellHeight: number) => MobileDungeon | undefined
 
@@ -132,18 +132,17 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const { stats, monsters, minimap, touch, msgRows, characterScale, messageScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
   const splitPanels = portrait && options.panelLayout === 'split'
-  const halfPanels = portrait && options.panelLayout === 'half'
   const { left: leftPanels, right: rightPanels } = touchPanelColumns(portrait ? options.panelLayout : 'stacked', options.panelOrder)
   const defaultPanelOrder = TOUCH_PANELS.every((panel, i) => panel === options.panelOrder[i])
   const compact = options.compactCharacterPanel
   const tablet = tabletLayout(layout)
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
-  const sheetWidth = splitPanels ? (statWidth - GUTTER) / 2 : halfPanels ? statWidth * options.panelWidthPercent / 100 : statWidth
+  const panelAreaWidth = portrait ? statWidth * options.panelWidthPercent / 100 : statWidth
+  const sheetWidth = splitPanels ? Math.max(0, (panelAreaWidth - GUTTER) / 2) : panelAreaWidth
   const rightColumnLeft = statLeft + sheetWidth + GUTTER
   const sheetLeft = rightPanels.includes('character') ? rightColumnLeft : statLeft
   const messageLeft = rightPanels.includes('messages') ? rightColumnLeft : left
-  const portraitMessageRight = halfPanels || splitPanels && !rightPanels.includes('messages') ? messageLeft + sheetWidth : right
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
   const rowHeight = touchRowHeight(controlSpace, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
@@ -189,7 +188,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const editorWidth = touch && !options.hideEditTouchLayout ? CORNER_CONTROL_SIZE : 0
   const controlsWidth = (1 + Number(fullscreen)) * CORNER_CONTROL_SIZE + editorWidth
   const controlsLeft = statLeft - CORNER_CONTROL_SIZE - MOBILE_GAP
-  const messageRight = portrait ? portraitMessageRight : controlsLeft - MOBILE_GAP - editorWidth
+  const messageRight = portrait ? messageLeft + sheetWidth : controlsLeft - MOBILE_GAP - editorWidth
   // Fit the panel above the compass. In the shortest windows it sits to the right of the log and compass.
   const aboveCompass = barTop - top - 2 * MOBILE_GAP
   const panelBesideLog = !portrait && panelCell > 0 && aboveCompass < FOLDED_PANEL_HEIGHT + messageRow

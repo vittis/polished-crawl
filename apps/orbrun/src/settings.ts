@@ -5,7 +5,7 @@ import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPositio
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
-export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'half'] as const
+export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split'] as const
 export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
 export const TOUCH_PANEL_WIDTH = { min: 25, max: 100, step: 1 }
 export const TOUCH_PANELS = ['messages', 'spells', 'character'] as const
@@ -78,7 +78,7 @@ export interface Settings {
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
   touchPanelLayout: TouchPanelLayout
-  touchPanelWidth: number
+  touchPanelAreaWidth: number
   touchPanelOrder: readonly TouchPanel[]
   compactCharacterPanel: boolean
   shortcutDrawerDirection: ShortcutDrawerDirection
@@ -178,7 +178,7 @@ export const defaultSettings: Settings = {
   swapTouchControls: false,
   hideEditTouchLayout: false,
   touchPanelLayout: 'stacked',
-  touchPanelWidth: 50,
+  touchPanelAreaWidth: 100,
   touchPanelOrder: TOUCH_PANELS,
   compactCharacterPanel: false,
   shortcutDrawerDirection: 'Down',
@@ -256,7 +256,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
   touchControlHeight: { min: 1, max: 2, auto: true },
-  touchPanelWidth: { ...TOUCH_PANEL_WIDTH, integer: true },
+  touchPanelAreaWidth: { ...TOUCH_PANEL_WIDTH, integer: true },
   shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
   shortcutDrawerToggleSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
   shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
@@ -280,6 +280,10 @@ function normalizeSettings(value: unknown): Settings {
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
   if (!TOUCH_PANEL_LAYOUTS.includes(s.touchPanelLayout)) s.touchPanelLayout = defaultSettings.touchPanelLayout
   if (saved.touchPanelLayout === undefined && saved.splitTouchPanels === true) s.touchPanelLayout = 'split'
+  if (saved.touchPanelLayout === 'half' && saved.touchPanelAreaWidth === undefined) {
+    const width = saved.touchPanelWidth
+    s.touchPanelAreaWidth = typeof width === 'number' && Number.isFinite(width) ? width : 50
+  }
   const order = s.touchPanelOrder
   if (!Array.isArray(order) || order.length !== TOUCH_PANELS.length || !TOUCH_PANELS.every(panel => order.includes(panel)) ||
       TOUCH_PANELS.every((panel, i) => order[i] === panel)) s.touchPanelOrder = TOUCH_PANELS

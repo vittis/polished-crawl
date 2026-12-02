@@ -12,11 +12,11 @@ import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
 
-const choices: Record<TouchPanelLayout, { label: string; caption: string }> = {
-  stacked: { label: 'Stacked (full width)', caption: 'Full width' },
-  split: { label: 'Split', caption: 'Split' },
-  half: { label: 'Custom width', caption: 'Custom width' },
-}
+const choices: Record<TouchPanelLayout, string> = { stacked: 'Stacked', split: 'Split' }
+const sampleStatuses = [
+  { light: 'Fly', col: 11, desc: 'Sample status. You are flying.' },
+  { light: 'Regen', col: 10, desc: 'Sample status. You are regenerating.' },
+]
 
 function sampleCharacter() {
   const state = initialState()
@@ -40,24 +40,25 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   let layout = initial.touchPanelLayout
   const order = [...initial.touchPanelOrder]
   let sample: GameState | undefined
-  let previewSpells: boolean | undefined
   const draft = {
-    touchPanelWidth: initial.touchPanelWidth, characterPanelScale: initial.characterPanelScale,
+    touchPanelAreaWidth: initial.touchPanelAreaWidth, characterPanelScale: initial.characterPanelScale,
     messageLogScale: initial.messageLogScale, messageLines: initial.messageLines,
   }
   const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
-  const showSpellBar = h('input', { type: 'checkbox', onchange: () => {
+  const previewSpellBar = spells.hasSpells ? null : h('input', { type: 'checkbox', onchange: () => {
     cancelDrag()
-    previewSpells = showSpellBar.checked
     refresh()
   } })
+  const previewSpellBarOption = previewSpellBar && h('label', { class: 'panels-preview-toggle' }, previewSpellBar, 'Preview spell bar')
   const compact = h('input', { type: 'checkbox', checked: initial.compactCharacterPanel, onchange: refresh })
   const measure = h('span', { class: 'panels-mock-measure', 'aria-hidden': 'true' })
-  const previewLabel = h('span', { id: 'touch-panels-preview-caption' }, 'Portrait preview')
-  const caption = h('figcaption', null, previewLabel,
-    h('span', { class: 'panels-preview-hint' }, 'Drag a handle onto another panel to swap positions, or select two handles.'))
+  const previewLabel = h('h3', { id: 'touch-panels-preview-caption', class: 'panels-section-title' }, 'Portrait preview')
+  const previewSample = h('span', { class: 'panels-preview-sample', hidden: true }, 'Sample character')
+  const caption = h('figcaption', null,
+    h('div', { class: 'panels-preview-heading' }, previewLabel, previewSample),
+    h('p', { class: 'panels-preview-hint' }, 'Drag a handle onto another panel to swap positions, or select two handles.'))
   const controls = h('div', { class: 'panels-mock-controls', 'aria-hidden': 'true' },
     h('span', { class: 'panels-mock-pad' }, ...['↖', '↑', '↗', '←', '·', '→', '↙', '↓', '↘'].map(text => h('i', null, text))),
     h('span', { class: 'panels-mock-actions' }, ...Array.from({ length: 6 }, () => h('i'))))
@@ -69,7 +70,8 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     character: block('character', 'character panel', statPreview),
   }
   const stacks = { left: h('div', { class: 'panels-mock-stack' }), right: h('div', { class: 'panels-mock-stack' }) }
-  const mock = h('div', { class: 'panels-mock', 'data-layout': layout }, measure, stacks.left, stacks.right, controls)
+  const mock = h('div', { class: 'panels-mock', 'data-layout': layout }, measure,
+    h('div', { class: 'panels-mock-panels' }, stacks.left, stacks.right), controls)
   const cancelDrag = touchPanelReorder(mock, (from, to) => {
     const i = order.indexOf(from)
     const j = order.indexOf(to)
@@ -77,22 +79,19 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     order[j] = from
     refresh()
   })
-  const width = layoutSlider('Panel width', TOUCH_PANEL_WIDTH, draft.touchPanelWidth, '%', value => {
-    draft.touchPanelWidth = value
+  const width = layoutSlider('Panel area width', TOUCH_PANEL_WIDTH, draft.touchPanelAreaWidth, '%', value => {
+    draft.touchPanelAreaWidth = value
     refresh()
   })
-  const picker = h('fieldset', { class: 'panels-picker' }, h('legend', null, 'Panel layout'),
-    h('div', { class: 'panels-choices' }, TOUCH_PANEL_LAYOUTS.map(value => {
-      const { label, caption } = choices[value]
-      return h('label', { 'data-layout': value },
-        h('input', { type: 'radio', name: 'touch-panel-layout', value, checked: value === layout, 'aria-label': label, onchange: () => {
-          cancelDrag()
-          layout = value
-          refresh()
-        } }),
-        h('span', { class: 'panels-icon', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-        h('span', { class: 'panels-choice-caption' }, caption))
-    })), width.element)
+  const picker = h('fieldset', { class: 'panels-picker' }, h('legend', { class: 'panels-section-title' }, 'Panel layout'),
+    h('div', { class: 'panels-choices' }, TOUCH_PANEL_LAYOUTS.map(value => h('label', { 'data-layout': value },
+      h('input', { type: 'radio', name: 'touch-panel-layout', value, checked: value === layout, onchange: () => {
+        cancelDrag()
+        layout = value
+        refresh()
+      } }),
+      h('span', { class: 'panels-icon', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'panels-choice-caption' }, choices[value])))))
   const scaleControls = ([
     ['characterPanelScale', 'Character panel scale', CHARACTER_PANEL_SCALE],
     ['messageLogScale', 'Message log scale', MESSAGE_LOG_SCALE],
@@ -108,24 +107,26 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   } }, MESSAGE_LINES.map(value => h('option', { value: String(value) }, value === MESSAGE_LINES_AUTO ? 'Auto' : String(value))))
   messageLines.value = String(draft.messageLines)
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
-    h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, caption, mock,
-      h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar')),
+    h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, caption, mock, previewSpellBarOption),
     h('div', { class: 'panels-scales' },
-      h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel'), scaleControls,
+      h('h3', { class: 'panels-section-title' }, 'Panel settings'), width.element, scaleControls,
+      h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel'),
       h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), fit))
 
   function refresh() {
     if (panel.hidden) return
-    width.input.disabled = layout !== 'half'
     const current = panelState?.()
     const useSample = !current?.player.received
     const state = useSample ? (sample ??= sampleCharacter()) : current
-    showSpellBar.checked = previewSpells ?? spells.hasAttachedSpells
-    const spellHeight = showSpellBar.checked ? spells.previewHeight + MOBILE_GAP : 0
+    const hasStatusLights = state.player.status.some(status => status.light)
+    const player = hasStatusLights ? state.player : { ...state.player, status: [...state.player.status, ...sampleStatuses] }
+    const showSpellBar = spells.hasAttachedSpells || !!previewSpellBar?.checked
+    const spellHeight = showSpellBar ? spells.previewHeight + MOBILE_GAP : 0
     const display = panelLayout?.({ ...draft, touchPanelLayout: layout, touchPanelOrder: order, compactCharacterPanel: compact.checked }, spellHeight)
-    previewLabel.textContent = useSample ? 'Portrait preview · Sample character' : 'Portrait preview'
+    previewSample.hidden = !useSample && hasStatusLights
+    previewSample.textContent = useSample ? 'Sample character' : 'Sample statuses'
     mock.dataset.layout = layout
-    mock.style.setProperty('--panel-width', draft.touchPanelWidth + '%')
+    mock.style.setProperty('--panel-width', draft.touchPanelAreaWidth + '%')
     const columns = touchPanelColumns(layout, order)
     const focused = document.activeElement
     for (const side of ['left', 'right'] as const) {
@@ -147,7 +148,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const statsHeight = portraitStatsHeight(space.availableHeight, statsRow, compact.checked)
     statPreview.style.height = statsHeight + 'px'
     const statsWidth = Math.floor(statPreview.clientWidth / (advance * (compact.checked ? characterPanelScale : Math.max(1, characterPanelScale))))
-    const stats = statsRows(state.player, state.options, {}, statsWidth, 0, false, true, compact.checked)
+    const stats = statsRows(player, state.options, {}, statsWidth, 0, false, true, compact.checked)
     statPreview.replaceChildren(...stats.rows.map(row => paintRow(row)))
     const previewScale = display ? Math.min(1, Math.max(10 / display.text.fs, logPreview.clientWidth / Math.max(1, display.messageWidth))) : 1
     const messageRow = display?.messageRow ?? baseRow * messageLogScale
@@ -167,7 +168,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const lines = display?.portrait === false ? log.lines.filter(row => row.length) : log.lines
     logPreview.replaceChildren(...lines.map(row => paintRow(row)), ...(log.more.length ? [paintRow(log.more, 'line more')] : []))
     const spellScroll = spellPreview.querySelector('.spell-track')?.scrollLeft ?? 0
-    const bar = showSpellBar.checked ? spells.dockedPreview() : null
+    const bar = showSpellBar ? spells.dockedPreview() : null
     spellPreview.replaceChildren(...(bar ? [bar] : []))
     blocks.spells.hidden = !bar
     bar?.querySelector('.spell-track')?.scrollTo(spellScroll, 0)

@@ -420,6 +420,7 @@ export function spellLayoutPanel({
   refreshPreview()
   return {
     panel: body, cancelDrag: () => reorder.cancel(),
+    hasSpells: spells.length > 0,
     get hasAttachedSpells() { return !prefs.detached && spells.length > 0 },
     get previewHeight() { return spellGridHeight(prefs, spellSize(prefs, true)) },
     dockedPreview() {

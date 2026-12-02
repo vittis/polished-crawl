@@ -403,7 +403,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
       rows.push(beside(mobileBars(hpBar, mpValue ? mpBar : null, room, { hp: hpWidth + 5, mp: mpWidth + 5 })))
       // Pack whole values onto the available lines without wrapping a stat or status mid-value.
       let details: Row = []
-      for (const field of [...remaining, ...defences, ...attributes, ...lightFields]) {
+      for (const field of [...lightFields, ...remaining, ...defences, ...attributes]) {
         const inline = details.length ? join([details, field]) : field
         if (details.length && rowLength(inline) > width) {
           rows.push(details)
