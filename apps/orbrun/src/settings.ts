@@ -5,6 +5,9 @@ import { BUMP_SPEED, DEFAULT_MINIBAR_APPEARANCE, bumpTiming, type MinibarPositio
 import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
+export const TOUCH_PANEL_LAYOUTS = ['stacked', 'split', 'half'] as const
+export type TouchPanelLayout = typeof TOUCH_PANEL_LAYOUTS[number]
+
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
 export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
 export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
@@ -70,7 +73,7 @@ export interface Settings {
   menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
-  splitTouchPanels: boolean
+  touchPanelLayout: TouchPanelLayout
   shortcutDrawerDirection: ShortcutDrawerDirection
   shortcutDrawerVisibleCount: number
   shortcutDrawerSize: number
@@ -164,7 +167,7 @@ export const defaultSettings: Settings = {
   menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
-  splitTouchPanels: false,
+  touchPanelLayout: 'stacked',
   shortcutDrawerDirection: 'Down',
   shortcutDrawerVisibleCount: 3,
   shortcutDrawerSize: 100,
@@ -256,6 +259,8 @@ function normalizeSettings(value: unknown): Settings {
   }
   if (!MINIMAP_SIZES.includes(s.minimapSize)) s.minimapSize = defaultSettings.minimapSize
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
+  if (!TOUCH_PANEL_LAYOUTS.includes(s.touchPanelLayout)) s.touchPanelLayout = defaultSettings.touchPanelLayout
+  if (saved.touchPanelLayout === undefined && saved.splitTouchPanels === true) s.touchPanelLayout = 'split'
   if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
   if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
   if (!SHORTCUT_DRAWER_DIRECTIONS.includes(s.shortcutDrawerDirection)) s.shortcutDrawerDirection = defaultSettings.shortcutDrawerDirection

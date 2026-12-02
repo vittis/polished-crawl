@@ -2,6 +2,7 @@ import { chatCaptionHeight, TOUCH_BUTTON_H, type GameLayout } from './console'
 import type { GridHost } from './host'
 import { portraitLayout, tabletLayout, type TouchLayout } from './layout'
 import { PANEL_CELL, PANEL_FRAME, panelGrid } from './panel'
+import type { TouchPanelLayout } from '../settings'
 
 export const MOBILE_GAP = 4
 export const MOBILE_SPELL_HEIGHT = TOUCH_BUTTON_H + MOBILE_GAP
@@ -33,7 +34,7 @@ interface MobileHudOptions {
   msgRows: number
   floatingInteract: boolean
   hideEditTouchLayout: boolean
-  splitPanels: boolean
+  panelLayout: TouchPanelLayout
   spellHeight: number
   characterScale: number
   fullscreen: boolean
@@ -106,12 +107,14 @@ export function mobileControlSpace(layout: TouchLayout, width: number, height: n
 export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options: MobileHudOptions) {
   const { stats, monsters, minimap, touch, msgRows, characterScale, fullscreen, panelCell } = options
   const portrait = portraitLayout(layout)
-  const splitPanels = portrait && options.splitPanels
+  const splitPanels = portrait && options.panelLayout === 'split'
+  const halfPanels = portrait && options.panelLayout === 'half'
   const tablet = tabletLayout(layout)
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
-  const sheetWidth = splitPanels ? (statWidth - GUTTER) / 2 : statWidth
+  const sheetWidth = splitPanels ? (statWidth - GUTTER) / 2 : halfPanels ? statWidth / 2 : statWidth
   const messageLeft = splitPanels ? statLeft + sheetWidth + GUTTER : left
+  const panelRight = halfPanels ? statLeft + sheetWidth : right
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
   const rowHeight = touchRowHeight(controlSpace, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
@@ -138,7 +141,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const spellsInGap = spellHeight > 0 && spellHeight <= gapSpellHeight
   const dockLeft = !portrait && touch ? rightBankLeft : statLeft
   const spellLeft = splitPanels ? messageLeft : spellsInGap ? gapLeft : dockLeft
-  const spellWidth = spellsInGap ? gapWidth : right - spellLeft - launcherRoom
+  const spellWidth = spellsInGap ? gapWidth : panelRight - spellLeft - launcherRoom
   const mapHeight = tablet ? 112 : 96
   const landscapeSpellTop = spellsInGap ? barTop : barTop - spellHeight
   // Keep the gap placement on short screens where another docked row would crowd the sidebar.
@@ -158,7 +161,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const statsHeight = stats ? sheetRows * statsRow + MOBILE_GAP : 0
   const controlsWidth = fullscreen ? 2 * CORNER_CONTROL_SIZE : CORNER_CONTROL_SIZE
   const controlsLeft = statLeft - CORNER_CONTROL_SIZE - MOBILE_GAP
-  const messageRight = portrait ? right : controlsLeft - MOBILE_GAP
+  const messageRight = portrait ? panelRight : controlsLeft - MOBILE_GAP
   // Fit the panel above the compass. In the shortest windows it sits to the right of the log and compass.
   const aboveCompass = barTop - top - 2 * MOBILE_GAP
   const panelBesideLog = !portrait && panelCell > 0 && aboveCompass < FOLDED_PANEL_HEIGHT + text.ch

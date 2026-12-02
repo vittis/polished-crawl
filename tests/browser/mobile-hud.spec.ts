@@ -389,26 +389,20 @@ test.describe('dungeon view on touch screens', () => {
 test.describe('touch layout editor', () => {
   test.use({ viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true })
 
-  test('reveals overflow tabs and saves the portrait panel split with attached spells', smoke, async ({ page }) => {
+  test('previews and saves portrait panel layouts with the current character and attached spells', smoke, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 560 })
-    const startGame = async () => {
-      await expect(page.getByText('Loading game data…', { exact: true })).toBeVisible()
-      await page.evaluate(() => window.__orbrunMapLifecycle.ready())
-      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual({ msg: 'input', text: 'I' })
-      await page.evaluate(mode => {
-        window.__orbrunMapLifecycle.showSpellbook()
-        window.__orbrunMapLifecycle.receive({ msg: 'close_menu' })
-        window.__orbrunMapLifecycle.receive({ msg: 'input_mode', mode })
-      }, MouseMode.COMMAND)
-    }
-    await page.goto('/testbed/map-lifecycle.html?mobile-hud&spells')
-    await startGame()
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
     const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const close = editor.getByRole('button', { name: 'Close layout editor' })
     const panels = editor.getByRole('tab', { name: 'Panels' })
     const nextTabs = editor.getByRole('button', { name: 'Scroll tabs right' })
-    const layout = editor.getByRole('combobox', { name: 'Panel layout' })
+    const stackedChoice = editor.getByRole('radio', { name: 'Stacked (full width)' })
+    const splitChoice = editor.getByRole('radio', { name: 'Side by side (50/50)' })
+    const halfChoice = editor.getByRole('radio', { name: 'Stacked (half width)' })
+    const statPreview = editor.getByRole('group', { name: 'Character panel preview' })
+    const logPreview = editor.getByRole('group', { name: 'Message log preview' })
+    const spellPreview = editor.getByRole('group', { name: 'Attached spell bar preview' })
     const stats = page.locator('.hud .stats')
     const log = page.locator('.hud .messages')
     const rail = page.locator('.hud > .spellbar')
@@ -438,9 +432,15 @@ test.describe('touch layout editor', () => {
     await expect(nextTabs).toBeEnabled()
     await nextTabs.tap()
     await panels.tap()
-    await expect(layout).toHaveValue('stacked')
-    await expect(editor.getByText('Spell bar', { exact: true })).toBeVisible()
-    await layout.selectOption('split')
+    await expect(stackedChoice).toBeChecked()
+    await expect(statPreview).toContainText('Mara the Magician')
+    await expect(logPreview).toContainText('A bat comes into view.')
+    await expect(spellPreview.getByTitle('Foxfire')).toBeVisible()
+    await splitChoice.press('Space')
+    await expect(splitChoice).toBeChecked()
+    const previewSheet = (await statPreview.boundingBox())!
+    const previewLog = (await logPreview.boundingBox())!
+    expect(previewSheet.x + previewSheet.width).toBeLessThan(previewLog.x)
     await close.tap()
     await expectSplit()
     const spellbar = (await rail.boundingBox())!
@@ -453,18 +453,33 @@ test.describe('touch layout editor', () => {
     expect(spellbar.y + spellbar.height).toBeLessThan(controls.y)
 
     await page.reload()
-    await startGame()
     await expect(rail).toBeVisible()
     await expectSplit()
+    await open.tap()
+    await panels.tap()
+    await expect(splitChoice).toBeChecked()
+    await splitChoice.press('ArrowRight')
+    await expect(halfChoice).toBeChecked()
+    await close.tap()
+    await expect.poll(async () => (await stats.boundingBox())!.width).toBeCloseTo(fullWidth / 2)
+    const halfSheet = (await stats.boundingBox())!
+    const halfMessages = (await log.boundingBox())!
+    const halfSpells = (await rail.boundingBox())!
+    expect(halfSpells.x).toBeCloseTo(halfSheet.x)
+    expect(halfMessages.x + halfMessages.width).toBeCloseTo(halfSheet.x + halfSheet.width)
+    expect(halfSpells.width).toBeCloseTo(halfSheet.width)
+    expect(halfMessages.y + halfMessages.height).toBeLessThan(halfSpells.y)
+    expect(halfSpells.y + halfSpells.height).toBeLessThan(halfSheet.y)
+
     await open.tap()
     await editor.getByRole('tab', { name: 'Spells', exact: true }).tap()
     await editor.getByRole('checkbox', { name: 'Detach spell bar' }).check()
     await panels.tap()
-    await expect(layout).toHaveValue('split')
-    await expect(editor.getByText('Spell bar', { exact: true })).toBeHidden()
+    await expect(halfChoice).toBeChecked()
+    await expect(spellPreview).toBeHidden()
     await close.tap()
     await expect(rail).toBeHidden()
-    await expectSplit()
+    expect((await stats.boundingBox())!.width).toBeCloseTo(fullWidth / 2)
   })
 
   test('shows useful shortcuts by default, with extra actions behind the toggle', smoke, async ({ page }) => {

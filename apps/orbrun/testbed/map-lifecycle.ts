@@ -23,6 +23,7 @@ const mobileHud = previewTouch || query.has('mobile-hud')
 const healthBars = query.has('health-bars')
 const quietHud = query.has('quiet-hud')
 const withSpells = mobileHud && query.has('spells')
+let seedPreviewSpells = previewTouch && withSpells
 const gamedata = withActionPanel || withNearby || mobileHud || spectating || healthBars
   ? await loadGamedata({ base: '/menu', version: '0703b2fa62e821390161d95cf52f9da1183761d4', io: browserIo() })
   : null
@@ -107,7 +108,18 @@ const fixtureSession = { state, scene, gamedata: mobileHud ? null : gamedata, lo
   server: { offline: false }, conn: {}, closed: false, diagnostics: [],
   on: (fn: (e: SessionEvent) => void) => { listeners.add(fn); return () => listeners.delete(fn) },
   flushScene: () => false,
-  send: (msg: ClientMessage, own = false) => { if (own || !fixtureSession.hold?.(msg)) sent.push(msg) },
+  send: (msg: ClientMessage, own = false) => {
+    if (!own && fixtureSession.hold?.(msg)) return
+    sent.push(msg)
+    if (seedPreviewSpells && msg.msg === 'input' && msg.text === 'I') {
+      seedPreviewSpells = false
+      queueMicrotask(() => {
+        showSpellbook()
+        send({ msg: 'close_menu' })
+        send({ msg: 'input_mode', mode: MouseMode.COMMAND })
+      })
+    }
+  },
   deviceRc: () => null,
 }
 const session = fixtureSession as unknown as Session

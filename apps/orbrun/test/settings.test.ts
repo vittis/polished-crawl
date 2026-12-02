@@ -51,6 +51,15 @@ describe('settings storage boundary', () => {
     expect(store.get(key)).toBe(raw)
   })
 
+  it('carries the earlier panel split into the layout choice and saves half width', () => {
+    store.set(key, JSON.stringify({ splitTouchPanels: true, characterPanelScale: 1.2 }))
+    const settings = getSettings()
+    expect(settings.touchPanelLayout).toBe('split')
+    saveSettings({ ...settings, touchPanelLayout: 'half' })
+    expect(JSON.parse(store.get(key)!)).toEqual({ touchPanelLayout: 'half', characterPanelScale: 1.2 })
+    expect(getSettings().touchPanelLayout).toBe('half')
+  })
+
   it('carries a saved width split into independently adjustable widths', () => {
     store.set(key, JSON.stringify({ touchMovementPercent: 45 }))
     const settings = getSettings()

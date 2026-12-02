@@ -345,6 +345,7 @@ export class Hud {
     })
   private drawerButtons: HTMLButtonElement[] = []
   private editor?: ReturnType<typeof editTouchLayout> & { source: TouchLayoutTab | 'settings' }
+  private panelPreviewState?: GameState
   private shortcutEditor?: ReturnType<typeof editDrawerShortcut>
   get editingLayout() { return !!(this.editor?.dialog.open || this.shortcutEditor?.dialog.open) }
   closeLayoutEditor() {
@@ -423,7 +424,7 @@ export class Hud {
       this.shortcuts = layout
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
-    }, { initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd) })
+    }, { initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd), panelState: () => this.panelPreviewState })
     this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab })
     editor.dialog.addEventListener('close', () => {
       if (this.editor !== editor) return
@@ -918,6 +919,7 @@ export class Hud {
    */
   update(state: GameState, scene: Scene, ctx: Context, padKind: PadKind, gd: Gamedata | null, spectating: boolean, device: InputDevice, hints = true, padLabels?: BindingLabel[], holding?: HoldProgress | null, menus = false, panel = false, touch: TouchLabel[] | null = null, touchMode = ctx.mode) {
     if (!this.cells) return
+    this.panelPreviewState = state
     const drawn = this.panelKey + this.statusKey + this.portraitPx + this.minimapSize.w
     if (state.rev.player !== this.lastPlayerRev) {
       this.lastPlayerRev = state.rev.player

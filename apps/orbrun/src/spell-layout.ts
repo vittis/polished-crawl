@@ -75,10 +75,14 @@ function spellButton(spell: Spell, gd: Gamedata | null, size: number, action: ()
   const name = spell.fail ? `${spell.name}, ${spell.fail} fail` : spell.name
   const button = h('button', {
     type: 'button', class: 'tb spell-tile', 'data-spell': spell.name, title: name, 'aria-label': name, onclick: action,
-  }, tileCanvas(gd, spell.tile, 1, size), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, spell.letter))
+  }, spellFace(spell, gd, size))
   button.addEventListener('pointerdown', () => button.classList.add('down'))
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, () => button.classList.remove('down'))
   return button
+}
+
+function spellFace(spell: Spell, gd: Gamedata | null, size: number) {
+  return [tileCanvas(gd, spell.tile, 1, size), h('kbd', { class: 'spell-key', 'aria-hidden': 'true' }, spell.letter)]
 }
 
 function spellCommandArt(gd: Gamedata | null, size: number) {
@@ -413,5 +417,21 @@ export function spellLayoutPanel({
       toggle('showKeys', 'Show cast keys')),
   )
   refreshPreview()
-  return { panel: body, get attached() { return !prefs.detached }, cancelDrag: () => reorder.cancel() }
+  return {
+    panel: body, cancelDrag: () => reorder.cancel(),
+    dockedPreview(sample: boolean) {
+      if (prefs.detached || (!sample && !spells.length)) return null
+      const size = spellSize(prefs, true)
+      const track = h('div', { class: 'spell-track' },
+        sample && !spells.length
+          ? ['CMD_CAST_SPELL', 'CMD_EVOKE', 'CMD_QUIVER_ITEM', 'CMD_FORCE_CAST_SPELL'].map(id => h('span', { class: 'spell-tile' }, touchShortcutIcon(id)))
+          : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))
+      const settingsIcon = h('span', { class: 'spell-settings', 'aria-hidden': 'true' },
+        h('span', { class: 'spell-settings-edit' }, h('span', { class: 'spell-settings-art' }, spellCommandArt(gd, 20)), editGlyph()))
+      const bar = h('div', { class: 'panels-mock-spellbar', role: 'group', 'aria-label': 'Attached spell bar preview' }, track, settingsIcon)
+      bar.classList.toggle('spell-keys', prefs.showKeys)
+      setSpellGrid(bar, prefs, size)
+      return bar
+    },
+  }
 }

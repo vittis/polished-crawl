@@ -1,6 +1,8 @@
+import type { GameState } from '@orbrun/webtiles'
 import type { TouchControlSpace } from './grid/mobile'
 import type { TouchCell } from './bindings'
 import { layoutSlider, touchLayoutSizing } from './touch-layout-sizing'
+import { touchLayoutPanels } from './touch-layout-panels'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
 import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, SHORTCUT_BACKGROUND_OPACITY, SHORTCUT_CONTENT_OPACITY } from './settings'
@@ -22,7 +24,9 @@ export type TouchLayoutTab = 'Tiles' | 'Size' | 'Drawer' | 'Spells' | 'Panels'
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
-  { initialTab = 'Tiles', spells = spellLayoutPanel() }: { initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel> } = {},
+  { initialTab = 'Tiles', spells = spellLayoutPanel(), panelState }: {
+    initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
+  } = {},
 ) {
   const draft = [...current.slots]
   let holds = { ...current.holds }
@@ -272,23 +276,7 @@ export function editTouchLayout(
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
-  const panelLayout = h('select', { 'aria-describedby': 'touch-layout-panels-help', onchange: refreshPanels },
-    h('option', { value: 'stacked' }, 'Stacked (full width)'),
-    h('option', { value: 'split' }, 'Side by side (50/50)'))
-  panelLayout.value = initial.splitTouchPanels ? 'split' : 'stacked'
-  const spellPreview = h('span', { class: 'panels-preview-spells' }, 'Spell bar')
-  const panelsPreview = h('div', { class: 'panels-preview', 'aria-hidden': 'true' },
-    h('span', { class: 'panels-preview-log' }, 'Message log'), spellPreview,
-    h('span', { class: 'panels-preview-character' }, 'Character panel'))
-  const panels = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' },
-    h('label', null, 'Panel layout', panelLayout),
-    h('p', { id: 'touch-layout-panels-help' }, 'Applies above the touch controls in portrait.'),
-    panelsPreview)
-  function refreshPanels() {
-    panelsPreview.classList.toggle('split', panelLayout.value === 'split')
-    spellPreview.hidden = !spells.attached
-  }
-  refreshPanels()
+  const panels = touchLayoutPanels(initial, spells, panelState)
   const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
   direction.value = initial.shortcutDrawerDirection
   const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
@@ -335,9 +323,7 @@ export function editTouchLayout(
     if (countChanged) settings.shortcutDrawerVisibleCount = selectedCount
     const changedSliders = drawerSliders.filter(({ key, slider }) => slider.input.valueAsNumber !== initial[key])
     for (const { key, slider } of changedSliders) settings[key] = slider.input.valueAsNumber
-    const splitPanels = panelLayout.value === 'split'
-    const panelsChanged = splitPanels !== initial.splitTouchPanels
-    if (panelsChanged) settings.splitTouchPanels = splitPanels
+    const panelsChanged = panels.apply(settings)
     const settingsChanged = sizingChanged || directionChanged || countChanged || changedSliders.length > 0 || panelsChanged
     if (settingsChanged) saveSettings(settings)
     const layout = snapshot()
@@ -362,7 +348,7 @@ export function editTouchLayout(
             item.tab.setAttribute('aria-selected', String(active))
           }
           if (panel === sizing.panel) sizing.refresh()
-          if (panel === panels) refreshPanels()
+          if (panel === panels.panel) panels.refresh()
         }
         tab.focus({ preventScroll: true })
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -373,7 +359,7 @@ export function editTouchLayout(
   const tiles = layoutTab('Tiles', workspace)
   const size = layoutTab('Size', sizing.panel)
   spells.panel.id = 'touch-layout-spells'
-  const tabs = [tiles, size, layoutTab('Drawer', drawer), layoutTab('Spells', spells.panel), layoutTab('Panels', panels)]
+  const tabs = [tiles, size, layoutTab('Drawer', drawer), layoutTab('Spells', spells.panel), layoutTab('Panels', panels.panel)]
   const tabList = h('div', { id: 'touch-layout-tabs', class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
   const scrollButton = (direction: -1 | 1, label: string, glyph: string) => h('button', {
     class: 'layout-tab-scroll', type: 'button', 'aria-label': label, 'aria-controls': tabList.id,
@@ -416,7 +402,10 @@ export function editTouchLayout(
   refreshTabStrip()
   const tabResize = new ResizeObserver(refreshTabStrip)
   tabResize.observe(tabStrip)
-  dialog.addEventListener('close', () => tabResize.disconnect(), { once: true })
+  dialog.addEventListener('close', () => {
+    tabResize.disconnect()
+    panels.disconnect()
+  }, { once: true })
   if (initialTab === 'Size') sizing.refresh()
   if (initialTab !== 'Tiles') initialFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return {
