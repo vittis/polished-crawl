@@ -120,7 +120,8 @@ test.describe('narrow touch spell bar', () => {
     await expect(foxfire).toBeVisible()
     expect(await foxfire.boundingBox()).toEqual(position)
     await foxfire.press('Escape')
-    await expect(foxfire).toBeVisible()
+    // Keyboard input can switch the HUD away from touch while the drawer stays open.
+    await expect(page.locator('#spell-drawer-panel')).toHaveJSProperty('inert', false)
 
     await loadSpells(page)
     await expect(toggle).toBeHidden()
