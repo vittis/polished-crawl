@@ -11,23 +11,34 @@ import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './to
 import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
+const LAST_TAB_KEY = 'orbrun.touch-layout-tab'
+const TOUCH_LAYOUT_TABS = ['Tiles', 'Size', 'Drawer', 'Spells', 'Panels'] as const
 let tipDismissedForPage = false
+let lastTab: TouchLayoutTab = 'Tiles'
 
 function tipDismissed() {
   try { return tipDismissedForPage || localStorage.getItem(TIP_DISMISSED_KEY) === '1' }
   catch { return tipDismissedForPage }
 }
 
-export type TouchLayoutTab = 'Tiles' | 'Size' | 'Drawer' | 'Spells' | 'Panels'
+export type TouchLayoutTab = typeof TOUCH_LAYOUT_TABS[number]
+
+function restoreTab() {
+  try {
+    const stored = localStorage.getItem(LAST_TAB_KEY)
+    return TOUCH_LAYOUT_TABS.find(tab => tab === stored) ?? lastTab
+  } catch { return lastTab }
+}
 
 /** Keep edits in the dialog until it closes. */
 export function editTouchLayout(
   host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
   controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
-  { initialTab = 'Tiles', spells = spellLayoutPanel(), panelState }: {
+  { initialTab = restoreTab(), spells = spellLayoutPanel(), panelState }: {
     initialTab?: TouchLayoutTab; spells?: ReturnType<typeof spellLayoutPanel>; panelState?: () => GameState | undefined
   } = {},
 ) {
+  let activeTab = initialTab
   const draft = [...current.slots]
   let holds = { ...current.holds }
   let arrangement = current.arrangement
@@ -313,6 +324,8 @@ export function editTouchLayout(
     if (!dialog.open) return
     spells.cancelDrag()
     panels.cancelDrag()
+    lastTab = activeTab
+    try { localStorage.setItem(LAST_TAB_KEY, lastTab) } catch { /* Keep the tab for this page. */ }
     dialog.close()
     const settings = getSettings()
     const sizingChanged = sizing.apply(settings)
@@ -343,6 +356,7 @@ export function editTouchLayout(
           if (!nameForm.hidden) finishNaming()
           spells.cancelDrag()
           panels.cancelDrag()
+          activeTab = label
           for (const item of tabs) {
             const active = item.tab === tab
             item.panel.hidden = !active
@@ -409,6 +423,7 @@ export function editTouchLayout(
     panels.disconnect()
   }, { once: true })
   if (initialTab === 'Size') sizing.refresh()
+  if (initialTab === 'Panels') panels.refresh()
   if (initialTab !== 'Tiles') initialFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return {
     dialog,

@@ -1611,7 +1611,7 @@ export class FrontEnd {
     this.list({ cls: 'settings-list', title: 'Settings', lede: 'They are kept on this device.', rows })
   }
 
-  private editTouchLayout(initialTab: TouchLayoutTab = 'Tiles') {
+  private editTouchLayout(initialTab?: TouchLayoutTab) {
     if (this.layoutEditor?.dialog.open) return this.layoutEditor.dialog
     const editor = editTouchLayout(this.root, loadShortcuts(), previewTouchShortcut, () => undefined, saveShortcuts, { initialTab })
     window.addEventListener('resize', editor.refreshSize)

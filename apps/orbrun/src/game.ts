@@ -30,7 +30,7 @@ import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
 import { CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
-import { messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
+import { MESSAGE_LINES_AUTO, messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
 import { MapHold } from './map-hold'
@@ -365,7 +365,7 @@ export class GameScreen {
     this.fullscreenButton = installFullscreenButton(this.root, fullscreen.signal)
     this.unsub.push(() => fullscreen.abort())
     this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu, this.editLayout)
-    this.editLayout.addEventListener('click', () => this.hud.openLayoutEditor('Tiles', undefined, () => this.editLayout))
+    this.editLayout.addEventListener('click', () => this.hud.openLayoutEditor(undefined, undefined, () => this.editLayout))
     this.systemMenu.addEventListener('click', ev => {
       this.prepareInput()
       if (this.systemMenu.hidden || !this.canOpenSystemMenu()) return
@@ -765,6 +765,7 @@ export class GameScreen {
     const barRows = Math.ceil(this.hud.touchbarHeight / g.ch)
     // the Message lines setting; on Auto a phone's few, elsewhere what the server's `layout` asks for
     const msgRows = messageLinesOf(settings, st.messages.paneHeight, layout !== 'Desktop' && !tabletLayout(layout))
+    const autoMessageLines = settings.messageLines === MESSAGE_LINES_AUTO
     // off a phone, the settings' Message lines row reads Auto with what this server asks for
     setAutoMessageLines(st.messages.paneHeight)
     const rcMapPixels = typeof o.tile_map_pixels === 'number' ? o.tile_map_pixels : 0
@@ -780,13 +781,13 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, settings.touchPanelOrder, settings.compactCharacterPanel, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, autoMessageLines, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, settings.touchPanelOrder, settings.compactCharacterPanel, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
     const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
-      stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
+      stats: characterReady, monsters, minimap, touch, msgRows, autoMessageLines, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
       spellHeight, characterScale, messageScale: settings.messageLogScale, panelLayout: settings.touchPanelLayout,
       panelOrder: settings.touchPanelOrder, compactCharacterPanel: settings.compactCharacterPanel,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
@@ -904,7 +905,7 @@ export class GameScreen {
     return r
   }
 
-  openTouchLayoutSettings(initialTab: TouchLayoutTab = 'Tiles') {
+  openTouchLayoutSettings(initialTab?: TouchLayoutTab) {
     const gd = this.session.gamedata
     const spells = this.session.playing && !this.session.watching ? this.spellBook.spells : []
     return this.hud.openLayoutEditor(initialTab, { preview: commandShortcutPreview(this.ctx, gd), spells, gd })

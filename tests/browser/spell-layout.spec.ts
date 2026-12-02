@@ -235,7 +235,7 @@ test.describe('narrow touch spell bar', () => {
     await editor.getByRole('button', { name: 'Close layout editor' }).tap()
     await expect(openSpells).toBeFocused()
     await open.tap()
-    await expect(editor.getByRole('tab', { name: 'Tiles', selected: true })).toBeVisible()
+    await expect(editor.getByRole('tab', { name: 'Spells', selected: true })).toBeFocused()
     await editor.getByRole('button', { name: 'Close layout editor' }).tap()
     await page.evaluate(() => window.__orbrunMapLifecycle.pad({ type: 'press', button: 'SELECT', t: performance.now(), touch: true }))
     await expect(rail).toBeVisible()

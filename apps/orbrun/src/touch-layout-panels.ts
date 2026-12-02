@@ -26,10 +26,12 @@ function sampleCharacter() {
     xl: 4, progress: 35, place: 'Dungeon', depth: 3, turn: 412,
   })
   reduce(state, { msg: 'msgs', messages: [
-    { text: 'You climb downwards.' },
-    { text: 'The goblin shouts!', turn: 412 },
-    { text: '<lightred>A bat comes into view.</lightred>', turn: 412 },
-  ] })
+    'You open the gate.', 'Footsteps echo ahead.', 'Water drips nearby.', 'A rat scurries past.',
+    'You ready your staff.', 'You spot a stone stair.', 'The corridor bends.', 'A rat squeaks.',
+    'You step around a crate.', 'You hear a latch click.', 'A shadow moves ahead.', 'The passage narrows.',
+    'You pick up a potion.', 'A door creaks nearby.', 'You hear a shuffle.', 'The room falls quiet.',
+    'You find a way down.', 'You climb downwards.', 'The goblin shouts!', '<lightred>A bat comes into view.</lightred>',
+  ].map(text => ({ text })) })
   return state
 }
 
@@ -89,8 +91,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
       draft[key] = value / 100
       refresh()
     }).element)
-  const messageLinesLimit = h('p', { id: 'panels-message-lines-limit', hidden: true, role: 'status' })
-  const messageLines = h('select', { 'aria-describedby': messageLinesLimit.id, onchange: () => {
+  const messageLines = h('select', { onchange: () => {
     draft.messageLines = Number(messageLines.value)
     refresh()
   } }, MESSAGE_LINES.map(value => h('option', { value: String(value) }, value === MESSAGE_LINES_AUTO ? 'Auto' : String(value))))
@@ -98,11 +99,10 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, previewLabel, mock,
       h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar'),
-      h('p', { class: 'panels-preview-hint' }, 'Drag a handle onto another panel to swap positions, or select two handles.'),
-      h('p', { class: 'panels-preview-hint' }, 'Scroll the character panel sideways or vertically, and the spell bar sideways to see more.')),
+      h('p', { class: 'panels-preview-hint' }, 'Drag a handle onto another panel to swap positions, or select two handles.')),
     h('div', { class: 'panels-scales' },
       h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel'), scaleControls,
-      h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), messageLinesLimit))
+      h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines)))
 
   function refresh() {
     if (panel.hidden) return
@@ -135,11 +135,14 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     statPreview.replaceChildren(...stats.rows.map(row => paintRow(row)))
     logPreview.style.fontSize = messageLogScale + 'em'
     logPreview.style.setProperty('--preview-row', baseRow * messageLogScale + 'px')
-    const logLines = Math.min(messageLinesOf({ ...initial, ...draft }, state.messages.paneHeight), portraitMessageRows(availableHeight))
-    messageLinesLimit.hidden = draft.messageLines <= logLines
-    messageLinesLimit.textContent = messageLinesLimit.hidden ? '' : `This portrait preview fits up to ${logLines} lines.`
-    const log = paneRows(state.messages, logLines - Number(state.messages.more), Math.floor(logPreview.clientWidth / (advance * messageLogScale)))
-    logPreview.replaceChildren(...log.lines.map(row => paintRow(row)), ...(log.more.length ? [paintRow(log.more)] : []))
+    const logLines = draft.messageLines || Math.min(messageLinesOf(initial, state.messages.paneHeight), portraitMessageRows(availableHeight))
+    const messageCols = Math.floor(logPreview.clientWidth / (advance * messageLogScale))
+    const historyLines = logLines - Number(state.messages.more)
+    const log = paneRows(state.messages, historyLines, messageCols)
+    // A new character may have less history than the selected preview height.
+    const filler = log.lines.some(row => !row.length) ? paneRows((sample ??= sampleCharacter()).messages, historyLines, messageCols).lines : []
+    logPreview.replaceChildren(...log.lines.map((row, i) => row.length ? paintRow(row) : paintRow(filler[i], 'line panels-sample-line')),
+      ...(log.more.length ? [paintRow(log.more)] : []))
     showSpellBar.checked = previewSpells ?? spells.hasAttachedSpells
     const spellScroll = spellPreview.querySelector('.spell-track')?.scrollLeft ?? 0
     const bar = showSpellBar.checked ? spells.dockedPreview() : null

@@ -43,6 +43,7 @@ interface MobileHudOptions {
   minimap: boolean
   touch: boolean
   msgRows: number
+  autoMessageLines: boolean
   floatingInteract: boolean
   hideEditTouchLayout: boolean
   panelLayout: TouchPanelLayout
@@ -191,8 +192,17 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   // In portrait, hang the message prefix in the safe-area gutter beside the character sheet.
   const messageGutter = portrait ? GUTTER : 0
   const messageCols = Math.floor(messageWidth / (text.cw * messageScale)) + Number(portrait)
-  const landscapeLines = minimumPanelHeight > 0 && !panelBesideLog ? Math.floor((aboveCompass - minimumPanelHeight) / messageRow) : 3
-  const lines = Math.max(1, Math.min(msgRows, portrait ? portraitMessageRows(usableHeight) : Math.min(3, landscapeLines)))
+  const landscapeLogRoom = aboveCompass - (panelBesideLog ? 0 : minimumPanelHeight)
+  const landscapeLines = Math.floor(landscapeLogRoom / messageRow)
+  const logColumn = leftPanels.includes('messages') ? leftPanels : rightPanels
+  // Leave room for the dungeon and any panels stacked with the log, measured at the chosen text scale.
+  const dungeonRoom = Math.min(3 * TOUCH_BUTTON_H, usableHeight / 4)
+  const portraitLogRoom = aboveCompass - dungeonRoom - interactRoom
+    - (logColumn.includes('character') ? statsHeight : 0) - (logColumn.includes('spells') ? spellHeight : 0)
+  const autoLines = portrait ? portraitMessageRows(usableHeight)
+    : minimumPanelHeight > 0 && !panelBesideLog ? Math.min(3, landscapeLines) : 3
+  const availableLines = portrait ? Math.floor(portraitLogRoom / messageRow) : landscapeLines
+  const lines = Math.max(1, Math.min(msgRows, options.autoMessageLines ? autoLines : availableLines))
   const messageHeight = stats ? lines * messageRow : 0
   // Reserve the log's lines before wrapping a vertical panel above them.
   const panelCapacity = Math.max(landscapeCell, barTop - top - 2 * MOBILE_GAP - messageHeight - PANEL_FRAME)
@@ -229,7 +239,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const referenceUsable = referenceHeight - GUTTER
   const fitPanelHeights = {
     character: Math.min(referenceUsable * 0.22, (compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS) * statsRow + MOBILE_GAP),
-    messages: portraitMessageRows(referenceUsable) * messageRow,
+    messages: (options.autoMessageLines ? portraitMessageRows(referenceUsable) : lines) * messageRow,
     spells: Math.max(MOBILE_SPELL_HEIGHT, spellHeight),
   }
   const fitColumn = (panels: readonly TouchPanel[]) => panels.reduce((h, panel) => h + fitPanelHeights[panel], 0)

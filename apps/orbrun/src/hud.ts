@@ -408,7 +408,7 @@ export class Hud {
     this.minimapButton.style.setProperty('--minimap-background-opacity', (settings.minimapBackgroundOpacity * 100) + '%')
   }
 
-  openLayoutEditor(initialTab: TouchLayoutTab = 'Tiles', settings?: {
+  openLayoutEditor(initialTab?: TouchLayoutTab, settings?: {
     preview: ReturnType<typeof shortcutPreview>
     spells: readonly Spell[]
     gd: Gamedata | null
@@ -422,7 +422,7 @@ export class Hud {
       saveShortcuts(layout)
       this.hooks.onLayoutSaved(settingsChanged)
     }, { initialTab, spells: this.spellLayout.editorPanel(settings?.spells, settings?.gd), panelState: () => this.panelPreviewState })
-    this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab })
+    this.editor = Object.assign(editor, { source: settings ? 'settings' as const : initialTab ?? 'Tiles' })
     editor.dialog.addEventListener('close', () => {
       if (this.editor !== editor) return
       this.editor = undefined
@@ -1897,7 +1897,6 @@ export class Hud {
     this.touchbar.classList.toggle('more-controls', mode === 'more')
     // Keep a pressed button's node and pointer capture when its caption or placement changes.
     const previous = new Map(Array.from(this.touchbar.children, el => [(el as HTMLElement).dataset.cell, el as HTMLElement]))
-    previous.delete(undefined) // The layout launcher has no gameplay cell.
     const byCell = new Map(labels?.map(l => [l.cell, l]))
     this.previewShortcut = deck ? shortcutPreview(byCell, gd) : undefined
     if (this.editor?.dialog.open) this.editor.refreshQuiveredArt()
