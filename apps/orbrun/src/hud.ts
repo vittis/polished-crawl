@@ -1002,6 +1002,8 @@ export class Hud {
     }
     if (this.statusTooltipAnchor && !this.stats.contains(this.statusTooltipAnchor)) this.dismissStatusTooltip()
     this.statsKeys = keys
+    this.stats.classList.toggle('character-panel-fits', !!mobile && !this.stats.hidden &&
+      this.stats.scrollWidth <= this.stats.clientWidth && this.stats.scrollHeight <= this.stats.clientHeight)
     this.placeDesktopCornerControls(rows.length)
     // Status lights can wrap beyond the character pane's reserved rows.
     // Keep the 2.5D list and badges below its actual text as conditions change.

@@ -1994,6 +1994,8 @@ button.fullscreen-control,
   scrollbar-width: none;
   touch-action: pan-x pan-y;
 }
+/* A fitted panel has no native scroll gesture to claim from swipe movement. */
+.game.swipe-to-move .stats.character-panel-fits { touch-action: none; }
 .scrollable-character-panel > .line { width: max-content; min-width: 100%; }
 /* Touch tips highlight their targets and let taps reach them. */
 .hud > .touch-ring,

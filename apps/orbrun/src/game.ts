@@ -2220,7 +2220,7 @@ export class GameScreen {
         this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
       }
       if (touch && ev.isPrimary && this.canSwipeMove() && t && this.root.contains(t) && !this.chat.owns(t) &&
-          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .scrollable-character-panel, .chip, .action-panel, .perf, .popup, .osk')) {
+          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .scrollable-character-panel:not(.character-panel-fits), .chip, .action-panel, .perf, .popup, .osk')) {
         this.moveSwipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
       }
       return
