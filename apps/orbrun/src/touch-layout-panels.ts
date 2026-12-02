@@ -5,7 +5,7 @@ import { viewportMetrics } from './grid/host'
 import { MOBILE_GAP, mobileDungeonLayout, mobilePortraitCols, touchPanelOptions, type TouchPanelPreview, type TouchPanelSettings } from './grid/mobile'
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
-import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_WIDTH, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_WIDTH, defaultSettings, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
@@ -46,6 +46,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     touchCharacterPanelWidth: initial.touchCharacterPanelWidth, touchCharacterPanelRows: initial.touchCharacterPanelRows,
     messageLogScale: initial.messageLogScale, messageLines: initial.messageLines, touchMessageLogWidth: initial.touchMessageLogWidth,
   }
+  const draftKeys = Object.keys(draft) as (keyof typeof draft)[]
   const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
@@ -138,7 +139,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     Math.round(draft[key] * 100), '%', value => {
       draft[key] = value / 100
       refresh()
-    }).element)
+    }))
   const columnWidth = (key: 'touchCharacterPanelWidth' | 'touchMessageLogWidth') =>
     layoutSlider('Width', TOUCH_PANEL_COLUMN_WIDTH, draft[key], '%', value => {
       draft[key] = value
@@ -163,15 +164,35 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     refresh()
   } }, MESSAGE_LINES.map(value => h('option', { value: String(value) }, value === MESSAGE_LINES_AUTO ? 'Auto' : String(value))))
   messageLines.value = String(draft.messageLines)
+  const reset = h('button', { type: 'button', class: 'layout-reset', disabled: true, onclick: () => {
+    cancelDrag()
+    layout = defaultSettings.touchPanelLayout
+    columnLayout = 'split'
+    rowLayout = 'rows-bottom'
+    order.splice(0, order.length, ...defaultSettings.touchPanelOrder)
+    for (const key of draftKeys) draft[key] = defaultSettings[key]
+    showSpellBarOverride = undefined
+    compact.checked = defaultSettings.compactCharacterPanel
+    messageLines.value = String(draft.messageLines)
+    width.set(draft.touchPanelAreaWidth)
+    characterTextSize.set(Math.round(draft.characterPanelScale * 100))
+    messageTextSize.set(Math.round(draft.messageLogScale * 100))
+    characterWidth.set(draft.touchCharacterPanelWidth)
+    characterHeight.set(draft.touchCharacterPanelRows)
+    messageWidth.set(draft.touchMessageLogWidth)
+    syncLayoutControls()
+    refresh()
+  } }, 'Reset to defaults')
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, caption, mock, reorderStatus, previewSpellBarOption),
     h('section', { class: 'panels-scales', 'aria-labelledby': 'panels-settings-title' },
       h('h3', { id: 'panels-settings-title', class: 'panels-section-title' }, 'Panel settings'), width.element,
       h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Character panel'), characterHelp,
-        characterTextSize, characterWidth.element, characterHeight.element, characterFit,
+        characterTextSize.element, characterWidth.element, characterHeight.element, characterFit,
         h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel')),
-      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Message log'), messageTextSize, messageWidth.element,
-        h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), fit)))
+      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Message log'), messageTextSize.element, messageWidth.element,
+        h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), fit),
+      reset))
 
   function referenceLayout(settings: TouchPanelSettings, spellHeight: number, paneHeight: number) {
     const width = Math.min(window.innerWidth, 420)
@@ -200,6 +221,11 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const player = hasStatusLights ? state.player : { ...state.player, status: [...state.player.status, ...sampleStatuses] }
     const showSpellBar = showSpellBarOverride ?? spells.hasAttachedSpells
     previewSpellBar.checked = showSpellBar
+    reset.disabled = layout === defaultSettings.touchPanelLayout
+      && order.every((id, i) => id === defaultSettings.touchPanelOrder[i])
+      && draftKeys.every(key => draft[key] === defaultSettings[key])
+      && compact.checked === defaultSettings.compactCharacterPanel
+      && showSpellBar === spells.hasAttachedSpells
     const spellHeight = showSpellBar ? spells.previewHeight + MOBILE_GAP : 0
     const settings = { ...draft, touchPanelLayout: layout, touchPanelOrder: order, compactCharacterPanel: compact.checked }
     const display = (!useSample ? panelLayout?.(settings, spellHeight) : undefined) ?? referenceLayout(settings, spellHeight, state.messages.paneHeight)
@@ -269,7 +295,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
       if (orderChanged) settings.touchPanelOrder = [...order]
       const compactChanged = compact.checked !== initial.compactCharacterPanel
       if (compactChanged) settings.compactCharacterPanel = compact.checked
-      const changed = (Object.keys(draft) as (keyof typeof draft)[]).filter(key => draft[key] !== initial[key])
+      const changed = draftKeys.filter(key => draft[key] !== initial[key])
       for (const key of changed) settings[key] = draft[key]
       return layoutChanged || orderChanged || compactChanged || changed.length > 0
     },

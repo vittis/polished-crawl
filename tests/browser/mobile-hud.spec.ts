@@ -642,6 +642,62 @@ test.describe('touch layout editor', () => {
     await expect(spellPreview).toBeHidden()
   })
 
+  test('resets panel defaults and disables reset when the tab matches them', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
+    const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
+    const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
+    const close = editor.getByRole('button', { name: 'Close layout editor' })
+    const reset = editor.getByRole('button', { name: 'Reset to defaults' })
+    const character = editor.getByRole('group', { name: 'Character panel', exact: true })
+    const log = editor.getByRole('group', { name: 'Message log', exact: true })
+    const statsPreview = editor.getByRole('group', { name: 'Character panel preview' })
+    const messagesPreview = editor.getByRole('group', { name: 'Message log preview' })
+    const spellsPreview = editor.getByRole('group', { name: 'Attached spell bar preview' })
+    const previewSpells = editor.getByRole('checkbox', { name: 'Preview spell bar' })
+    const compact = editor.getByRole('checkbox', { name: 'Compact character panel' })
+    const lines = log.getByRole('combobox', { name: 'Message lines' })
+    const sliders = [
+      [editor.getByRole('slider', { name: 'Panel area width' }), '70', '100'],
+      [character.getByRole('slider', { name: 'Text size' }), '125', '100'],
+      [character.getByRole('slider', { name: 'Width' }), '75', '100'],
+      [character.getByRole('slider', { name: 'Height' }), '6', '0'],
+      [log.getByRole('slider', { name: 'Text size' }), '80', '100'],
+      [log.getByRole('slider', { name: 'Width' }), '80', '100'],
+    ] as const
+    await expect(page.locator('.hud > .spellbar')).toBeVisible()
+    await open.tap()
+    await editor.getByRole('tab', { name: 'Panels' }).tap()
+    await expect(reset).toBeDisabled()
+    await previewSpells.uncheck()
+    await expect(reset).toBeEnabled()
+    await previewSpells.check()
+    await expect(reset).toBeDisabled()
+    await editor.getByRole('radio', { name: 'Rows', exact: true }).press('Space')
+    await statsPreview.press('Enter')
+    await messagesPreview.press('Enter')
+    await compact.check()
+    await lines.selectOption('6')
+    for (const [slider, value] of sliders) await slider.fill(value)
+    await close.tap()
+
+    await open.tap()
+    await expect(reset).toBeEnabled()
+    await previewSpells.uncheck()
+    await reset.tap()
+    await expect(reset).toBeDisabled()
+    await expect(editor.getByRole('radio', { name: 'Stacked', exact: true })).toBeChecked()
+    await expect(previewSpells).toBeChecked()
+    await expect(compact).not.toBeChecked()
+    await expect(lines).toHaveValue('0')
+    for (const [slider, , value] of sliders) await expect(slider).toHaveValue(value)
+    expect((await messagesPreview.boundingBox())!.y).toBeLessThan((await spellsPreview.boundingBox())!.y)
+    expect((await spellsPreview.boundingBox())!.y).toBeLessThan((await statsPreview.boundingBox())!.y)
+    await close.tap()
+    await page.reload()
+    await open.tap()
+    await expect(reset).toBeDisabled()
+  })
+
   test('holds panels to swap them and saves the compact sheet and message log dimensions', smoke, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 560 })
     await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
