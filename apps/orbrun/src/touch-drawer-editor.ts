@@ -36,14 +36,14 @@ export function touchDrawerEditor(
   })
   const add = shortcutDrawerAddButton()
   add.addEventListener('click', addShortcut)
+  list.append(add)
   const trash = h('button', {
     type: 'button', class: 'drawer-preview-trash', disabled: true, 'aria-label': 'Remove shortcut',
     title: 'Drop a shortcut here, or select one and click to remove it',
     onclick: () => { if (picked) removeTile(picked) },
   }, h('span', { class: 'layout-trash-icon', 'aria-hidden': 'true' }))
-  const tools = h('div', { class: 'drawer-preview-tools' }, trash, add)
   const preview = h('div', { class: 'shortcut-drawer drawer-preview', 'data-side': draft.shortcutDrawerDirection.toLowerCase() },
-    toggle, rail, tools)
+    toggle, rail, trash)
   const position = new ShortcutDrawerPosition(preview, toggle, () => {
     reorder.cancel()
     const open = rail.inert
@@ -136,7 +136,7 @@ export function touchDrawerEditor(
     })
     paintTile(tile, id)
     tiles.set(key, { button: tile, id })
-    list.append(tile)
+    list.insertBefore(tile, add)
     return tile
   }
 
@@ -184,7 +184,7 @@ export function touchDrawerEditor(
     const { clientWidth: width, clientHeight: height } = preview
     if (!width || !height) return
     const frame = {
-      left: PREVIEW_INSET, right: width - tools.offsetWidth - PREVIEW_INSET * 2,
+      left: PREVIEW_INSET, right: width - trash.offsetWidth - PREVIEW_INSET * 2,
       top: PREVIEW_INSET, bottom: height - PREVIEW_INSET,
     }
     const horizontalOffset = Math.min(geometry.span, frame.right - frame.left) / 2

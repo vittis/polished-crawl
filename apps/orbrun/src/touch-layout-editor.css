@@ -239,32 +239,29 @@
 .drawer-editor-reminder { margin: 8px 0 0; color: var(--ink-dim); font-size: 12px; }
 .drawer-preview {
   position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
   height: max(clamp(112px, 28dvh, 176px), calc(var(--drawer-preview-rail-height, 0px) + var(--drawer-toggle-size) + 2px));
   overflow: clip;
   border: 1px solid var(--edge);
   border-radius: 3px;
   background: var(--inset-grid);
 }
-.drawer-preview-tools {
-  --tb-w: 36px;
-  position: sticky;
-  top: 6px;
-  z-index: 4;
-  width: var(--tb-w);
-  margin: 6px 6px 0 auto;
-  display: grid;
-  gap: 4px;
-}
 .drawer-preview .drawer-preview-trash {
   display: grid;
   place-items: center;
+  position: sticky;
+  bottom: 6px;
+  z-index: 4;
+  width: 36px;
   height: 36px;
   min-height: 0;
+  margin: 0 6px 6px 0;
   padding: 0;
   color: var(--ink-dim);
 }
 .drawer-preview-trash:disabled { opacity: 0.55; cursor: default; }
-.drawer-preview-tools .shortcut-drawer-add:disabled { opacity: 0.25; cursor: default; }
 .drawer-preview .drawer-preview-trash:is(:enabled:hover, [data-drop-target]) {
   border-color: var(--danger);
   color: var(--danger);

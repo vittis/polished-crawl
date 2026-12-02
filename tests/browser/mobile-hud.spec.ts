@@ -665,8 +665,9 @@ test.describe('touch layout editor', () => {
     await toggle.press('Shift+Enter')
     await expect(editor.getByRole('tab', { name: 'Drawer', selected: true })).toBeFocused()
     await expect.poll(() => labels(preview)).toEqual(['Rest', 'Quaff', 'Map'])
-    const previewAdd = editor.getByRole('button', { name: 'Add shortcut' })
-    await expect(previewAdd).toBeInViewport()
+    const previewAdd = rail.locator('.shortcut-drawer-add')
+    await expect(preview.getByRole('button').last()).toHaveAccessibleName('Add shortcut')
+    await expect(previewAdd).not.toBeInViewport()
     await editor.getByRole('combobox', { name: 'Direction' }).selectOption('Left')
     const rest = await center(preview.getByRole('button', { name: 'Rest' }))
     const map = await center(preview.getByRole('button', { name: 'Map' }))
@@ -682,6 +683,9 @@ test.describe('touch layout editor', () => {
     await expect.poll(() => labels(preview)).toEqual(['Map', 'Quaff', 'Rest'])
 
     const initialStage = (await stage.boundingBox())!
+    const trash = (await editor.getByRole('button', { name: 'Remove shortcut' }).boundingBox())!
+    expect(initialStage.x + initialStage.width - trash.x - trash.width).toBeCloseTo(7, 0)
+    expect(initialStage.y + initialStage.height - trash.y - trash.height).toBeCloseTo(7, 0)
     const initialControls = await showAdd.boundingBox()
     const initialToggle = await center(previewToggle)
     await previewToggle.tap()
@@ -745,19 +749,21 @@ test.describe('touch layout editor', () => {
     const direction = editor.getByRole('combobox', { name: 'Direction' })
     const previewToggle = editor.getByRole('button', { name: 'Preview shortcuts' })
     const trash = editor.getByRole('button', { name: 'Remove shortcut' })
-    const add = editor.getByRole('button', { name: 'Add shortcut' })
+    const add = preview.getByRole('button', { name: 'Add shortcut' })
     const center = async (button: Locator) => {
       const box = (await button.boundingBox())!
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     }
     const shortHeight = (await stage.boundingBox())!.height
-    await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(preview.getByRole('button').last()).toHaveAccessibleName('Add shortcut')
+    await expect(add).not.toBeInViewport()
     await editor.getByRole('combobox', { name: 'Visible buttons' }).selectOption('8')
     for (const side of ['Up', 'Down']) {
       await direction.selectOption(side)
       await stage.scrollIntoViewIfNeeded()
       await expect.poll(async () => (await stage.boundingBox())!.height).toBeGreaterThan(shortHeight)
-      for (const button of await preview.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+      for (const button of await preview.locator('.drawer-shortcut').all()) await expect(button).toBeInViewport({ ratio: 1 })
+      await expect(add).not.toBeInViewport()
       const first = await center(preview.getByRole('button', { name: 'Rest' }))
       const last = await center(preview.getByRole('button', { name: 'Examine' }))
       expect((last.y - first.y) * (side === 'Up' ? -1 : 1)).toBeGreaterThan(0)
@@ -770,15 +776,19 @@ test.describe('touch layout editor', () => {
     const moved = await center(previewToggle)
     expect(moved.x).toBeGreaterThan(start.x)
     expect(moved.y).toBeLessThan(start.y + 100)
-    await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(add).not.toBeInViewport()
     await expect(preview.getByRole('button', { name: 'Examine' })).toBeInViewport({ ratio: 1 })
 
+    await add.scrollIntoViewIfNeeded()
+    await expect(add).toBeInViewport({ ratio: 1 })
     await add.tap()
     const picker = page.getByRole('dialog', { name: 'Add shortcut' })
     await picker.getByRole('searchbox').fill('memorise')
     await picker.getByRole('button', { name: 'Memorise spell M', exact: true }).tap()
     await expect(picker).toBeHidden()
     await expect(preview.getByRole('button', { name: 'Memorise spell' })).toBeVisible()
+    await expect(preview.getByRole('button').nth(8)).toHaveAccessibleName('Memorise spell')
+    await expect(preview.getByRole('button').last()).toHaveAccessibleName('Add shortcut')
 
     const map = preview.getByRole('button', { name: 'Map', exact: true })
     await map.scrollIntoViewIfNeeded()
