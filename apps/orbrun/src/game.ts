@@ -21,7 +21,7 @@ import { Chat } from './chat'
 import { CHARACTER_STATUS_TILE, commandTileId, monsterDescriptionText, Overlays, tileCanvas } from './overlays'
 import { directionKey, isSettingsSliderKey, isTextEntry, keydownMessage } from './keys'
 import { installFullscreenButton } from './fullscreen'
-import { settingsGlyph } from './glyphs'
+import { settingsGlyph, touchLayoutGlyph } from './glyphs'
 import { compassSector, isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
 import { MESSAGE_HISTORY_COMMAND, MUTATIONS_COMMAND, type CommandEntry } from './command-menu'
@@ -336,6 +336,9 @@ export class GameScreen {
   private spellBar: SpellBar
   private fullscreenButton?: HTMLButtonElement
   private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': 'Open system menu', title: 'System menu' }, settingsGlyph())
+  private editLayout = h('button', {
+    type: 'button', class: 'layout-launcher', hidden: true, title: 'Edit touch layout', 'aria-label': 'Edit touch layout', 'aria-haspopup': 'dialog',
+  }, touchLayoutGlyph())
   private systemMenuArt: Session['gamedata'] = null
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
@@ -361,7 +364,8 @@ export class GameScreen {
     const fullscreen = new AbortController()
     this.fullscreenButton = installFullscreenButton(this.root, fullscreen.signal)
     this.unsub.push(() => fullscreen.abort())
-    this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu)
+    this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu, this.editLayout)
+    this.editLayout.addEventListener('click', () => this.hud.openLayoutEditor('Tiles', undefined, () => this.editLayout))
     this.systemMenu.addEventListener('click', ev => {
       this.prepareInput()
       if (this.systemMenu.hidden || !this.canOpenSystemMenu()) return
@@ -478,7 +482,7 @@ export class GameScreen {
         this.inputActed()
         this.runner.execute(touchExtraAction(id, this.ctx))
       },
-    }, this.fullscreenButton)
+    })
     this.cancelCharacterPinch = this.hud.attachCharacterPanelPinch({
       scale: () => this.settings().pinchPanelText ? this.settings().characterPanelScale : null,
       range: CHARACTER_PANEL_SCALE,
@@ -860,8 +864,7 @@ export class GameScreen {
     const insets = this.grid.insets
     // Keep the default rail clear of the corner controls and any floor action.
     const drawerInset = floatingInteract ? TOUCH_BUTTON_H + 6 : this.fullscreenButton ? CORNER_CONTROL_SIZE + 2 * MOBILE_GAP : 0
-    const verticalDrawer = settings.shortcutDrawerDirection === 'Up' || settings.shortcutDrawerDirection === 'Down'
-    const drawerTopInset = verticalDrawer ? Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP) : drawerInset
+    const drawerTopInset = Math.max(drawerInset, CORNER_CONTROL_SIZE + 2 * MOBILE_GAP)
     this.hud.placeShortcutDrawer(phone?.portrait ? {
       left: Math.min(px.left + px.width, this.grid.width - insets.right) - PORTRAIT_SHORTCUT_DRAWER_RIGHT_INSET,
       top: Math.max(px.top, insets.top) + drawerTopInset,
@@ -873,7 +876,7 @@ export class GameScreen {
       stats: hideStats, sidebar: hideSidebar, messages: hideMessages, levelMap: mapView,
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
-      desktopMenu: manualDesktop, editTouchLayout: settings.hideEditTouchLayout,
+      desktopMenu: manualDesktop,
     }, characterScale, phone)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
@@ -1099,6 +1102,7 @@ export class GameScreen {
     this.overlays.placeLogInput(() => this.hud.logRect())
     this.root.classList.toggle('spectating', this.session.watching)
     this.systemMenu.hidden = !this.canOpenSystemMenu()
+    this.editLayout.hidden = this.systemMenu.hidden || settings.hideEditTouchLayout || touch?.mode !== 'command' || !touch.labels.length
     const menuArt = this.session.watching ? null : this.session.gamedata
     if (menuArt !== this.systemMenuArt) {
       this.systemMenuArt = menuArt
@@ -2147,7 +2151,7 @@ export class GameScreen {
       this.messageTap = null
       this.cancelMoveSwipe()
     }
-    if (t?.closest('.fullscreen-control, .system-menu-button')) return
+    if (t?.closest('.fullscreen-control, .system-menu-button, .layout-launcher')) return
     this.wake()
     this.pointerClosed = false
     // a finger anywhere (a menu's row, a prompt's chip) is the finger speaking: the touch bar comes up for it

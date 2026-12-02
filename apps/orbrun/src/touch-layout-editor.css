@@ -35,7 +35,7 @@
   min-height: 44px;
   cursor: pointer;
 }
-.touch-layout-editor :focus-visible, :is(.layout-launcher, .shortcut-drawer button):focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+.touch-layout-editor :focus-visible, .shortcut-drawer button:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
 .touch-layout-editor header {
   display: flex;
   align-items: center;

@@ -98,7 +98,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, previewLabel, mock,
       h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar'),
-      h('p', { class: 'panels-preview-hint' }, 'Hold a handle and drag it onto another panel to swap positions. You can also select two handles.'),
+      h('p', { class: 'panels-preview-hint' }, 'Drag a handle onto another panel to swap positions, or select two handles.'),
       h('p', { class: 'panels-preview-hint' }, 'Scroll the character panel sideways or vertically, and the spell bar sideways to see more.')),
     h('div', { class: 'panels-scales' },
       h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel'), scaleControls,
@@ -130,7 +130,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     statPreview.style.fontSize = characterPanelScale + 'em'
     statPreview.style.setProperty('--preview-row', statsRow + 'px')
     statPreview.style.height = portraitStatsHeight(availableHeight, statsRow, compact.checked) + 'px'
-    const statsWidth = Math.floor(statPreview.clientWidth / (advance * Math.max(1, characterPanelScale)))
+    const statsWidth = Math.floor(statPreview.clientWidth / (advance * (compact.checked ? characterPanelScale : Math.max(1, characterPanelScale))))
     const stats = statsRows(state.player, state.options, {}, statsWidth, 0, false, true, compact.checked)
     statPreview.replaceChildren(...stats.rows.map(row => paintRow(row)))
     logPreview.style.fontSize = messageLogScale + 'em'

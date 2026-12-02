@@ -35,6 +35,13 @@ export function fullscreenGlyph(): SVGSVGElement {
   return svg(24, 24, n('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }))
 }
 
+export function touchLayoutGlyph(): SVGSVGElement {
+  return svg(24, 24, n('path', {
+    d: 'M7 9a5 5 0 0 1 10 0M12 16V9a1.5 1.5 0 0 1 3 0v4.5l3.1.7a2.4 2.4 0 0 1 1.9 2.4V18a4 4 0 0 1-4 4h-2.3a4 4 0 0 1-2.8-1.1L7.4 17.5a1.5 1.5 0 0 1 2-2.2l2.6 2.1',
+    fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+  }))
+}
+
 export function backGlyph(): SVGSVGElement {
   return svg(24, 24, n('path', { d: 'M9 5 3 11l6 6v-4h7a3 3 0 0 1 3 3v3h3v-3a6 6 0 0 0-6-6H9Z', fill: 'currentColor' }))
 }

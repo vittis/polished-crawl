@@ -448,9 +448,8 @@ test.describe('touch layout editor', () => {
     const spellbar = (await rail.boundingBox())!
     const messages = (await log.boundingBox())!
     const controls = (await page.locator('.touchbar.split').boundingBox())!
-    const launcher = (await open.boundingBox())!
     expect(spellbar.x).toBeGreaterThan(messages.x)
-    expect(spellbar.x + spellbar.width).toBeLessThan(launcher.x)
+    expect(spellbar.x + spellbar.width).toBeCloseTo(messages.x + messages.width)
     expect(spellbar.y).toBeGreaterThanOrEqual(messages.y + messages.height - 1)
     expect(spellbar.y + spellbar.height).toBeLessThan(controls.y)
 
@@ -539,7 +538,6 @@ test.describe('touch layout editor', () => {
     expect(source.x).toBeLessThan(destination.x)
     const device = await page.context().newCDPSession(page)
     await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: source.x + source.width / 2, y: source.y + source.height / 2 }] })
-    await expect(editor.locator('[data-panel="character"]')).toHaveClass(/panel-dragging/)
     await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: destination.x + destination.width / 2, y: destination.y + destination.height / 2 }] })
     await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     expect((await statPreview.boundingBox())!.x).toBeGreaterThan((await logPreview.boundingBox())!.x)
@@ -670,7 +668,7 @@ test.describe('touch layout editor', () => {
     })
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const deck = page.locator('.command-deck')
-    const open = deck.getByRole('button', { name: 'Edit touch layout' })
+    const open = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     await open.tap()
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const preview = editor.getByRole('group', { name: 'Button positions' })
@@ -881,7 +879,7 @@ test.describe('touch layout editor', () => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const toggle = page.getByRole('button', { name: 'Shortcuts', exact: true })
     const slots = page.getByRole('group', { name: 'Canvas shortcuts' })
-    const edit = page.locator('.touchbar').getByRole('button', { name: 'Edit touch layout' })
+    const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const drawerTab = editor.getByRole('tab', { name: 'Drawer', exact: true })
     const select = editor.getByRole('combobox', { name: 'Shortcut drawer direction' })
@@ -1030,7 +1028,7 @@ test.describe('touch layout editor', () => {
     expect(await sent()).toEqual([autoExplore, map])
     await mapState(UiState.NORMAL)
 
-    await tile('Edit touch layout').tap()
+    await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
     const editor = page.getByRole('dialog', { name: 'Edit touch layout' })
     const button = (name: string) => editor.getByRole('button', { name, exact: true })
     await button('Top left, Skills').tap()
@@ -1116,7 +1114,7 @@ test.describe('touch layout editor', () => {
       expect(fight.height).toBe(2 * skills.height + 4)
       expect(fight.y + fight.height).toBeLessThanOrEqual(viewport.height)
 
-      await button('Edit touch layout').tap()
+      await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
       const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
       await dialog.getByRole('tab', { name: 'Size' }).tap()
       await expect(dialog.getByRole('slider', { name: 'Button height' })).toHaveAttribute('aria-valuetext', '200%')
@@ -1136,7 +1134,7 @@ test.describe('touch layout editor', () => {
     const button = (name: string) => controls.getByRole('button', { name, exact: true })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const openSize = async () => {
-      await button('Edit touch layout').tap()
+      await page.getByRole('button', { name: 'Edit touch layout', exact: true }).tap()
       await dialog.getByRole('tab', { name: 'Size' }).tap()
     }
     const swap = dialog.getByRole('checkbox', { name: 'Swap D-pad and actions' })
@@ -1184,7 +1182,7 @@ test.describe('touch layout editor', () => {
   test('shares control size between the editor and Interface settings across rotation', async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const controls = page.locator('.touchbar.command-deck')
-    const edit = controls.getByRole('button', { name: 'Edit touch layout' })
+    const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const size = dialog.getByRole('tab', { name: 'Size' })
     const movement = 'D-pad width', actions = 'Action grid width', height = 'Button height'
@@ -1304,12 +1302,11 @@ test.describe('touch layout editor', () => {
     const edit = page.getByRole('button', { name: 'Edit touch layout' })
     const toggle = page.getByRole('button', { name: 'Hide in-game editor button next', exact: true })
     const stats = page.locator('.hud .stats')
-    const examine = page.locator('.touchbar.command-deck').getByRole('button', { name: 'Examine', exact: true })
+    const menu = page.getByRole('button', { name: 'Open system menu' })
     await expect(edit).toBeVisible()
-    const [sheet, icon, command] = await Promise.all([stats.boundingBox(), edit.boundingBox(), examine.boundingBox()])
-    expect(sheet!.x + sheet!.width).toBeCloseTo(command!.x + command!.width)
-    expect(icon!.x + icon!.width).toBeCloseTo(command!.x + command!.width)
-    expect(icon!.y + icon!.height + 4).toBeCloseTo(command!.y)
+    const [sheet, icon, system] = await Promise.all([stats.boundingBox(), edit.boundingBox(), menu.boundingBox()])
+    expect(icon!.x + icon!.width).toBeCloseTo(system!.x)
+    expect(icon!.y).toBeCloseTo(system!.y)
     await openTouchHudSettings(page)
     await toggle.tap()
     await page.reload()
@@ -1346,7 +1343,7 @@ test.describe('touch layout editor', () => {
     })
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const hud = page.locator('.touchbar.split')
-    const edit = hud.getByRole('button', { name: 'Edit touch layout' })
+    const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const select = dialog.getByRole('combobox', { name: 'Layout preset' })
     const button = (name: string) => dialog.getByRole('button', { name, exact: true })
@@ -1412,7 +1409,7 @@ test.describe('touch layout editor', () => {
   test('retains split tile assignments, saves the arrangement and deletes only personal presets', async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const controls = page.locator('.touchbar.command-deck')
-    const edit = controls.getByRole('button', { name: 'Edit touch layout' })
+    const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const button = (name: string) => dialog.getByRole('button', { name, exact: true })
     const select = dialog.getByRole('combobox', { name: 'Layout preset' })
@@ -1470,7 +1467,7 @@ test.describe('touch layout editor', () => {
     await page.goto('/testbed/map-lifecycle.html?mobile-hud')
     await ready()
     const hud = page.locator('.touchbar.split')
-    const edit = hud.getByRole('button', { name: 'Edit touch layout' })
+    const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
     const button = (name: string) => dialog.getByRole('button', { name, exact: true })
     const search = dialog.getByRole('searchbox')
@@ -1671,9 +1668,7 @@ test.describe('short landscape on a wide touch device', () => {
     const dpad = (await controls.getByRole('button', { name: 'Southeast' }).boundingBox())!
     const commands = (await controls.getByRole('button', { name: 'Explore' }).boundingBox())!
     expect(badge.x).toBeGreaterThan(dpad.x + dpad.width)
-    const edit = (await controls.getByRole('button', { name: 'Edit touch layout' }).boundingBox())!
-    expect(badge.x + badge.width).toBeLessThan(edit.x)
-    expect(edit.x + edit.width).toBeLessThan(commands.x)
+    expect(badge.x + badge.width).toBeLessThan(commands.x)
     await page.evaluate(() => window.__orbrunMapLifecycle.receive({
       msg: 'chat', sender: 'Edda', content: '<span class="chat_msg">Nice find!</span>',
     }))
@@ -1838,6 +1833,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const nearby = page.locator('.hud .monsters')
       const controls = page.locator('.touchbar.split')
       const cog = page.getByRole('button', { name: 'Open system menu' })
+      const layoutEditor = page.getByRole('button', { name: 'Edit touch layout', exact: true })
       const commands = ['Explore', 'Fight', 'Skills', 'Examine', 'Gear', 'Map']
       const button = (name: string) => controls.getByRole('button', { name, exact: true })
       const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
@@ -1847,6 +1843,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       await expect(loading.getByRole('status')).toHaveText('Loading game data…')
       await expect(stats).toBeHidden()
       await expect(cog).toBeHidden()
+      await expect(layoutEditor).toBeHidden()
       expect((await loading.boundingBox())!.height).toBe(viewport.height)
       await page.evaluate(() => window.__orbrunMapLifecycle.ready())
       await expect(loading).toBeHidden()
@@ -1871,6 +1868,9 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         const map = (await button('Map').boundingBox())!
         const menu = (await cog.boundingBox())!
         const fullscreen = (await page.getByRole('button', { name: 'Enter fullscreen' }).boundingBox())!
+        const editor = (await layoutEditor.boundingBox())!
+        expect(editor.x + editor.width).toBeCloseTo(fullscreen.x)
+        expect(editor.y).toBeCloseTo(fullscreen.y)
         expect(menu.y).toBe(insets.top + 4)
         expect(view.y).toBe(0)
         expect(sheet.x).toBeGreaterThanOrEqual(insets.left)
@@ -1887,7 +1887,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         } else {
           const list = (await nearby.boundingBox())!
           expect(menu.x + menu.width + 4).toBeCloseTo(sheet.x)
-          expect(messages.x + messages.width).toBeLessThan(menu.x)
+          expect(messages.x + messages.width).toBeLessThan(editor.x)
           expect(fullscreen).toMatchObject({ x: menu.x, y: menu.y + menu.height })
           expect(view.width).toBeGreaterThan(width / 2)
           expect(messages.y + messages.height).toBeLessThan(height / 2)
@@ -1900,7 +1900,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
             const rect = span.getBoundingClientRect()
             return buttons.some(button => rect.top < button.y + button.height && rect.bottom > button.y &&
               rect.left < button.x + button.width && rect.right > button.x)
-          }), [menu, fullscreen])
+          }), [menu, fullscreen, editor])
           expect(covered).toBe(false)
         }
         for (const name of [...commands, 'Wait', 'Northwest', 'Northeast', 'Southwest', 'Southeast']) {
@@ -1986,7 +1986,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         await receive({ msg: 'input_mode', mode: MouseMode.COMMAND })
         await expect(button('Fire')).toBeVisible()
       }
-      const edit = button('Edit touch layout')
+      const edit = page.getByRole('button', { name: 'Edit touch layout', exact: true })
       const dialog = page.getByRole('dialog', { name: 'Edit touch layout' })
       const assignFire = async () => {
         await edit.tap()
@@ -2160,9 +2160,6 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
             expect(shortcuts.x).toBeCloseTo(actions.x, 0)
             expect(shortcuts.x + shortcuts.width).toBeCloseTo(examine.x + examine.width, 0)
             expect(shortcuts.y + shortcuts.height).toBeLessThan(compass.y)
-            const edit = (await page.getByRole('button', { name: 'Edit touch layout' }).boundingBox())!
-            expect(edit.y + edit.height).toBeCloseTo(compass.y + compass.height)
-            expect(edit.x + edit.width).toBeLessThan(actions.x)
             if (wide) {
               await page.getByRole('link', { name: 'Show chat' }).tap()
               await expect(page.locator('.chat')).toBeVisible()

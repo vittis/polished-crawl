@@ -1,6 +1,6 @@
 import type { TouchPanel } from './settings'
 
-type PanelDrag = { handle: HTMLElement; from: HTMLElement; pointer: number; x: number; y: number; ready: boolean; timer?: number }
+type PanelDrag = { handle: HTMLElement; from: HTMLElement; pointer: number; x: number; y: number; moved: boolean }
 
 /** Confine dragging to the handles so the contents keep their native scrolling. */
 export function touchPanelReorder(root: HTMLElement, swap: (from: TouchPanel, to: TouchPanel) => void) {
@@ -25,7 +25,6 @@ export function touchPanelReorder(root: HTMLElement, swap: (from: TouchPanel, to
     const active = drag
     if (!active) return
     drag = undefined
-    clearTimeout(active.timer)
     active.from.classList.remove('panel-dragging')
     if (active.handle.hasPointerCapture(active.pointer)) active.handle.releasePointerCapture(active.pointer)
     const to = target
@@ -37,32 +36,23 @@ export function touchPanelReorder(root: HTMLElement, swap: (from: TouchPanel, to
     const handle = (ev.target as Element).closest<HTMLElement>('.panel-drag-handle')
     if (!handle || !ev.isPrimary || ev.button !== 0 || drag) return
     const from = handle.closest<HTMLElement>('[data-panel]')!
-    const active: PanelDrag = { handle, from, pointer: ev.pointerId, x: ev.clientX, y: ev.clientY, ready: false }
-    drag = active
+    drag = { handle, from, pointer: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false }
     suppressClick = false
+    from.classList.add('panel-dragging')
     handle.setPointerCapture(ev.pointerId)
-    if (ev.pointerType === 'touch') active.timer = window.setTimeout(() => {
-      if (drag !== active) return
-      active.ready = true
-      suppressClick = true
-      select()
-      from.classList.add('panel-dragging')
-    }, 250)
   })
   root.addEventListener('pointermove', ev => {
     if (!drag || ev.pointerId !== drag.pointer) return
-    if (!drag.ready) {
-      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return
+    if (!drag.moved) {
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 4) return
       suppressClick = true
-      if (ev.pointerType === 'touch') return finish()
-      drag.ready = true
+      drag.moved = true
       select()
-      drag.from.classList.add('panel-dragging')
     }
     const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-panel]')
     highlight(hit && hit !== drag.from && root.contains(hit) ? hit : undefined)
   })
-  root.addEventListener('pointerup', ev => { if (drag?.pointer === ev.pointerId) finish(drag.ready) })
+  root.addEventListener('pointerup', ev => { if (drag?.pointer === ev.pointerId) finish(drag.moved) })
   root.addEventListener('pointercancel', ev => { if (drag?.pointer === ev.pointerId) finish() })
   root.addEventListener('lostpointercapture', ev => { if (drag?.pointer === ev.pointerId) finish() })
   root.addEventListener('contextmenu', ev => {

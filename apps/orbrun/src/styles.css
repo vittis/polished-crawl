@@ -1621,7 +1621,12 @@ a.item.beside {
   --fullscreen-right: calc(env(safe-area-inset-right, 0px) + 4px);
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button) {
+.game { --fullscreen-slot: 0px; }
+.game:has(> .fullscreen-control:not([hidden])) { --fullscreen-slot: var(--fullscreen-size); }
+
+button.fullscreen-control,
+.game > .layout-launcher,
+.game:is(.phone, .touch-dungeon) > .system-menu-button {
   position: absolute;
   top: calc(max(env(safe-area-inset-top, 0px), var(--fullscreen-view-top, 0px)) + 4px);
   right: max(var(--fullscreen-right), calc(var(--fullscreen-view-right, 0px) + 4px));
@@ -1640,12 +1645,12 @@ a.item.beside {
   pointer-events: auto;
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button):is(:focus-visible, :active) {
+:is(button.fullscreen-control, .game > .layout-launcher, .game:is(.phone, .touch-dungeon) > .system-menu-button):is(:focus-visible, :active) {
   background: rgb(0 0 0 / 75%);
   color: #efd28c;
 }
 
-:is(button.fullscreen-control, .game:is(.phone, .touch-dungeon) > .system-menu-button):focus-visible {
+:is(button.fullscreen-control, .game > .layout-launcher, .game:is(.phone, .touch-dungeon) > .system-menu-button):focus-visible {
   outline: 2px solid #efd28c;
   outline-offset: 1px;
 }
@@ -1661,6 +1666,17 @@ a.item.beside {
   right: calc(var(--fullscreen-right) + var(--fullscreen-size));
 }
 
+.game > .layout-launcher {
+  right: calc(max(var(--fullscreen-right), var(--fullscreen-view-right, 0px) + 4px) + var(--fullscreen-slot));
+  font-size: 20px;
+  touch-action: manipulation;
+}
+
+.game.touch-dungeon > .layout-launcher {
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  right: calc(var(--fullscreen-right) + var(--fullscreen-size) + var(--fullscreen-slot));
+}
+
 .game.touch-dungeon > :is(.system-menu-button, .fullscreen-control) {
   font-size: 18px;
 }
@@ -1672,6 +1688,12 @@ a.item.beside {
 
 .game.touch-landscape > .fullscreen-control {
   top: calc(env(safe-area-inset-top, 0px) + var(--fullscreen-size) + 4px);
+}
+
+.game.touch-landscape > .layout-launcher {
+  top: calc(env(safe-area-inset-top, 0px) + var(--fullscreen-slot) + 4px);
+  left: calc(var(--landscape-controls-left) - var(--fullscreen-size));
+  right: auto;
 }
 
 .game:not(.phone, .touch-dungeon) > .system-menu-button {
@@ -1693,7 +1715,7 @@ a.item.beside {
 .game.manual-desktop > .system-menu-button {
   top: calc(max(env(safe-area-inset-top, 0px), var(--desktop-menu-top, 0px)) + 4px);
 }
-:is(button.fullscreen-control, .game > .system-menu-button)[hidden] {
+:is(button.fullscreen-control, .game > .system-menu-button, .game > .layout-launcher)[hidden] {
   display: none;
 }
 /* Use the action-panel placeholder's compact frame inside the touch target. */
@@ -2535,43 +2557,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .touchbar.command-deck {
   --action-columns: 4;
-  --launcher-bottom: calc(100% + var(--mobile-gap));
-  --launcher-right: 0px;
 }
-.touchbar.command-deck.edit-in-gap {
-  --launcher-bottom: 0px;
-  --launcher-right: calc(var(--mobile-right-bank) + var(--mobile-gap));
-}
-.touchbar.command-deck.landscape.swapped.edit-in-gap > .layout-launcher {
-  left: calc(var(--mobile-actions) + var(--mobile-gap));
-  right: auto;
-}
-.touchbar > .layout-launcher {
-  position: absolute;
-  right: var(--launcher-right);
-  bottom: var(--launcher-bottom);
-  width: var(--tb-h);
-  height: var(--tb-h);
-  display: grid;
-  place-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--ink-dim);
-  touch-action: manipulation;
-}
-/* The small mark sits inside a full-size touch target. */
-.layout-mark {
-  display: grid;
-  width: 18px;
-  height: 13px;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: 4px 7px;
-  gap: 2px;
-}
-.layout-mark i { border-radius: 1px; background: currentColor; opacity: .8; }
-.layout-mark i:nth-last-child(-n+2) { grid-column: span 2; border-radius: 1.5px; opacity: 1; }
-.touchbar > .layout-launcher[hidden] { display: none; }
-.touchbar > .layout-launcher:active { color: var(--gold-bright); }
 .hud > .shortcut-drawer {
   --drawer-duration: 180ms;
   --drawer-button-bg: rgb(10 10 14 / 65%);
@@ -2877,9 +2863,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.split.landscape.swapped:not(.dock-interact) .tb.touch-interact {
   left: calc(var(--mobile-actions) + var(--mobile-gap));
   right: auto;
-}
-.touchbar.split.landscape.edit-in-gap:not(.dock-interact):has(> .layout-launcher) .tb.touch-interact {
-  bottom: calc(var(--mobile-row-height) + var(--mobile-gap));
 }
 .touchbar.command-deck .primary-slot, .layout-preview .primary-slot {
   gap: 6px;
