@@ -24,7 +24,7 @@ const TALL_PORTRAIT_HEIGHT = 680
 
 export type MobileDungeon = ReturnType<typeof mobileDungeonLayout>
 export type TouchPanelSettings = Pick<Settings, 'touchPanelLayout' | 'touchPanelAreaWidth' | 'touchPanelOrder' |
-  'compactCharacterPanel' | 'characterPanelScale' | 'messageLogScale' | 'messageLines'>
+  'compactCharacterPanel' | 'characterPanelScale' | 'touchCharacterPanelWidth' | 'touchCharacterPanelRows' | 'messageLogScale' | 'messageLines'>
 export type TouchPanelPreview = (settings: TouchPanelSettings, spellHeight: number) => MobileDungeon | undefined
 
 export function portraitMessageRows(height: number) {
@@ -36,13 +36,18 @@ function visibleStatsHeight(room: number, row: number, maxRows: number) {
   return rows * row + MOBILE_GAP
 }
 
-export function portraitStatsHeight(usableHeight: number, row: number, compact = false) {
-  return visibleStatsHeight(usableHeight * 0.22, row, compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS)
+export function portraitStatsHeight(usableHeight: number, row: number, compact: boolean, custom?: { rows: number; aboveControls: number; reserved: number }) {
+  const room = custom ? portraitPanelRoom(usableHeight, custom.aboveControls) - custom.reserved : usableHeight * 0.22
+  return visibleStatsHeight(room, row, custom?.rows ?? (compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS))
+}
+
+function portraitPanelRoom(usableHeight: number, aboveControls: number) {
+  const dungeonRoom = Math.min(3 * TOUCH_BUTTON_H, usableHeight / 4)
+  return aboveControls - 2 * MOBILE_GAP - dungeonRoom
 }
 
 export function portraitMessageCapacity(usableHeight: number, aboveControls: number, reserved: number, rowHeight: number) {
-  const dungeonRoom = Math.min(3 * TOUCH_BUTTON_H, usableHeight / 4)
-  return Math.floor((aboveControls - 2 * MOBILE_GAP - dungeonRoom - reserved) / rowHeight)
+  return Math.floor((portraitPanelRoom(usableHeight, aboveControls) - reserved) / rowHeight)
 }
 
 interface MobileHudOptions {
@@ -58,6 +63,8 @@ interface MobileHudOptions {
   panelWidthPercent: number
   panelOrder: readonly TouchPanel[]
   compactCharacterPanel: boolean
+  characterWidthPercent: number
+  characterRows: number
   spellHeight: number
   characterScale: number
   messageScale: number
@@ -178,13 +185,23 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
   const statsFont = text.fs * characterScale
   const statsRow = text.ch * characterScale
-  const statsCols = Math.floor(sheetWidth / (text.cw * (compact ? characterScale : Math.max(1, characterScale))))
+  const statsWidth = sheetWidth * options.characterWidthPercent / 100
+  const statsCols = Math.floor(statsWidth / (text.cw * characterScale))
   const messageFont = text.fs * messageScale
   const messageRow = text.ch * messageScale
+  const portraitAutoLines = portraitMessageRows(usableHeight)
+  const logColumn = leftPanels.includes('messages') ? leftPanels : rightPanels
+  const statsColumn = leftPanels.includes('character') ? leftPanels : rightPanels
+  // Keep room for attached spells and the log's automatic height or its first requested row.
+  const reservedLogRows = Math.min(msgRows, options.autoMessageLines ? portraitAutoLines : 1)
+  const reservedForStats = (statsColumn.includes('spells') ? spellHeight : 0)
+    + (statsColumn.includes('messages') ? reservedLogRows * messageRow + MOBILE_GAP + interactRoom : 0)
+  const requestedStatsSize = options.characterRows ? { rows: options.characterRows, aboveControls: barTop - top, reserved: reservedForStats } : undefined
   // In landscape the map and list share one row below the scrollable character sheet.
   const sidebarHeight = minimap ? Math.min(mapHeight, (contentBottom - top) / 2) : monsters ? MONSTER_ROW : 0
   const statsRoom = contentBottom - top - (sidebarHeight ? sidebarHeight + MOBILE_GAP : 0)
-  const statsHeight = !stats ? 0 : portrait ? portraitStatsHeight(usableHeight, statsRow, compact) : visibleStatsHeight(statsRoom, statsRow, compact ? COMPACT_STATS_ROWS : 8)
+  const statsHeight = !stats ? 0 : portrait ? portraitStatsHeight(usableHeight, statsRow, compact, requestedStatsSize)
+    : visibleStatsHeight(statsRoom, statsRow, options.characterRows || (compact ? COMPACT_STATS_ROWS : 8))
   const editorWidth = touch && !options.hideEditTouchLayout ? CORNER_CONTROL_SIZE : 0
   const controlsWidth = (1 + Number(fullscreen)) * CORNER_CONTROL_SIZE + editorWidth
   const controlsLeft = statLeft - CORNER_CONTROL_SIZE - MOBILE_GAP
@@ -202,10 +219,9 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const messageCols = Math.floor(messageWidth / (text.cw * messageScale)) + Number(portrait)
   const landscapeLogRoom = aboveCompass - (panelBesideLog ? 0 : minimumPanelHeight)
   const landscapeLines = Math.floor(landscapeLogRoom / messageRow)
-  const logColumn = leftPanels.includes('messages') ? leftPanels : rightPanels
   // Leave room for the dungeon and any panels stacked with the log, measured at the chosen text scale.
   const reserved = interactRoom + (logColumn.includes('character') ? statsHeight : 0) + (logColumn.includes('spells') ? spellHeight : 0)
-  const autoLines = portrait ? portraitMessageRows(usableHeight)
+  const autoLines = portrait ? portraitAutoLines
     : minimumPanelHeight > 0 && !panelBesideLog ? Math.min(3, landscapeLines) : 3
   const availableLines = portrait ? portraitMessageCapacity(usableHeight, barTop - top, reserved, messageRow) : landscapeLines
   const lines = Math.max(1, Math.min(msgRows, options.autoMessageLines ? autoLines : availableLines))
@@ -244,7 +260,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const referenceHeight = Math.min(height, host.smallViewportHeight || height)
   const referenceUsable = referenceHeight - GUTTER
   const fitPanelHeights = {
-    character: Math.min(referenceUsable * 0.22, (compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS) * statsRow + MOBILE_GAP),
+    character: requestedStatsSize ? statsHeight : Math.min(referenceUsable * 0.22, (compact ? COMPACT_STATS_ROWS : PORTRAIT_STATS_ROWS) * statsRow + MOBILE_GAP),
     messages: (options.autoMessageLines ? portraitMessageRows(referenceUsable) : lines) * messageRow,
     spells: Math.max(MOBILE_SPELL_HEIGHT, spellHeight),
   }
@@ -261,7 +277,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
     band: rect(0, 0, 0, 0),
     clear: portrait ? view : rect(0, top, dungeonRight, height - top),
     messages: rect(messageLeft - messageGutter, logTop, messageWidth + messageGutter, messageHeight),
-    stats: rect(sheetLeft, sheetTop, sheetWidth, statsHeight),
+    stats: rect(sheetLeft, sheetTop, statsWidth, statsHeight),
     sidebar: portrait
       ? rect(left, portraitSidebarTop, Math.min(panelWidth, 180, usableWidth / 2), Math.min(portraitSidebarRoom, portraitMapHeight + portraitListRoom))
       : rect(statLeft, top + statsHeight, statWidth, contentBottom - top - statsHeight - MOBILE_GAP),
@@ -284,7 +300,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   )
   const landscapeShortcuts = drawerInGap ? { left: drawerLeft, top: drawerTop, bottom } : null
   return {
-    cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, messageWidth, lines,
+    cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, statsHeight, compactCharacterPanel: compact, messageFont, messageRow, messageCols, messageGutter, messageWidth, lines,
     left, right, bottom, barTop, rowHeight, dpadWidth: banks.movement, actionWidth: banks.actions, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
     sidebarChatHeight, chatLauncher, actionPanel, controlsLeft, dockLeft, dockInteract, landscapeShortcuts,
     interactBottom: dockInteract ? barTop - spellTop + MOBILE_GAP : portrait ? barTop - viewHeight + 6 : MOBILE_GAP,

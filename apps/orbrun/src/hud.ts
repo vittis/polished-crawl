@@ -682,7 +682,7 @@ export class Hud {
     this.touchbarH = null
     const statsOnRight = cells.stats.x > cells.view.x
     const maxStatsWidth = mobile ? cells.stats.w : host.grid.cols
-    const statsWidth = Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
+    const statsWidth = mobile ? cells.stats.w : Math.min(maxStatsWidth, cells.stats.w * characterPanelScale)
     this.statsCols = Math.max(0, mobile?.statsCols ?? Math.min(cells.stats.w, maxStatsWidth / characterPanelScale) - (cells.stackedDesktop ? 2 : 0))
     const statsX = cells.stats.x + (!mobile && (statsOnRight || cells.stackedDesktop) ? cells.stats.w - statsWidth : 0)
     const statsRect = { ...cells.stats, x: statsX, w: statsWidth }

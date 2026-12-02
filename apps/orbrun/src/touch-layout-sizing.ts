@@ -6,11 +6,11 @@ import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
 import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
 
-export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string, onInput?: (value: number) => void) {
+export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string | ((value: number) => string), onInput?: (value: number) => void) {
   const input = h('input', { type: 'range', ...range, value })
   const readout = h('span', { class: 'size-value', 'aria-hidden': 'true' })
   function refresh() {
-    const text = input.value + unit
+    const text = typeof unit === 'function' ? unit(input.valueAsNumber) : input.value + unit
     readout.textContent = text
     input.setAttribute('aria-valuetext', text)
   }
