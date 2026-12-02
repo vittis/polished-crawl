@@ -49,11 +49,13 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
-  const previewSpellBar = spells.hasSpells ? null : h('input', { type: 'checkbox', onchange: () => {
+  let showSpellBarOverride: boolean | undefined
+  const previewSpellBar = h('input', { type: 'checkbox', onchange: () => {
+    showSpellBarOverride = previewSpellBar.checked
     cancelDrag()
     refresh()
   } })
-  const previewSpellBarOption = previewSpellBar && h('label', { class: 'panels-preview-toggle' }, previewSpellBar, 'Preview spell bar')
+  const previewSpellBarOption = h('label', { class: 'panels-preview-toggle' }, previewSpellBar, 'Preview spell bar')
   const compact = h('input', { type: 'checkbox', checked: initial.compactCharacterPanel, onchange: refresh })
   const measure = h('span', { class: 'panels-mock-measure', 'aria-hidden': 'true' })
   const previewLabel = h('h3', { id: 'touch-panels-preview-caption', class: 'panels-section-title' }, 'Portrait preview')
@@ -196,7 +198,8 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const state = useSample ? (sample ??= sampleCharacter()) : current
     const hasStatusLights = state.player.status.some(status => status.light)
     const player = hasStatusLights ? state.player : { ...state.player, status: [...state.player.status, ...sampleStatuses] }
-    const showSpellBar = spells.hasAttachedSpells || !!previewSpellBar?.checked
+    const showSpellBar = showSpellBarOverride ?? spells.hasAttachedSpells
+    previewSpellBar.checked = showSpellBar
     const spellHeight = showSpellBar ? spells.previewHeight + MOBILE_GAP : 0
     const settings = { ...draft, touchPanelLayout: layout, touchPanelOrder: order, compactCharacterPanel: compact.checked }
     const display = (!useSample ? panelLayout?.(settings, spellHeight) : undefined) ?? referenceLayout(settings, spellHeight, state.messages.paneHeight)
