@@ -338,7 +338,7 @@ export class GameScreen {
   private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': 'Open system menu', title: 'System menu' }, settingsGlyph())
   private editLayout = h('button', {
     type: 'button', class: 'layout-launcher', hidden: true, title: 'Edit touch layout', 'aria-label': 'Edit touch layout', 'aria-haspopup': 'dialog',
-  }, touchLayoutGlyph(), h('span', { 'aria-hidden': 'true' }, 'Layout'))
+  }, touchLayoutGlyph())
   private systemMenuArt: Session['gamedata'] = null
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
