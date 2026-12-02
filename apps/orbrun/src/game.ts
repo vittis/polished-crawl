@@ -776,14 +776,14 @@ export class GameScreen {
     const panelButtons = panelCell && !portrait && o.action_panel_show !== false ? this.hud.panelButtonCount(st) : 0
     const panelVertical = o.action_panel_orientation === 'vertical'
     const floatingInteract = mapView ? this.mapFloatingInteract : this.hud.floatingInteract
-    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, floatingInteract].join(',')
+    const key = [g.cols, g.rows, g.cw, g.ch, g.ox, g.oy, msgRows, characterReady, mapView, hideSidebar, hideMessages, window.devicePixelRatio, barRows, beside, this.grid.phone, layout, fitSpan, manualDesktop, minimap, rcMapPixels, spellHeight, characterScale, settings.messageLogScale, settings.showCharacterPortrait, settings.showActionPanel, monsters, touch, watching, this.grid.width, this.grid.height, this.grid.insets.bottom, this.grid.smallViewportHeight, panelCell, panelButtons, panelVertical, settings.touchControlHeight, settings.touchMovementWidth, settings.touchActionsWidth, settings.swapTouchControls, settings.hideEditTouchLayout, settings.touchPanelLayout, floatingInteract].join(',')
     if (!force && key === this.layoutKey) return
     this.layoutKey = key
     this.root.classList.toggle('touch-dungeon', mobile)
     this.root.classList.toggle('manual-desktop', manualDesktop)
     const phone = mobile ? mobileDungeonLayout(this.grid, layout, {
       stats: characterReady, monsters, minimap, touch, msgRows, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
-      spellHeight, characterScale, panelLayout: settings.touchPanelLayout,
+      spellHeight, characterScale, messageScale: settings.messageLogScale, panelLayout: settings.touchPanelLayout,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : null
     this.root.classList.toggle('touch-landscape', !!phone && !phone.portrait)
@@ -2179,7 +2179,7 @@ export class GameScreen {
         this.messageTap = { id: ev.pointerId, drag: new PointerDrag(true, { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }) }
       }
       if (touch && ev.isPrimary && this.canSwipeMove() && t && this.root.contains(t) && !this.chat.owns(t) &&
-          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .chip, .action-panel, .perf, .popup, .osk')) {
+          !t.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable], [data-status-description], .scrollable-character-panel, .chip, .action-panel, .perf, .popup, .osk')) {
         this.moveSwipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
       }
       return

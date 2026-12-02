@@ -422,7 +422,7 @@ export function spellLayoutPanel({
     get hasAttachedSpells() { return !prefs.detached && spells.length > 0 },
     dockedPreview() {
       const size = spellSize(prefs, true)
-      const track = h('div', { class: 'spell-track' },
+      const track = h('div', { class: 'spell-track', tabindex: 0, 'aria-label': 'Scroll spell shortcuts' },
         !spells.length
           ? ['CMD_CAST_SPELL', 'CMD_EVOKE', 'CMD_QUIVER_ITEM', 'CMD_FORCE_CAST_SPELL'].map(id => h('span', { class: 'spell-tile' }, touchShortcutIcon(id)))
           : orderedSpells(spells, prefs.order).map(spell => h('span', { class: 'spell-tile', title: spell.name, 'data-spell': spell.name }, spellFace(spell, gd, size))))

@@ -252,10 +252,11 @@
   font: inherit;
 }
 .layout-panels-options { gap: 14px; padding-inline: 10px; }
-.panels-preview, .panels-picker { width: min(100%, 420px); margin: 0 auto; }
+.panels-preview, .panels-picker, .panels-scales { width: min(100%, 420px); margin: 0 auto; }
 .panels-preview figcaption { margin-bottom: 7px; color: var(--ink-dim); font-size: 12px; }
 .panels-preview-toggle { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 4px; cursor: pointer; }
 .panels-preview-toggle input { margin: 0; accent-color: var(--gold-bright); }
+.panels-preview-hint { margin: 0; color: var(--ink-dim); font-size: 12px; }
 .panels-mock {
   position: relative;
   display: grid;
@@ -269,21 +270,20 @@
   border-radius: 5px;
   background: #07090b;
   color: var(--color-7);
-  font: 11px/1.27 var(--mono);
+  font: 11px/13px var(--mono);
 }
 .panels-mock[data-layout="split"] { grid-template-areas: "stats side" "controls controls"; }
 .panels-mock[data-layout="half"] { grid-template-areas: "side ." "stats ." "controls controls"; column-gap: 0; }
 .panels-mock-measure { position: absolute; visibility: hidden; width: 1ch; }
 .panels-mock :is(.stats, .panels-mock-side) { min-width: 0; align-self: end; }
 .panels-mock-side { grid-area: side; }
-.panels-mock > .stats { grid-area: stats; width: auto; padding-top: 3px; border-top: 1px solid #ffffff23; }
-.panels-mock .line { height: 1.27em; line-height: 1.27; white-space: pre; overflow: hidden; }
+.panels-mock > .stats { grid-area: stats; width: auto; padding-top: 4px; box-shadow: 0 -1px #ffffff23; }
+.panels-mock .line { height: var(--preview-row); line-height: var(--preview-row); white-space: pre; overflow: hidden; }
 .panels-mock .line > span { display: inline-block; vertical-align: top; }
-.panels-mock .stat-bar { height: 0.8em; margin-top: 0.23em; border-radius: 1px; }
+.panels-mock .stat-bar { height: 65%; margin-top: calc(var(--preview-row) * 0.175); border-radius: 1px; }
 .panels-mock-spells { margin-top: 4px; }
 .panels-mock-spellbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
 .panels-mock-spellbar > .spell-settings { border-inline-start: 1px solid #ffffff26; pointer-events: none; }
-.panels-mock-spells .spell-track { overflow: hidden; }
 .panels-mock-spells .spell-tile {
   position: relative;
   display: grid;
@@ -329,6 +329,27 @@
 .panels-choices label[data-layout="split"] i { grid-column: 2; }
 .panels-choices label[data-layout="split"] i:first-child { grid-area: 1 / 1 / span 3; }
 .panels-choices label[data-layout="split"] i:last-child { grid-row: span 2; }
+@media (min-width: 720px) {
+  .layout-panels-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "preview picker" "preview scales";
+    gap: 14px 20px;
+    align-content: start;
+    align-items: start;
+    padding-inline: 16px;
+  }
+  .panels-preview { grid-area: preview; }
+  .panels-picker { grid-area: picker; }
+  .panels-scales { grid-area: scales; }
+}
+@media (max-width: 719px) and (max-height: 650px) {
+  .layout-panels-options { gap: 10px; padding-block: 10px; }
+  .panels-mock { min-height: 218px; }
+  .panels-mock-controls > span { grid-template-rows: repeat(3, 10px); }
+  .panels-choices label { min-height: 54px; }
+}
 .size-diagram { display: grid; container-type: inline-size; row-gap: 8px; margin-bottom: 18px; padding: 12px; border: 1px solid var(--edge); background: var(--inset-grid); }
 .size-diagram { grid-template-areas: "movement-label . actions-label" "movement . actions"; }
 .size-diagram.swapped { grid-template-areas: "actions-label . movement-label" "actions . movement"; }

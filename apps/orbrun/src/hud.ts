@@ -619,6 +619,7 @@ export class Hud {
     let statsTouch = false
     this.stats.addEventListener('pointerdown', ev => { statsTouch = ev.isPrimary && ev.pointerType === 'touch' })
     this.stats.addEventListener('pointercancel', () => { statsTouch = false })
+    this.stats.addEventListener('scroll', () => this.dismissStatusTooltip())
     this.stats.addEventListener('click', () => {
       // Let the browser distinguish a tap from scrolling, including on browsers with MouseEvent clicks.
       if (!statsTouch) return
@@ -671,6 +672,7 @@ export class Hud {
     this.editor?.refreshSize()
     this.root.classList.toggle('mobile-dungeon', !!mobile)
     this.root.classList.toggle('mobile-landscape', !!mobile && !mobile.portrait)
+    this.stats.classList.toggle('scrollable-character-panel', !!mobile)
     const portrait = mobile?.portrait ?? isPortrait(host.grid)
     // Upright Dungeon has no minimap column. Give the enabled list room below the stats.
     const uprightList = !mobile && portrait && !this.minimapEnabled && !hidden.monsters && !cells.sidebar.w
@@ -691,8 +693,8 @@ export class Hud {
     this.stats.style.setProperty('--ch', this.statsRowPx + 'px')
     this.stats.style.fontSize = mobile ? mobile.statsFont + 'px' : ''
     this.messages.style.setProperty('--message-gutter', mobile?.portrait ? mobile.messageGutter + 'px' : '')
-    this.messages.style.fontSize = mobile ? mobile.text.fs + 'px' : ''
-    this.messages.style.setProperty('--ch', mobile ? mobile.text.ch + 'px' : '')
+    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : ''
+    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : '')
     const touchPortrait = mobile?.portrait ?? false
     this.monsters.style.fontSize = mobile ? (touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
     this.stats.style.setProperty('--character-panel-scale', String(characterPanelScale))

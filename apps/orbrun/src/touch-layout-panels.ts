@@ -1,10 +1,13 @@
 import { initialState, reduce, type GameState } from '@orbrun/webtiles'
 import { h } from './dom'
 import { paneRows } from './grid/messages'
+import { portraitMessageRows, portraitStatsHeight, type TouchControlSpace } from './grid/mobile'
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
-import { TOUCH_PANEL_LAYOUTS, type Settings, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_PANEL_LAYOUTS, type Settings, type TouchPanelLayout } from './settings'
+import { messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
+import { layoutSlider } from './touch-layout-sizing'
 
 const choices: Record<TouchPanelLayout, { label: string; caption: string }> = {
   stacked: { label: 'Stacked (full width)', caption: 'Full width' },
@@ -28,11 +31,12 @@ function sampleCharacter() {
   return state
 }
 
-export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>, panelState?: () => GameState | undefined) {
+export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof spellLayoutPanel>, controlSpace: () => TouchControlSpace | undefined, panelState?: () => GameState | undefined) {
   let layout = initial.touchPanelLayout
   let sample: GameState | undefined
   let previewSpells: boolean | undefined
-  const statPreview = h('div', { class: 'stats', role: 'group', 'aria-label': 'Character panel preview' })
+  const scales = { characterPanelScale: initial.characterPanelScale, messageLogScale: initial.messageLogScale }
+  const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
   const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
   const showSpellBar = h('input', { type: 'checkbox', onchange: () => {
@@ -57,10 +61,19 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
         h('span', { class: 'panels-icon', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
         h('span', { class: 'panels-choice-caption' }, caption))
     })))
-  const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' },
+  const scaleControls = ([
+    ['characterPanelScale', 'Character panel scale', CHARACTER_PANEL_SCALE],
+    ['messageLogScale', 'Message log scale', MESSAGE_LOG_SCALE],
+  ] as const).map(([key, label, range]) => layoutSlider(label, { min: range.min * 100, max: range.max * 100, step: 1 },
+    Math.round(scales[key] * 100), '%', value => {
+      scales[key] = value / 100
+      refresh()
+    }).element)
+  const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, previewLabel, mock,
-      h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar')), picker)
-  statPreview.style.fontSize = initial.characterPanelScale + 'em'
+      h('label', { class: 'panels-preview-toggle' }, showSpellBar, 'Show attached spell bar'),
+      h('p', { class: 'panels-preview-hint' }, 'Scroll the character panel sideways or vertically, and the spell bar sideways to see more.')),
+    h('div', { class: 'panels-scales' }, scaleControls))
 
   function refresh() {
     if (panel.hidden) return
@@ -71,30 +84,47 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const useSample = !current?.player.received
     const state = useSample ? (sample ??= sampleCharacter()) : current
     previewLabel.textContent = useSample ? 'Portrait preview · Sample character' : 'Portrait preview'
-    const statsWidth = Math.floor(statPreview.clientWidth / (advance * Math.max(1, initial.characterPanelScale)))
+    const { characterPanelScale, messageLogScale } = scales
+    const availableHeight = controlSpace()?.availableHeight ?? window.innerHeight
+    const baseRow = parseFloat(getComputedStyle(mock).lineHeight)
+    const statsRow = baseRow * characterPanelScale
+    statPreview.style.fontSize = characterPanelScale + 'em'
+    statPreview.style.setProperty('--preview-row', statsRow + 'px')
+    statPreview.style.height = portraitStatsHeight(availableHeight, statsRow) + 'px'
+    const statsWidth = Math.floor(statPreview.clientWidth / (advance * Math.max(1, characterPanelScale)))
     const stats = statsRows(state.player, state.options, {}, statsWidth, 0, false, true)
-    statPreview.replaceChildren(...stats.rows.slice(0, 7).map(row => paintRow(row)))
-    const log = paneRows(state.messages, 3 - Number(state.messages.more), Math.floor(logPreview.clientWidth / advance))
+    statPreview.replaceChildren(...stats.rows.map(row => paintRow(row)))
+    logPreview.style.fontSize = messageLogScale + 'em'
+    logPreview.style.setProperty('--preview-row', baseRow * messageLogScale + 'px')
+    const logLines = Math.min(messageLinesOf(initial, state.messages.paneHeight), portraitMessageRows(availableHeight))
+    const log = paneRows(state.messages, logLines - Number(state.messages.more), Math.floor(logPreview.clientWidth / (advance * messageLogScale)))
     logPreview.replaceChildren(...log.lines.map(row => paintRow(row)), ...(log.more.length ? [paintRow(log.more)] : []))
     showSpellBar.checked = previewSpells ?? spells.hasAttachedSpells
+    const spellScroll = spellPreview.querySelector('.spell-track')?.scrollLeft ?? 0
     const bar = showSpellBar.checked ? spells.dockedPreview() : null
     spellPreview.replaceChildren(...(bar ? [bar] : []))
     spellPreview.hidden = !bar
+    bar?.querySelector('.spell-track')?.scrollTo(spellScroll, 0)
   }
 
   let observedWidth = 0
-  const resize = new ResizeObserver(([entry]) => {
-    if (entry.contentRect.width === observedWidth) return
-    observedWidth = entry.contentRect.width
+  let observedHeight = 0
+  const resize = new ResizeObserver(() => {
+    if (mock.clientWidth === observedWidth && panel.clientHeight === observedHeight) return
+    observedWidth = mock.clientWidth
+    observedHeight = panel.clientHeight
     refresh()
   })
   resize.observe(mock)
+  resize.observe(panel)
   return {
     panel, refresh, disconnect: () => resize.disconnect(),
     apply(settings: Settings) {
-      if (layout === initial.touchPanelLayout) return false
-      settings.touchPanelLayout = layout
-      return true
+      const layoutChanged = layout !== initial.touchPanelLayout
+      if (layoutChanged) settings.touchPanelLayout = layout
+      const changedScales = (Object.keys(scales) as (keyof typeof scales)[]).filter(key => scales[key] !== initial[key])
+      for (const key of changedScales) settings[key] = scales[key]
+      return layoutChanged || changedScales.length > 0
     },
   }
 }

@@ -1962,6 +1962,14 @@ a.item.beside {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+.stats.scrollable-character-panel {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+.scrollable-character-panel > .line { width: max-content; min-width: 100%; }
 /* Touch tips highlight their targets and let taps reach them. */
 .hud > .touch-ring,
 .hud > .touch-caption {
@@ -2406,9 +2414,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* Mobile dungeon HUD. The grid host measures its bands inside the safe area. */
 .hud.mobile-dungeon > .stats {
   padding-top: 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
   box-shadow: 0 -1px rgb(255 255 255 / 12%);
 }
 .hud.mobile-landscape > .stats {

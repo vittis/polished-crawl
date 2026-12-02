@@ -16,6 +16,7 @@ export const SHORTCUT_SPACING = { min: 0, max: 24, step: 1 }
 export const SHORTCUT_BACKGROUND_OPACITY = { min: 0, max: 100, step: 1 }
 export const SHORTCUT_CONTENT_OPACITY = { min: 20, max: 100, step: 1 }
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
+export const MESSAGE_LOG_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
 export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
 export const LOW_HEALTH_VIGNETTE_DURATION = { min: 1, max: 10, default: 5.6 }
@@ -82,6 +83,7 @@ export interface Settings {
   shortcutDrawerContentOpacity: number
   showActionPanel: boolean
   characterPanelScale: number
+  messageLogScale: number
   pinchPanelText: boolean
   messageHistoryTextScale: number
   touchMovementWidth: number
@@ -176,6 +178,7 @@ export const defaultSettings: Settings = {
   shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
+  messageLogScale: 1,
   pinchPanelText: true,
   messageHistoryTextScale: 1,
   touchMovementWidth: 0,
@@ -235,6 +238,7 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   uiScale: { min: 0.85, max: 1.5 },
   minimapBackgroundOpacity: { min: 0, max: 1 },
   characterPanelScale: CHARACTER_PANEL_SCALE,
+  messageLogScale: MESSAGE_LOG_SCALE,
   messageHistoryTextScale: MESSAGE_HISTORY_TEXT_SCALE,
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },

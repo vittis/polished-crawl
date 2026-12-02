@@ -281,7 +281,11 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // title line, the wizmode marker floated right
   const wiz = p.wizard ? '*WIZARD*' : p.explore ? '*EXPLORE*' : ''
   const title: Row = [{ text: p.name + ((p.title || '')[0] === ',' ? '' : ' ') + (p.title || ''), fg: TITLE }]
-  const titleIn = (room: number): Row => (wiz ? joinRows(title, room - wiz.length, [{ text: wiz, fg: WIZMODE }]) : cutRow(title, room))
+  const titleIn = (room: number): Row => {
+    if (!wiz) return mobile ? title : cutRow(title, room)
+    const markerStart = mobile ? Math.max(rowLength(title) + 1, room - wiz.length) : room - wiz.length
+    return joinRows(title, markerStart, [{ text: wiz, fg: WIZMODE }])
+  }
 
   // species of god, piety pips, Gozag's gold. Trunk's player.js prints `species_display_name`; a 0.34
   // server (the recorded CDI session) sends only `species`, which its own client printed.
@@ -302,6 +306,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // gold whole: the species goes first, then the god's name is cut, the whole line its tooltip
   const line2 = (room: number): Row => {
     const full: Row = [{ text: speciesGod, fg: TITLE }, ...tail]
+    if (mobile) return full
     if (!p.god || rowLength(full) <= room) return cutRow(full, room)
     const head = cutRow([{ text: p.god, fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
     return cutRow([...head, ...tail], room)
@@ -399,7 +404,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     if (quiver.length) rows.push(quiver)
     if (lights.length) rows.push(...wrapRow(lights, width))
     if (!indicatorsFit) rows.push(indicators)
-    return { rows: rows.map(row => cutRow(row, width, true)), prev: next }
+    return { rows, prev: next }
   }
 
   if (corner) {
