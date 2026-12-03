@@ -81,3 +81,28 @@ it('reuses a pulsing light until its receiving silhouette changes and isolates s
   lighting.build(scene, projection, [source], 3, true, undefined, undefined, c => c.x === 0)
   expect(gradient).toHaveBeenCalledTimes(2)
 })
+
+it('reuses the floor light as the camera pans and includes moving silhouettes at its edge', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  const scene = emptyScene(), lighting = new DungeonLighting(), ctx = context()
+  const projection = { x: 0, y: 0, width: 390, height: 844, scale: 24.5, tilt: Math.PI / 4 }
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) scene.cells.set(cellKey(x, y), {
+    x, y, kind: 'floor', visibility: 'visible', occluder: false,
+    flags: { water: false, lava: false, excluded: false, travelTrail: false, newStair: false, cursor: false },
+  })
+  scene.billboards = [{ kind: 'monster', tile: 1, height: 1, x: 0, y: 0 }]
+  const source = { x: 0, y: 0, radius: 3, colour: [255, 118, 30] as [number, number, number], power: 0.45 }
+  const frame = (cameraX: number, actorX: number) => lighting.build(scene, { ...projection, x: cameraX }, [source], 0, false,
+    undefined, () => ({ x: actorX, y: 0 }))
+  frame(0, 0)
+  lighting.draw(ctx, { x: 190, y: 415, width: 10, height: 10 })
+  const field = vi.mocked(ctx.drawImage).mock.calls[0][0] as OffscreenCanvas
+  const draws = vi.mocked(field.getContext('2d')!.drawImage).mock.calls
+  const stamp = draws[0][0] as OffscreenCanvas
+  const ink = stamp.getContext('2d')!
+  frame(0.25, 0.5)
+  expect(draws[1][1]).toBeCloseTo(draws[0][1] - projection.scale * 0.25)
+  expect(ink.fill).toHaveBeenCalledTimes(1)
+  frame(0.25, 1.5)
+  expect(ink.fill).toHaveBeenCalledTimes(2)
+})
