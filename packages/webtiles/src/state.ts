@@ -836,6 +836,9 @@ function mergeCells(state: GameState, cells: MapCell[]) {
       diag(state, 'map cell is not an object; skipped', undefined, val)
       continue
     }
+    // Crawl can emit an input mode while writing a map. Only top-level
+    // modes control input, and these records must not shift the next cell.
+    if (val.msg === 'input_mode') continue
     const x = val.x === undefined ? lastX + 1 : val.x
     const y = val.y === undefined ? lastY : val.y
     if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {

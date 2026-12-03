@@ -2605,6 +2605,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+:is(.hud, .touch-layout-editor) .shortcut-drawer-toggle[hidden] { display: none; }
 .shortcut-drawer-toggle[data-moving] {
   border-color: var(--drawer-drag-border, currentColor);
   cursor: grabbing;

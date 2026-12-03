@@ -1,5 +1,13 @@
 # What's new
 
+## 0.1.6-hotfix.2 — 2026-12-02
+
+- Fixed an online map update that could bring back the loading screen while moving. If the connection keeps dropping, the game shows each retry and returns to Play after six attempts.
+
+## 0.1.6-hotfix.1 — 2026-12-02
+
+- Hide the open/close toggle for the shortcut drawer or detached spell bar in Edit touch layout. The shortcuts stay open in place until you restore the toggle from the editor.
+
 ## 0.1.6 — 2026-12-02
 
 - **Arrange your portrait HUD.** Open **Edit touch layout → Panels** from the tile-grid button beside fullscreen. Stack the character panel, message log, and attached spell bar or arrange them in rows or columns. Drag panels to swap them and adjust the panel area, text sizes, and visible lines.

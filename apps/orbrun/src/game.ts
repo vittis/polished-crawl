@@ -124,6 +124,7 @@ export interface GameHooks {
   gamepad: GamepadInput
   initialInput?: InputDevice
   loading?: LoadingScreen
+  onReady?(): void
   /** Optional renderer override for the offline protocol test harness. */
   renderer?(presentation: GamePresentation): MapRenderer
 }
@@ -982,6 +983,7 @@ export class GameScreen {
     clearTimeout(this.entryTimer)
     this.loading.setActions()
     this.loading.root.style.display = 'none'
+    this.hooks.onReady?.()
   }
 
   private finishLoadingData() {

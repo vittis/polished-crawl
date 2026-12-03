@@ -35,7 +35,7 @@ describe('reducer replay', () => {
 
   it('merges map cells with implicit x/y', () => {
     const st = initialState()
-    reduce(st, { msg: 'map', clear: true, player_on_level: true, cells: [{ x: 5, y: 7, mf: 1 }, { mf: 2 }, { mf: 3 }, { x: 1, y: 9, mf: 4 }] })
+    reduce(st, { msg: 'map', clear: true, player_on_level: true, cells: [{ x: 5, y: 7, mf: 1 }, { msg: 'input_mode', mode: 0 }, { mf: 2 }, { mf: 3 }, { x: 1, y: 9, mf: 4 }] })
     expect(st.map.cells.get(mapKey(6, 7))?.mf).toBe(2)
     expect(st.map.cells.get(mapKey(7, 7))?.mf).toBe(3)
     expect(st.map.cells.get(mapKey(1, 9))?.mf).toBe(4)
