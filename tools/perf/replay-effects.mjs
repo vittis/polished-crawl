@@ -1,5 +1,7 @@
 // Start Vite on strict loopback port 5396. This uses the menu's normal recording,
 // artwork, playback clock and renderer, without connecting to a Crawl server.
+// REPLAY_PHONE=1 REPLAY_LIGHTING=1 REPLAY_CPU=4 exercises the touch layout
+// and phone canvas-density cap with dynamic lighting enabled.
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 
@@ -9,8 +11,11 @@ const origin = server.origin
 const clips = JSON.parse(readFileSync(new URL('../../apps/orbrun/data/menu-replays.json', import.meta.url))).clips
 const entry = clips.find(c => c.title === (process.env.REPLAY_SCENE ?? 'Polar Vortex in Gehenna'))
 if (!entry) throw new Error('Unknown replay scene')
-const narrow = process.env.REPLAY_NARROW === '1'
+const phone = process.env.REPLAY_PHONE === '1'
+const narrow = phone || process.env.REPLAY_NARROW === '1'
 const viewport = narrow ? { width: 390, height: 844 } : { width: 1280, height: 720 }
+const lighting = process.env.REPLAY_LIGHTING
+const dpr = phone ? 3 : 1
 const rate = Number(process.env.REPLAY_CPU ?? 1)
 const duration = Number(process.env.REPLAY_MS ?? 15000)
 const clip = JSON.parse(readFileSync(new URL('../../apps/orbrun/public/menu/' + entry.file, import.meta.url)))
@@ -24,10 +29,14 @@ if (!target) throw new Error('Choose a duration that includes a replay update')
 const headless = process.env.REPLAY_HEADLESS === '1'
 const browser = await chromium.launch({ channel: process.env.REPLAY_BROWSER || (headless ? undefined : 'chrome'), headless })
 try {
-  const page = await browser.newPage({ viewport })
+  const page = await browser.newPage({ viewport, deviceScaleFactor: dpr, hasTouch: phone })
   await page.route(origin + '/replay-perf', route => route.fulfill({ contentType: 'text/html', body:
     '<style>*{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas>' }))
   await page.goto(origin + '/replay-perf')
+  if (lighting !== undefined) {
+    if (lighting !== '1' && lighting !== '0') throw new Error('REPLAY_LIGHTING must be 1 or 0')
+    await page.evaluate(enabled => localStorage.setItem('orbrun.settings', JSON.stringify({ depthLighting: enabled })), lighting === '1')
+  }
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate })
   const profile = process.env.PROFILE_CPU === '1'
@@ -91,7 +100,7 @@ try {
       return Object.fromEntries([50, 95, 99].map(p => ['p' + p, +xs[Math.floor(p / 100 * xs.length)].toFixed(2)]))
     }
     const system = await browser.newBrowserCDPSession(), { gpu } = await system.send('SystemInfo.getInfo')
-    console.log(JSON.stringify({ scene: entry.title, viewport, rate, timelineMs: duration, updates: target, browser: browser.version(),
+    console.log(JSON.stringify({ scene: entry.title, viewport, phone, dpr, lighting, rate, timelineMs: duration, updates: target, browser: browser.version(),
       gpu: gpu.auxAttributes.glRenderer, canvas: gpu.featureStatus['2d_canvas'], draws: samples.length,
       renderMs: summary(samples.map(f => f.ms)), intervalMs: summary(samples.slice(1).map((f, i) => f.start - samples[i].start)) }))
   }

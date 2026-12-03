@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.6-hotfix.3 — 2026-12-03
+
+- Large spell effects such as Polar Vortex and Ignition take less work to render with Dynamic lighting enabled.
+
 ## 0.1.6-hotfix.2 — 2026-12-02
 
 - Fixed an online map update that could bring back the loading screen while moving. If the connection keeps dropping, the game shows each retry and returns to Play after six attempts.
