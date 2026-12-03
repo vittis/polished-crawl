@@ -77,6 +77,41 @@ function messageObject(value: unknown): value is ServerMessage {
   return typeof msg === 'string' && msg.length > 0 && msg.length <= CONNECTION_LIMITS.messageNameLength
 }
 
+// Official WebTiles accepts JS object/array trailing commas (including
+// where its server joins newline-terminated Crawl fragments). Keep the
+// normal JSON fast path. On failure only remove separators after values,
+// outside quoted strings, and still require the entire result to be JSON.
+function parseEnvelope(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (err) {
+    const trailing = /,[ \t\r\n]*[}\]]/y
+    let quoted = false
+    let previous = ''
+    let start = 0
+    let fixed = ''
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]
+      if (quoted) {
+        if (ch === '\\') i++
+        else if (ch === '"') quoted = false
+        continue
+      }
+      if (ch === '"') quoted = true
+      if (ch === ',' && previous !== '[' && previous !== '{' && previous !== ',') {
+        trailing.lastIndex = i
+        if (trailing.test(text)) {
+          fixed += text.slice(start, i)
+          start = i + 1
+        }
+      }
+      if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') previous = ch
+    }
+    if (!start) throw err
+    return JSON.parse(fixed + text.slice(start))
+  }
+}
+
 /**
  * A WebTiles WebSocket connection. Unpacks `{msgs: [...]}` batches in order,
  * answers pings, and delivers every message synchronously to handlers.
@@ -164,7 +199,7 @@ export class RemoteConnection implements Connection {
   private dispatchText(text: string, bytes: number) {
     let obj: unknown
     try {
-      obj = JSON.parse(text)
+      obj = parseEnvelope(text)
     } catch {
       this.terminate('invalid WebTiles JSON', 4002)
       return

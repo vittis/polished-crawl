@@ -109,6 +109,42 @@ describe('RemoteConnection.reopen', () => {
 
 
 describe('RemoteConnection trust boundaries', () => {
+  it('accepts WebTiles trailing commas but only dispatches top-level messages, in order', () => {
+    const c = make()
+    const received: unknown[] = []
+    c.onMessage(m => received.push(m))
+    const ws = FakeSocket.last!
+    ws.opens()
+    const literal = 'quoted ",] and ,} and a backslash \\'
+    ws.onmessage?.({ data: '{"msgs":[{"msg":"player","name":' + JSON.stringify(literal) + ',}\n,' +
+      '{"msg":"map","cells":[{"x":1,"y":2},{"msg":"input_mode","mode":0}\n,]}\n,' +
+      '{"msg":"input_mode","mode":1}, \t\r\n]}' })
+    expect(received).toEqual([
+      { msg: 'player', name: literal },
+      { msg: 'map', cells: [{ x: 1, y: 2 }, { msg: 'input_mode', mode: 0 }] },
+      { msg: 'input_mode', mode: 1 },
+    ])
+    expect(c.open).toBe(true)
+  })
+
+  it('rejects incomplete, sparse, non-data and oversized batches even with trailing commas', () => {
+    for (const data of [
+      '{"msgs":[{"msg":"map","cells":[,]},]}',
+      '{"msgs":[{"msg":"map","cells":[{},,]},]}',
+      '{"msgs":[{"msg":"map","cells":[{"msg":"input_mode","mode":1}\n,]}',
+      '{"msgs":[{"msg":"player"},null,]}',
+      '{"msgs":[{"msg":"player","hp":1+2},]}',
+      '{"msgs":[' + '{"msg":"player"},'.repeat(CONNECTION_LIMITS.batchMessages + 1) + ']}',
+    ]) {
+      const c = make()
+      const received = vi.fn()
+      c.onMessage(received)
+      FakeSocket.last!.onmessage?.({ data })
+      expect(received).not.toHaveBeenCalled()
+      expect(c.closed).toBe(true)
+    }
+  })
+
   it.each(['null', '[]', 'true', '{}', '{"msgs":null}', '{"msgs":{}}', '{"msgs":[null]}', '{"msgs":[1]}', '{"msgs":[[]]}', '{"msg":3}', '{"msg":""}', '{broken'])('closes malformed input %s without throwing or dispatching', (data) => {
     const diagnostic = vi.fn()
     const c = make(diagnostic)
