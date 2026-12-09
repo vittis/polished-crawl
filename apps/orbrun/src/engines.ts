@@ -5,11 +5,15 @@ let busy: () => boolean = () => false
 let atRest: () => boolean = () => false
 /** the service worker is registered here, so there is a version to look for */
 let kept = false
-/** a new version took over this page while the player was busy: switched to when they are not */
+/** A newer shell is ready to load when the player reaches the home screen. */
 let arrived = false
-let lastLook = 0
-/** how often an open page asks after a new version, beyond the browser's own look at each page load */
+let nextLook = 0
+let looking: Promise<void> | undefined
+let retryLook: ReturnType<typeof setTimeout> | undefined
+/** How often to check while the player leaves the app open. */
 const LOOK_MS = 5 * 60_000
+const RETRY_MS = 15_000
+const REPLY_MS = 5000
 /** Time allowed for background installation or a shell readiness reply. */
 const SETTLE_MS = 30_000
 /** the look for a new version of the app at load, and its install if there is one */
@@ -62,42 +66,74 @@ function detectVariant(): Promise<EngineVariant> {
  * way, which downloads wait for. Only where the engine runs: elsewhere the
  * app is no use offline.
  *
- * A page load is the deployed version wherever there is a connection
- * (sw.js); a page the kept one stood in for, with none, switches to a new
- * deploy as soon as it takes over, if the player is resting on the home
- * screen (`resting`), else the next time they are (`updateApp`).
+ * A cached or resumed page can switch to a newer deploy when it is visible
+ * and the player is resting on the home screen (`resting`).
  */
 export function keepEngines(gameUnderWay: () => boolean, resting: () => boolean) {
   busy = gameUnderWay
   atRest = resting
   if (!offlineRuns() || !('serviceWorker' in navigator)) return
   const sw = navigator.serviceWorker
-  const look = sw
-    .register('/sw.js')
-    .then(async (r) => {
-      // the browser looks for itself as the page loads (Chrome a second or two in, however early it is asked);
-      // asking too is how the page hears that it has looked, and what it found
-      if (sw.controller) await r.update()
-      await installed(r.installing ?? r.waiting ?? r.active)
-    })
-    .catch(() => {})
+  let controlled = !!sw.controller
+  const look = checkForAppUpdate(sw.register('/sw.js'), controlled)
   settled = Promise.race([look, new Promise<void>((done) => setTimeout(done, SETTLE_MS))])
   kept = true
-  lastLook = Date.now()
   // a first install takes over a page that already runs its version: nothing new to switch to
-  let controlled = !!sw.controller
   sw.addEventListener('controllerchange', () => {
     if (!controlled) {
       controlled = true
       return
     }
-    const controller = sw.controller
-    void askWorker(controller, 'keeps', 5000).then((same) => {
-      if (same !== false || sw.controller !== controller) return
-      arrived = true
-      updateApp()
-    })
+    if (!looking) updateApp(true)
   })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updateApp(true) })
+  window.addEventListener('pageshow', (event) => { if (event.persisted) updateApp(true) })
+  window.addEventListener('online', () => updateApp(true))
+}
+
+function checkForAppUpdate(registration: Promise<ServiceWorkerRegistration | undefined>, controlled = true, retry = true) {
+  const sw = navigator.serviceWorker
+  clearTimeout(retryLook)
+  nextLook = Date.now() + LOOK_MS
+  looking = registration.then(async (r) => {
+    if (!r) return
+    if (controlled && navigator.onLine !== false) await r.update()
+    await installed(r.installing ?? r.waiting ?? r.active)
+    let checked: ServiceWorker | null | undefined
+    while (controlled && !document.hidden && navigator.onLine !== false && checked !== sw.controller) {
+      checked = sw.controller
+      await confirmAppUpdate(checked)
+    }
+  }).catch(() => {
+    // Android can report a connection before the first request succeeds. Give a failed check one early retry.
+    nextLook = Date.now() + RETRY_MS
+    if (retry && !document.hidden && navigator.onLine !== false) {
+      retryLook = setTimeout(() => updateApp(true, false), RETRY_MS)
+    }
+  }).finally(() => { looking = undefined })
+  return looking
+}
+
+async function confirmAppUpdate(controller: ServiceWorker | null) {
+  const sw = navigator.serviceWorker
+  const openEntry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src
+  if (!openEntry || await askWorker(controller, 'keeps', REPLY_MS, openEntry) !== false || sw.controller !== controller) return
+
+  // A cached launch can be behind an already active worker. A network launch can also be ahead of it.
+  // Compare with the deployed page before reloading either one.
+  const page = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(REPLY_MS) })
+  if (!page.ok) throw new Error('App update unavailable')
+  const html = new DOMParser().parseFromString(await page.text(), 'text/html')
+  const entry = html.querySelector('script[type="module"][src]')?.getAttribute('src')
+  if (!entry) return
+  const deployedEntry = new URL(entry, location.origin).href
+  if (openEntry === deployedEntry || await askWorker(controller, 'keeps', REPLY_MS, deployedEntry) !== true || sw.controller !== controller) return
+  // A reload must also succeed if connectivity drops again between the check and navigation.
+  const ready = await askWorker(controller, 'ready', SETTLE_MS, deployedEntry)
+  if (sw.controller !== controller) return
+  if (!ready) throw new Error('App update shell unavailable')
+  arrived = true
+  updateApp()
 }
 
 async function checkShell(): Promise<boolean> {
@@ -112,8 +148,7 @@ async function checkShell(): Promise<boolean> {
   return next !== controller && await askWorker(next, 'ready', SETTLE_MS) === true && sw.controller === next
 }
 
-function askWorker(worker: ServiceWorker | null, type: 'ready' | 'keeps', timeout: number): Promise<boolean | undefined> {
-  const src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src
+function askWorker(worker: ServiceWorker | null, type: 'ready' | 'keeps', timeout: number, src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src): Promise<boolean | undefined> {
   if (!worker || !src) return Promise.resolve(undefined)
   return new Promise((done) => {
     const sw = navigator.serviceWorker
@@ -133,15 +168,17 @@ function askWorker(worker: ServiceWorker | null, type: 'ready' | 'keeps', timeou
   })
 }
 
-/** Resolves once `w` is the version in use, or was passed over. */
+/** Wait until the worker activates, is passed over, or exceeds the installation budget. */
 function installed(w: ServiceWorker | null): Promise<void> {
   return new Promise((done) => {
     if (!w) return done()
-    const look = () => {
-      if (w.state !== 'activated' && w.state !== 'redundant') return
+    const finish = () => {
+      clearTimeout(timer)
       w.removeEventListener('statechange', look)
       done()
     }
+    const look = () => { if (w.state === 'activated' || w.state === 'redundant') finish() }
+    const timer = setTimeout(finish, SETTLE_MS)
     w.addEventListener('statechange', look)
     look()
   })
@@ -161,8 +198,8 @@ export function appSettled(): Promise<void> {
  * busy, or ask whether there is one (no more than every few minutes), so a
  * page left open finds a deploy too.
  */
-export function updateApp() {
-  if (!kept) return
+export function updateApp(force = false, retry = true) {
+  if (!kept || document.hidden || navigator.onLine === false) return
   if (arrived) {
     if (atRest() && !busy()) {
       arrived = false
@@ -170,9 +207,8 @@ export function updateApp() {
     }
     return
   }
-  if (navigator.onLine === false || Date.now() - lastLook < LOOK_MS) return
-  lastLook = Date.now()
-  navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {})
+  if (looking || (!force && Date.now() < nextLook)) return
+  void checkForAppUpdate(navigator.serviceWorker.getRegistration(), true, retry)
 }
 
 /**

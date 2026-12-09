@@ -146,7 +146,7 @@ function serviceWorker(dev: ReturnType<typeof device>, version: string, files = 
     install: () => settle('install', {}),
     activate: () => settle('activate', {}),
     load: () => settle('fetch', { request: { method: 'GET', url: 'https://orbrun.app/', mode: 'navigate' } }),
-    get: (path: string) => settle('fetch', { request: { method: 'GET', url: 'https://orbrun.app' + path, mode: 'cors' } }),
+    get: (path: string, cache = 'default') => settle('fetch', { request: { method: 'GET', url: 'https://orbrun.app' + path, mode: 'cors', cache } }),
     /** what it answers a page asking whether it keeps `url` */
     keeps: (url: string) =>
       new Promise((done) => on.message({ data: { type: 'keeps', url }, ports: [{ postMessage: done }] })),
@@ -171,6 +171,13 @@ describe('a page load', () => {
     const v1 = serviceWorker(dev, 'v1')
     await v1.install()
     expect(await v1.load()).toBe('orbrun-app-v1 page')
+  })
+
+  it('lets the app check the live entry without serving the offline fallback', async () => {
+    const v1 = serviceWorker(device(), 'v1')
+    await v1.install()
+    expect(await v1.get('/')).toBe('orbrun-app-v1 page')
+    expect(await v1.get('/', 'no-store')).toBeUndefined()
   })
 
   it('gets the files kept under a fixed name as deployed now too, and the hashed bundles from what is kept', async () => {
