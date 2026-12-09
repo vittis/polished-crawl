@@ -2,57 +2,72 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/servers', async (orig) => ({ ...(await orig<object>()), offlineRuns: () => true }))
 
-/**
- * a page with a service worker (`controlled` when one already answers it), and how often it reloaded; `fresh`
- * when it came from the network, so its bundle is the one the next version keeps
- */
-async function page(controlled: boolean, fresh = false) {
+const origin = 'https://polished-crawl.com'
+const bundle = (version: string) => origin + '/assets/main-' + version + '.js'
+
+async function page({ current = 'v1', active = 'v1', deployed = current, installing = false, online = true, failed = false } = {}) {
   vi.resetModules()
-  const listeners = new Set<() => void>()
-  const update = vi.fn(async () => {})
-  // the version a look found, installing until `installed`
-  const found = { state: 'installing', on: new Set<() => void>(),
-    addEventListener: (_: string, f: () => void) => found.on.add(f),
-    removeEventListener: (_: string, f: () => void) => found.on.delete(f),
-  }
-  const reg = { update, installing: null as typeof found | null, waiting: null }
-  const bundle = 'https://orbrun.app/assets/index-AbC123.js'
-  const controller = () => ({
-    postMessage: (m: { url: string }, [port]: { postMessage: (v: unknown) => void }[]) => port.postMessage(fresh && m.url === bundle),
+  const p = { busy: false, resting: true, onLine: online, deployed, ready: true }
+  const window = new EventTarget()
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: () => ({ src: bundle(current) }),
   })
-  // a channel that answers at once
   class Channel {
     port1 = { close() {}, onmessage: (_: { data: unknown }) => {} }
     port2 = { close() {}, postMessage: (data: unknown) => this.port1.onmessage({ data }) }
   }
-  vi.stubGlobal('MessageChannel', Channel)
-  const sw = {
-    controller: controlled ? controller() : null,
+  const worker = (version: string, state = 'activated') => Object.assign(new EventTarget(), {
+    state,
+    postMessage(m: { type: string; url: string }, [port]: Channel['port2'][]) {
+      port.postMessage(m.url === bundle(version) && (m.type !== 'ready' || p.ready))
+    },
+  })
+  const found = worker('v2', 'installing')
+  const update = vi.fn(async () => {})
+  if (failed) update.mockRejectedValueOnce(new Error('Network unavailable'))
+  const reg = { update, installing: installing ? found : null, waiting: null, active: active ? worker(active) : null }
+  const sw = Object.assign(new EventTarget(), {
+    controller: reg.active,
     register: async () => reg,
-    getRegistration: async () => ({ update }),
-    addEventListener: (_: string, f: () => void) => listeners.add(f),
-    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
-  }
+    getRegistration: async () => reg,
+  })
   const reload = vi.fn()
-  vi.stubGlobal('navigator', { serviceWorker: sw })
-  vi.stubGlobal('location', { href: 'https://orbrun.app/', reload })
-  vi.stubGlobal('document', { querySelector: () => ({ src: bundle }) })
+  const fetch = vi.fn(async () => new Response(`<script type="module" src="${bundle(p.deployed)}"></script>`))
+  vi.stubGlobal('MessageChannel', Channel)
+  vi.stubGlobal('navigator', { serviceWorker: sw, get onLine() { return p.onLine } })
+  vi.stubGlobal('location', { origin, href: origin + '/', reload })
+  vi.stubGlobal('window', window)
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('DOMParser', class {
+    parseFromString(html: string) {
+      return { querySelector: () => ({ getAttribute: () => html.match(/src="([^"]+)"/)?.[1] }) }
+    }
+  })
   const { appSettled, keepEngines, updateApp } = await import('../src/engines')
-  const p = { busy: false, resting: true }
-  // a look that finds a new version (`found`), as the next deploy is
-  update.mockImplementation(async () => void (reg.installing = found))
   keepEngines(() => p.busy, () => p.resting)
+  const flush = () => vi.advanceTimersByTimeAsync(0)
+  const takeOver = async (version: string) => {
+    sw.controller = reg.active = worker(version)
+    sw.dispatchEvent(new Event('controllerchange'))
+    await flush()
+  }
+  const resume = async () => {
+    document.hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+  }
+  const reconnect = async () => {
+    p.onLine = true
+    window.dispatchEvent(new Event('online'))
+    await flush()
+  }
   const installed = () => {
     found.state = 'activated'
-    found.on.forEach((f) => f())
+    found.dispatchEvent(new Event('statechange'))
   }
-  // the switch waits on the new version's answer whether it keeps this page
-  const takeOver = async () => {
-    sw.controller = controller()
-    for (const listener of [...listeners]) listener()
-    await vi.advanceTimersByTimeAsync(0)
-  }
-  return Object.assign(p, { appSettled, updateApp, reload, update, installed, takeOver })
+  return Object.assign(p, { appSettled, updateApp, reload, update, fetch, installed, takeOver, document, resume, reconnect, flush })
 }
 
 describe('switching to a new version of the app', () => {
@@ -62,31 +77,58 @@ describe('switching to a new version of the app', () => {
     vi.unstubAllGlobals()
   })
 
-  it('reloads when a new version takes over while the player rests on the home screen', async () => {
-    const p = await page(true)
-    await p.takeOver()
+  it('reloads after takeover when the live and cached shell are ready at home', async () => {
+    const p = await page()
+    await p.flush()
+    p.deployed = 'v2'
+    await p.takeOver('v2')
     expect(p.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('does not reload a page loaded from the network, which is already the new version', async () => {
-    const p = await page(true, true)
-    await p.takeOver()
-    p.updateApp()
-    expect(p.reload).not.toHaveBeenCalled()
-  })
-
-  it('does not reload for the first install, which runs the version already on the page', async () => {
-    const p = await page(false)
-    await p.takeOver()
-    expect(p.reload).not.toHaveBeenCalled()
-    await p.takeOver()
+  it('recovers a cached launch when the newest worker already controls the page', async () => {
+    const p = await page({ active: 'v2', deployed: 'v2' })
+    await p.flush()
     expect(p.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('waits for the home screen when the player is busy, in a game or anywhere else', async () => {
-    const p = await page(true)
+  it('leaves a network-loaded page alone when it is ahead of the worker', async () => {
+    const p = await page({ current: 'v2' })
+    await p.flush()
+    await p.takeOver('v2')
+    expect(p.reload).not.toHaveBeenCalled()
+  })
+
+  it('skips the extra network request when the page and worker agree', async () => {
+    const p = await page()
+    await p.flush()
+    expect(p.fetch).not.toHaveBeenCalled()
+    expect(p.reload).not.toHaveBeenCalled()
+  })
+
+  it('waits until the newer shell can also be loaded offline', async () => {
+    const p = await page({ active: 'v2', deployed: 'v2' })
+    p.ready = false
+    await p.flush()
+    expect(p.reload).not.toHaveBeenCalled()
+    p.ready = true
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(p.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload for the first install', async () => {
+    const p = await page({ active: '' })
+    await p.flush()
+    await p.takeOver('v1')
+    expect(p.reload).not.toHaveBeenCalled()
+    expect(p.fetch).not.toHaveBeenCalled()
+  })
+
+  it('waits for the idle home screen when the player is in a game or on another screen', async () => {
+    const p = await page()
+    await p.flush()
     p.busy = true
-    await p.takeOver()
+    p.deployed = 'v2'
+    await p.takeOver('v2')
     p.busy = false
     p.resting = false
     p.updateApp()
@@ -96,34 +138,77 @@ describe('switching to a new version of the app', () => {
     expect(p.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('looks for a new version as the page loads, and holds the downloads that wait on it until it has installed', async () => {
-    const p = await page(true)
-    await vi.waitFor(() => expect(p.update).toHaveBeenCalledTimes(1))
-    let settled = false
-    void p.appSettled().then(() => (settled = true))
+  it('checks again on foregrounding within the ordinary cooldown', async () => {
+    const p = await page()
+    await p.flush()
+    p.document.hidden = true
+    p.document.dispatchEvent(new Event('visibilitychange'))
+    expect(p.update).toHaveBeenCalledTimes(1)
+    await p.resume()
+    expect(p.update).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks as soon as the connection returns and waits to reload while hidden', async () => {
+    const p = await page({ active: 'v2', deployed: 'v2', online: false })
+    await p.flush()
+    p.document.hidden = true
+    await p.reconnect()
+    expect(p.update).not.toHaveBeenCalled()
+    expect(p.reload).not.toHaveBeenCalled()
+    await p.resume()
+    expect(p.update).toHaveBeenCalledTimes(1)
+    expect(p.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks again on reconnect without waiting for the launch cooldown', async () => {
+    const p = await page({ active: 'v2', deployed: 'v2', online: false })
+    await p.flush()
+    expect(p.update).not.toHaveBeenCalled()
+    await p.reconnect()
+    expect(p.update).toHaveBeenCalledTimes(1)
+    expect(p.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed launch check without a network event', async () => {
+    const p = await page({ active: 'v2', deployed: 'v2', failed: true })
+    await p.flush()
+    expect(p.reload).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(p.update).toHaveBeenCalledTimes(2)
+    expect(p.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds the downloads that wait on a new worker until installation completes', async () => {
+    const p = await page({ installing: true })
+    await p.flush()
+    expect(p.update).toHaveBeenCalledTimes(1)
+    const settled = vi.fn()
+    void p.appSettled().then(settled)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(settled).toBe(false)
+    expect(settled).not.toHaveBeenCalled()
     p.installed()
-    await vi.waitFor(() => expect(settled).toBe(true))
+    await p.flush()
+    expect(settled).toHaveBeenCalledOnce()
   })
 
-  it('stops holding them when a new version takes too long to install', async () => {
-    const p = await page(true)
-    let settled = false
-    void p.appSettled().then(() => (settled = true))
+  it('stops holding downloads when a new worker takes too long to install', async () => {
+    const p = await page({ installing: true })
+    const settled = vi.fn()
+    void p.appSettled().then(settled)
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(settled).toBe(true)
+    expect(settled).toHaveBeenCalledOnce()
   })
 
-  it('asks after a new version from the home screen, no more than every few minutes', async () => {
-    const p = await page(true)
-    await vi.waitFor(() => expect(p.update).toHaveBeenCalledTimes(1))
+  it('throttles and coalesces ordinary home-screen checks', async () => {
+    const p = await page()
+    await p.flush()
     p.update.mockClear()
     p.updateApp()
     expect(p.update).not.toHaveBeenCalled()
     vi.advanceTimersByTime(5 * 60_000 + 1)
     p.updateApp()
     p.updateApp()
-    await vi.waitFor(() => expect(p.update).toHaveBeenCalledTimes(1))
+    await p.flush()
+    expect(p.update).toHaveBeenCalledTimes(1)
   })
 })

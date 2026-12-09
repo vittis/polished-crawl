@@ -149,6 +149,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
+  // The page's update check needs the live entry even when there is an offline shell.
+  if (req.cache === 'no-store' && req.mode !== 'navigate' && url.origin === self.location.origin && url.pathname === '/') return
   if (appCache && req.mode === 'navigate' && url.origin === self.location.origin && isApp(url)) {
     const page = deployed(req).then(async (p) => p || (await keptPage()))
     e.respondWith(page.then((p) => p || fetch(req)))
