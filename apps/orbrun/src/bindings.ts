@@ -1804,7 +1804,7 @@ function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | u
 }
 
 /**
- * The A button: what is underfoot first, then the door ahead. Only actions
+ * The A button: what is underfoot first, then the door ahead, then an open door beside. Only actions
  * with a target: never a bare step (the stick) or an attack (RT). Items ahead
  * are not offered: crawl picks up from the cell you stand on, and the player
  * learns to step onto a pile (the prompt appears underfoot).
@@ -1831,6 +1831,8 @@ export function contextualLabel(ctx: Context, alt = false): string {
   if (u.kind === 'feature' && u.items) return u.items
   if (a.kind === 'door-closed') return 'Open door'
   if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return 'Close door'
+  // a door just walked through is behind the player, not ahead
+  if (ctx.openDoorsBeside) return 'Close door'
   // items ahead get no prompt: crawl picks up from the cell you stand on, and the player learns to step onto them
   return NO_ACTION
 }

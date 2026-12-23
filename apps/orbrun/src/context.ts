@@ -157,6 +157,8 @@ export interface Context {
   readiedTile?: InvItem['tile']
   ahead: Target
   under: Target
+  /** Headings (N=0, clockwise) of open doors next to the player; absent when none. A door just walked through is behind, not ahead. */
+  openDoorsBeside?: Dir8[]
   prompt?: ParsedPrompt
   menu?: MenuContext
   popupType?: string
@@ -357,6 +359,16 @@ function targetFor(scene: Scene, cell: SceneCell | undefined, isUnder: boolean, 
   if (bbs.find((b) => b.kind === 'cloud')) return { kind: 'cloud', label: 'cloud' }
   if (cell.feature) return { kind: 'feature', feature: cell.feature, label: cell.label || 'feature' }
   return { kind: 'none', label: cell.label || 'floor' }
+}
+
+/** The headings of the open doors next to the player, each cell read as `ahead` is (a monster in the doorway hides it). */
+function openDoorsBeside(scene: Scene): Dir8[] {
+  const doors: Dir8[] = []
+  for (let d = 0; d < 8; d++) {
+    const t = targetFor(scene, cellAhead(scene, d as Dir8), false)
+    if (t.kind === 'feature' && t.feature.type === 'door' && t.feature.state === 'open') doors.push(d as Dir8)
+  }
+  return doors
 }
 
 function pickupBillboard(b: Scene['billboards'][number]): boolean {
@@ -845,6 +857,8 @@ export function deriveContext(state: GameState, scene: Scene, facing: Dir8, laye
   const hostiles = inView.filter(isThreat).length
   const p = state.player
   const ctx: Context = { mode, layer, ahead, under, hostilesInView: hostiles, monstersInView: inView.length, readiedAction: readiedAction(p.quiver_desc) }
+  const doors = openDoorsBeside(scene)
+  if (doors.length) ctx.openDoorsBeside = doors
   const quivered = p.quiver_item >= 0 ? p.inv[p.quiver_item]?.tile : undefined
   if (ctx.readiedAction && quivered !== undefined) ctx.readiedTile = quivered
   if (p.hp < p.hp_max || p.mp < p.mp_max) ctx.injured = true

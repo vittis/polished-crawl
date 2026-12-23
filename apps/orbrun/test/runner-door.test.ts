@@ -11,7 +11,7 @@ import type { Session, SessionEvent } from '../src/session'
  * (target-compass.cc prompt_compass_direction). The rc is not published to
  * the client, so the direction goes out only when that mode arrives.
  */
-function harness(facing = 0) {
+function harness(facing = 0, over: object = {}) {
   const sent: { msg: string; text?: string }[] = []
   const listeners: ((e: SessionEvent) => void)[] = []
   const state = { inputMode: MouseMode.COMMAND, messages: { more: false }, menus: [], ui: [], textInput: null }
@@ -22,7 +22,7 @@ function harness(facing = 0) {
     send: (m: { msg: string; text?: string }) => sent.push(m),
     on: (fn: (e: SessionEvent) => void) => (listeners.push(fn), () => listeners.splice(listeners.indexOf(fn), 1)),
   } as unknown as Session
-  const ctx = { mode: 'command', under: { kind: 'none' }, ahead: { kind: 'feature', feature: { type: 'door', state: 'open' }, label: 'open door' }, hostilesInView: 0 }
+  const ctx = { mode: 'command', under: { kind: 'none' }, ahead: { kind: 'feature', feature: { type: 'door', state: 'open' }, label: 'open door' }, hostilesInView: 0, ...over }
   const hooks = { facing: () => facing, context: () => ctx, now: () => 1000, status: () => {}, confirmDangerous: () => false } as unknown as RunnerHooks
   const r = new Runner(session, hooks)
   const emit = (e: SessionEvent) => listeners.slice().forEach((fn) => fn(e))
@@ -67,5 +67,24 @@ describe('A closes the door ahead', () => {
     h.mode(MouseMode.TARGET_DIR)
     expect(h.keys()).toEqual(['C'])
     vi.useRealTimers()
+  })
+})
+
+describe('A closes an open door beside', () => {
+  const beside = (doors: number[]) => ({ ahead: { kind: 'none', label: 'floor' }, openDoorsBeside: doors })
+
+  it('a lone door behind: C, and its direction only if the server asks', () => {
+    const h = harness(0, beside([4]))
+    h.r.contextual()
+    expect(h.keys()).toEqual(['C'])
+    h.mode(MouseMode.TARGET_DIR)
+    expect(h.keys()).toEqual(['C', 'j'])
+  })
+
+  it('several doors: C alone, and crawl\'s "Which direction?" is left to the player', () => {
+    const h = harness(0, beside([2, 6]))
+    h.r.contextual()
+    h.mode(MouseMode.TARGET_DIR)
+    expect(h.keys()).toEqual(['C'])
   })
 })

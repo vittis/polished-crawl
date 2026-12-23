@@ -448,7 +448,7 @@ export class Runner {
   }
 
   /**
-   * A acts underfoot, then on a door ahead. When a usable feature and items
+   * A acts underfoot, then on a door ahead, then on one beside. When a usable feature and items
    * share the tile, ask instead of choosing. An explicit alt selects the
    * feature (false) or the items (true) from that chooser.
    */
@@ -475,25 +475,34 @@ export class Runner {
       }
     }
     if (u.kind === 'item' || (u.kind === 'feature' && u.items)) return this.send(cm.input(','))
-    if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return this.closeAhead()
+    if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return this.closeDoor(this.hooks.facing?.() ?? 0)
     // Move toward the same adjacent door that supplied the interaction prompt.
     if (a.kind === 'door-closed') return this.step(this.hooks.facing?.() ?? 0)
+    // A lone door beside is closed toward it; with several, the player answers crawl's "Which direction?".
+    const doors = ctx.openDoorsBeside
+    if (doors) return this.closeDoor(doors.length === 1 ? doors[0] : null)
   }
 
   /**
-   * Close the open door ahead: CMD_CLOSE_DOOR, then the direction only if the
+   * Close the open door at `toward`: CMD_CLOSE_DOOR, then the direction only if the
    * server asks for one. With `easy_door` (on by default) and a single open
    * door adjacent, crawl closes it on `C` alone (movement.cc
    * close_door_action); a direction sent anyway would be a step. With more
    * doors, or `easy_door = false`, it prompts "Which direction?" in
    * MOUSE_MODE_TARGET_DIR (target-compass.cc prompt_compass_direction), and
-   * that mode is the cue to answer with the interaction heading. The
+   * that mode is the cue to answer with `toward`. The
    * rc does not reach the client, so the mode is the only way to know.
    * Anything else (the door closed, "It's broken", a --more--) ends the wait;
-   * the server's own message says what happened.
+   * the server's own message says what happened. With `toward` null (several
+   * doors beside) `C` goes alone and the question is the player's.
    */
-  private closeAhead() {
-    const dir = MOVE_KEYS[this.hooks.facing?.() ?? 0]
+  private closeDoor(toward: Dir8 | null) {
+    if (toward === null) {
+      this.abortSequence()
+      this.send(cm.input('C'))
+      return
+    }
+    const dir = MOVE_KEYS[toward]
     let done = false
     const finish = () => {
       done = true
