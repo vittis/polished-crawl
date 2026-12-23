@@ -68,4 +68,22 @@ describe('A closes the door ahead', () => {
     expect(h.keys()).toEqual(['C'])
     vi.useRealTimers()
   })
+
+  it('answers after the NORMAL mode crawl reports while `C` runs, and never later', () => {
+    // the order crawl 0.35 sends with easy_door = false: input_mode 0, the message, then input_mode 3
+    const h = harness(2)
+    h.r.contextual()
+    h.mode(MouseMode.NORMAL)
+    h.emit({ type: 'state', msg: { msg: 'msgs' } })
+    h.mode(MouseMode.TARGET_DIR)
+    expect(h.keys()).toEqual(['C', 'l'])
+    // "There's a creature in the doorway!": back to COMMAND with no question; a later prompt is not ours
+    const g = harness(2)
+    g.r.contextual()
+    g.mode(MouseMode.NORMAL)
+    g.emit({ type: 'state', msg: { msg: 'msgs' } })
+    g.mode(MouseMode.COMMAND)
+    g.mode(MouseMode.TARGET_DIR)
+    expect(g.keys()).toEqual(['C'])
+  })
 })

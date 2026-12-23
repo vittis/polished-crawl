@@ -495,6 +495,7 @@ export class Runner {
   private closeAhead() {
     const dir = MOVE_KEYS[this.hooks.facing?.() ?? 0]
     let done = false
+    let running = false
     const finish = () => {
       done = true
       unsub()
@@ -509,7 +510,11 @@ export class Runner {
         if (st.inputMode === MouseMode.TARGET_DIR) {
           finish()
           this.send(cm.input(dir))
-        } else if (st.messages.more || st.inputMode !== MouseMode.COMMAND || st.menus.length || st.ui.length || st.textInput) finish()
+        } else if (st.messages.more || st.menus.length || st.ui.length || st.textInput) finish()
+        // crawl reports NORMAL once it has read `C` (main.cc _get_next_keycode), then asks;
+        // back in COMMAND after that, `C` is over and nothing was asked
+        else if (st.inputMode === MouseMode.NORMAL) running = true
+        else if (st.inputMode !== MouseMode.COMMAND || running) finish()
         return
       }
       // the map moved on with no prompt: the door closed on `C` alone
