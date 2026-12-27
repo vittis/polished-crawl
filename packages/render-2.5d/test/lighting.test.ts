@@ -80,6 +80,57 @@ it('reuses a pulsing light until its receiving silhouette changes and isolates s
   // A fading receiver can stop accepting light between scene updates.
   lighting.build(scene, projection, [source], 3, true, undefined, undefined, c => c.x === 0)
   expect(gradient).toHaveBeenCalledTimes(2)
+
+  lighting.compact = true
+  lighting.draw(ctx, rect, mask)
+  const [tint, x, y, width, height] = vi.mocked(ctx.drawImage).mock.lastCall!
+  expect(tint).toMatchObject({ width: 18, height: 18 })
+  expect([x, y, width, height]).toEqual([rect.x, rect.y, rect.width, rect.height])
+  expect(mask).toMatchObject({ width: 36, height: 36 })
+})
+
+it('keeps the soft light field small and reuses light stamps across subpixel camera pans', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  const scene = emptyScene(), lighting = new DungeonLighting(), ctx = context()
+  scene.cells.set(cellKey(0, 0), {
+    x: 0, y: 0, kind: 'floor', visibility: 'visible', occluder: false,
+    flags: { water: false, lava: false, excluded: false, travelTrail: false, newStair: false, cursor: false },
+  })
+  const view = { x: 0, y: 0, width: 390, height: 844, scale: 30, tilt: Math.PI / 4 }
+  const source = { x: 0, y: 0, radius: 2, power: 1, colour: [255, 128, 0] as [number, number, number] }
+  lighting.build(scene, view, [source], 1, false)
+  lighting.draw(ctx, { x: 190, y: 415, width: 10, height: 10 })
+  const field = vi.mocked(ctx.drawImage).mock.calls[0][0] as OffscreenCanvas
+  expect(field.width).toBe(114)
+  const draws = vi.mocked(field.getContext('2d')!.drawImage).mock.calls
+  const stamp = draws[0][0] as OffscreenCanvas
+  lighting.build(scene, { ...view, x: 0.25 }, [source], 2, false)
+  expect(draws[1][0]).toBe(stamp)
+  expect(draws[1][1]).toBeCloseTo(Number(draws[0][1]) - 7.5)
+  expect(stamp.getContext('2d')!.createRadialGradient).toHaveBeenCalledOnce()
+})
+
+it('bounds dense lighting samples across mask sizes and reclaims idle sizes next frame', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  const scene = emptyScene(), lighting = new DungeonLighting(), ctx = context()
+  scene.cells.set(cellKey(0, 0), {
+    x: 0, y: 0, kind: 'floor', visibility: 'visible', occluder: false,
+    flags: { water: false, lava: false, excluded: false, travelTrail: false, newStair: false, cursor: false },
+  })
+  const projection = { x: 0, y: 0, width: 200, height: 120, scale: 30, tilt: Math.PI / 4 }
+  const source = { x: 0, y: 0, radius: 2, power: 1, colour: [255, 128, 0] as [number, number, number] }
+  const rect = { x: 90, y: 50, width: 20, height: 20 }
+  const draw = (size: number) => lighting.draw(ctx, rect, new Canvas(size, 384) as unknown as OffscreenCanvas)
+  lighting.build(scene, projection, [source], 1, true)
+  for (let size = 384; size < 440; size++) draw(size)
+  draw(384)
+  const samples = vi.mocked(ctx.drawImage).mock.calls.map(([sample]) => sample as OffscreenCanvas)
+  expect(samples.length).toBeGreaterThan(1)
+  expect(new Set(samples).size).toBe(samples.length)
+  expect(samples.reduce((pixels, sample) => pixels + sample.width * sample.height, 0)).toBeLessThanOrEqual(2 * 1024 * 1024)
+  lighting.build(scene, projection, [source], 2, true)
+  draw(440)
+  expect(vi.mocked(ctx.drawImage).mock.lastCall?.[0]).toMatchObject({ width: 440 })
 })
 
 it('reuses the floor light as the camera pans and includes moving silhouettes at its edge', () => {

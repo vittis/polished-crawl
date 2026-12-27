@@ -63,7 +63,7 @@ describe('adaptive gamepad teaching', () => {
   it('never retires contextual interactions and teaches only autofight during combat', () => {
     const h = new GamepadHints()
     basics(h)
-    const door = ctx({ ahead: { kind: 'door-closed', label: 'door' } })
+    const door = ctx({ doors: [{ dir: 0, action: 'open' }] })
     expect(h.prompts(door, 'adaptive').find((l) => l.button === 'A')?.label).toBe('Open door')
     expect(h.prompts(door, 'contextual').map((l) => l.label)).toEqual(['Open door'])
     expect(h.prompts(door, 'off')).toEqual([])
@@ -137,7 +137,7 @@ describe('nothing standing: only the context and the lessons', () => {
 
   it('keeps contextual actions first, then the lessons, including during combat', () => {
     const h = new GamepadHints()
-    const door = ctx({ ahead: { kind: 'door-closed', label: 'door' } })
+    const door = ctx({ doors: [{ dir: 0, action: 'open' }] })
     const atDoor = h.prompts(door, 'adaptive')
     expect(atDoor[0].label).toBe('Open door')
     expect(atDoor.slice(1).every((l) => l.teaching)).toBe(true)
@@ -189,7 +189,7 @@ describe('as on the touch bar: what a choice brought', () => {
   })
 
   it('a screen no choice changes holds nothing and marks nothing', () => {
-    const door = ctx({ ahead: { kind: 'door-closed', label: 'door' } })
+    const door = ctx({ doors: [{ dir: 0, action: 'open' }] })
     expect(new GamepadHints().prompts(door, 'contextual').some((l) => l.fresh)).toBe(false)
     expect(lines(menu({ multiselect: false }))).toEqual(['A'])
   })

@@ -39,6 +39,14 @@ export function crtPlainText(html: string): string {
     .replace(/&amp;/g, '&')
 }
 
+/** Read-only distributed-training rows leave the two cells before the sign blank. */
+export function passiveSkillRows(text: string): { col: number; label: string }[] {
+  return Array.from(text.matchAll(/ {2}[+*-] ([A-Z][A-Za-z&]*(?: [A-Za-z&]+)*) {2,}(?=\d)/g), match => ({
+    col: match.index,
+    label: match[1],
+  }))
+}
+
 /**
  * A selectable skill row: hotkey, training sign (`+` training, `-` not,
  * `*` focused), then the name, which always starts with a capital. Anchoring
@@ -188,11 +196,15 @@ export function styleSkillTraining(html: string, rows: CrtHotkey[]): string {
 export function stackSkills(htmlLines: string[]): string[] {
   const plain = htmlLines.map(crtPlainText)
   const cols = new Set<number>()
+  let selectable = false
   let first = -1
   let last = -1
   plain.forEach((text, line) => {
-    for (const m of text.matchAll(SKILL_HOTKEY_RE)) {
-      cols.add(m.index ?? 0)
+    const positions = [...text.matchAll(SKILL_HOTKEY_RE)].map(match => match.index)
+    selectable ||= positions.length > 0
+    if (!positions.length) positions.push(...passiveSkillRows(text).map(row => row.col))
+    for (const col of positions) {
+      cols.add(col)
       if (first < 0) first = line
       last = line
     }
@@ -208,6 +220,7 @@ export function stackSkills(htmlLines: string[]): string[] {
       if (again > head) cut = Math.min(cut, again - (head - left))
     }
   }
+  if (cut === Infinity && !selectable) return htmlLines
   const out: string[] = []
   for (let i = 0; i <= last; i++) out.push(sliceCrtHtml(htmlLines[i], 0, cut))
   if (right < Infinity) {

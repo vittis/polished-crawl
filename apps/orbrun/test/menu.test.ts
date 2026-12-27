@@ -14,6 +14,8 @@ import { findServer, getChosenAccount, OFFLINE_SERVER, setOnlineAccount, setGame
 // Playback/visibility is covered by menu-backdrop.test and real-browser checks.
 // Keep DOM/session tests from asking happy-dom's media loader for localhost assets.
 vi.mock('../src/menu-backdrop', () => ({ MenuBackdrop: class {
+  setStaticEntrance() {}
+  releaseForGame() {}
   el = document.createElement('div')
   constructor(host: HTMLElement) { host.prepend(this.el) }
   cover() {} destroy() { this.el.remove() }

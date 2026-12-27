@@ -1,6 +1,7 @@
 import { isAndroid } from './back'
 import { h } from './dom'
 import { ownWindow } from './quit'
+import { shellText } from './i18n/shell'
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>
@@ -25,12 +26,12 @@ export function createMobileInstall(): HTMLElement | undefined {
   const instructions = safari
     ? 'In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered, then tap Add.'
     : 'In your browser’s menu, look for Install app, Install and create shortcut, or Add to Home screen.'
-  const manualCopy = h('p', { class: 'install-promotion-manual' }, instructions)
-  const promptCopy = h('p', { class: 'install-promotion-native' }, 'Launch Polished Crawl from your home screen.')
-  const install = h('button', { type: 'button', class: 'install-promotion-action', onclick: requestInstall }, 'Install')
-  const dismiss = h('button', { type: 'button', class: 'install-promotion-dismiss', 'aria-label': 'Dismiss install prompt', onclick: hidePromotion }, '×')
+  const manualCopy = h('p', { class: 'install-promotion-manual' }, shellText(instructions))
+  const promptCopy = h('p', { class: 'install-promotion-native' }, shellText('Launch Polished Crawl from your home screen.'))
+  const install = h('button', { type: 'button', class: 'install-promotion-action', onclick: requestInstall }, shellText('Install'))
+  const dismiss = h('button', { type: 'button', class: 'install-promotion-dismiss', 'aria-label': shellText('Dismiss install prompt'), onclick: hidePromotion }, '×')
   const panel = h('section', { class: 'install-promotion', 'aria-labelledby': 'install-promotion-title' },
-    h('h2', { id: 'install-promotion-title' }, 'Install as app'), manualCopy, promptCopy, install, dismiss)
+    h('h2', { id: 'install-promotion-title' }, shellText('Install as app')), manualCopy, promptCopy, install, dismiss)
 
   function update() {
     const hide = suppressed || ownWindow() || (!deferred && !manual)

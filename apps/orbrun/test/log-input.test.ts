@@ -33,6 +33,26 @@ describe('typing in the log', () => {
     expect(text(pane.lines[2]).endsWith('?_')).toBe(true)
   })
 
+  it('pads a short log and clamps scrolling at its oldest wrapped row', () => {
+    const messages = initialState().messages
+    messages.lines.push({ text: 'abcdef', channel: 0, marker: 'turn' }, { text: 'gh', channel: 0 })
+    const first = paneRows(messages, 2, 4, 99)
+    expect(first.offset).toBe(1)
+    expect(first.lines.map(text)).toEqual(['_abc', ' def'])
+    const padded = paneRows(messages, 4, 4, 99)
+    expect(padded.offset).toBe(0)
+    expect(padded.lines.map(text)).toEqual(['', '_abc', ' def', ' gh'])
+  })
+
+  it('only appends the server cursor at the bottom and never duplicates the typed cursor', () => {
+    const messages = initialState().messages
+    messages.lines.push({ text: 'old', channel: 0 }, { text: 'new', channel: 0 })
+    messages.textCursor = true
+    expect(paneRows(messages, 1, 4, 1).lines.map(text)).toEqual([' old'])
+    expect(paneRows(messages, 1, 4).lines.map(text)).toEqual([' new_'])
+    expect(paneRows(messages, 2, 4, 0, 'x').lines.map(text)).toEqual([' new', ' x_'])
+  })
+
   it('is the message-pane line, except a number, which keeps its number pad, and a question the log does not hold', () => {
     expect(typedInLog({ type: 'messages', tag: 'stash_search' })).toBe(true)
     expect(typedInLog({ type: 'generic', tag: 'stash_search' })).toBe(false)

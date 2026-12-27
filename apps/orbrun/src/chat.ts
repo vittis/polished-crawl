@@ -4,6 +4,9 @@ import { Osk, oskPrompts } from './osk'
 import { glyph, glyphName, type GlyphName } from './glyphs'
 import type { PadKind } from './gamepad'
 import type { PadEvent } from './gamepad'
+import { getLang, isZh, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
+import { shellText as tr } from './i18n/shell'
 
 type Rect = { left: number; top: number; width: number; height: number }
 
@@ -32,20 +35,21 @@ export interface ChatHooks {
 export class Chat {
   root: HTMLElement
   private hiddenTab: HTMLElement
-  private countEl = h('span', { class: 'spectator_count' }, '0 spectators')
+  private countEl = h('span', { class: 'spectator_count' })
   private messageCount = h('span', { class: 'message_count' })
   private body = h('div', { class: 'chat_body', style: { display: 'none' } })
   private specList = h('span', { class: 'spectator_list' }, ' ')
   private historyBox = h('div', { class: 'chat_history_container' })
   private history = h('span', { class: 'chat_history' })
   private input = h('input', { class: 'text chat_input', type: 'text', name: 'chat_input', autocomplete: 'off', enterkeyhint: 'send' })
-  private loginText = h('div', { class: 'chat_login_text', style: { display: 'none' } }, 'Log in to chat')
+  private loginText = h('div', { class: 'chat_login_text', style: { display: 'none' } }, tLabel('Log in to chat'))
   private hooks: ChatHooks
   private newMessages = 0
   /** the log drawn from, and the last line of it drawn */
   private log: GameState['chat'] | null = null
   private last: GameState['chat'][number] | null = null
   private lastRev = -1
+  private lastLang?: ReturnType<typeof getLang>
   /** the visibility switches as last written (`update`) */
   private lastVis = -1
   private sent: string[] = []
@@ -68,7 +72,7 @@ export class Chat {
   /** the box's foot as placed, which the phone's keyboard lifts it off while the line is typed in (`lift`) */
   private placedBottom = 0
   private badgeText = h('span')
-  private badge = h('a', { class: 'chat_badge', href: 'javascript:', style: { display: 'none' }, 'aria-label': 'Chat', onclick: () => this.open() }, eye(), this.badgeText)
+  private badge = h('a', { class: 'chat_badge', href: 'javascript:', style: { display: 'none' }, 'aria-label': tLabel('Chat'), onclick: () => this.open() }, eye(), this.badgeText)
 
   constructor(host: HTMLElement, hooks: ChatHooks) {
     this.hooks = hooks
@@ -78,7 +82,7 @@ export class Chat {
     this.body.append(this.specList, h('br'), this.historyBox, this.input, this.loginText)
     const head = h('div', { class: 'chat_head' }, caption, hideBtn)
     this.root = h('div', { class: 'chat', style: { display: 'none' } }, head, this.body)
-    this.hiddenTab = h('div', { class: 'chat_hidden', style: { display: 'none' } }, h('a', { href: 'javascript:', 'aria-label': 'Show chat', onclick: () => this.toggleEntire() }, '+'))
+    this.hiddenTab = h('div', { class: 'chat_hidden', style: { display: 'none' } }, h('a', { href: 'javascript:', 'aria-label': tLabel('Show chat'), onclick: () => this.toggleEntire() }, '+'))
     host.append(this.root, this.hiddenTab, this.badge)
     this.input.addEventListener('keydown', (ev) => this.onKey(ev))
     // a phone's keyboard comes up over the screen's foot, where the box stands: it stands on the keyboard instead
@@ -166,6 +170,16 @@ export class Chat {
    */
   update(state: GameState, inGame: boolean, loggedIn: boolean) {
     if (state.rev.chat !== this.lastRev) this.read(state)
+    const lang = getLang()
+    if (lang !== this.lastLang) {
+      this.lastLang = lang
+      this.updateSpectatorCount()
+      this.updateMessageCount()
+      if (this.body.style.display !== 'none') this.messageCount.textContent = tr(this.compact ? '(close)' : '(Esc: close)')
+      this.loginText.textContent = tLabel('Log in to chat')
+      this.badge.setAttribute('aria-label', tLabel('Chat'))
+      this.hiddenTab.firstElementChild?.setAttribute('aria-label', tLabel('Show chat'))
+    }
     // client.js reset_visibility: no chat outside a game
     const superHidden = state.chatSuperHidden
     const open = this.body.style.display !== 'none'
@@ -193,8 +207,8 @@ export class Chat {
     const sp = state.spectators
     const n = sp?.count ?? 0
     this.watchers = n
+    this.updateSpectatorCount()
     this.updateBadge()
-    this.countEl.textContent = `${n} ${n === 1 ? 'spectator' : 'spectators'}`
     this.specList.innerHTML = sp?.names ? serverHtml(sp.names) : '&nbsp;'
     // lines: a fresh game is a fresh log. The reducer drops the oldest line
     // past 500, so the next line to draw is found after the last one drawn,
@@ -224,17 +238,23 @@ export class Chat {
     if (atBottom) box.scrollTop = box.scrollHeight
   }
 
+  private updateSpectatorCount() {
+    const n = this.watchers
+    this.countEl.textContent = isZh() ? `${n} 位观众` : `${n} ${n === 1 ? 'spectator' : 'spectators'}`
+  }
+
   private updateMessageCount() {
-    const pressKey = this.newMessages > 0 ? ' (Press F12)' : ''
-    this.messageCount.textContent = `${this.newMessages} new messages${pressKey}`
+    const n = this.newMessages
+    if (isZh()) this.messageCount.textContent = `${n} 条新消息${n > 0 ? '（按 F12 查看）' : ''}`
+    else this.messageCount.textContent = `${n} new messages${n > 0 ? ' (Press F12)' : ''}`
     this.messageCount.classList.toggle('has_new', this.newMessages > 0)
     this.updateBadge()
   }
 
   private updateBadge() {
     // the badge: who is watching, and what is unread
-    const unread = this.newMessages > 0 ? `${this.newMessages} new` : ''
-    this.badgeText.textContent = [this.watchers > 0 ? String(this.watchers) : '', unread].filter(Boolean).join(' · ') || 'Chat'
+    const unread = this.newMessages > 0 ? (isZh() ? `${this.newMessages} 条新消息` : `${this.newMessages} new`) : ''
+    this.badgeText.textContent = [this.watchers > 0 ? String(this.watchers) : '', unread].filter(Boolean).join(' · ') || tLabel('Chat')
     this.badge.classList.toggle('has_new', this.newMessages > 0)
     this.lastVis = -1
   }
@@ -254,7 +274,7 @@ export class Chat {
       this.root.classList.add('open')
       this.newMessages = 0
       this.updateMessageCount()
-      this.messageCount.textContent = this.compact ? '(close)' : '(Esc: close)'
+      this.messageCount.textContent = tr(this.compact ? '(close)' : '(Esc: close)')
       this.historyBox.scrollTop = this.historyBox.scrollHeight
     } else {
       this.body.style.display = 'none'
@@ -327,7 +347,10 @@ export class Chat {
     this.reading = true
     const kind = this.hooks.padKind?.() ?? 'generic'
     clear(this.readHints)
-    const hint = (button: GlyphName, label: string) => h('span', { class: 'osk-prompt', 'aria-label': `${glyphName(button, kind)} ${label}` }, glyph(button, kind), ' ' + label)
+    const hint = (button: GlyphName, label: string) => {
+      const text = controlText(label)
+      return h('span', { class: 'osk-prompt', 'aria-label': `${glyphName(button, kind)} ${text}` }, glyph(button, kind), ' ' + text)
+    }
     this.readHints.append(hint('DPAD', 'Scroll'), ' · ', hint('A', 'Write'))
     this.root.append(this.readHints)
   }

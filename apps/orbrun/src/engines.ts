@@ -46,11 +46,19 @@ function checkSaveStorage(): Promise<void> {
   })
 }
 
+// Capture before navigation normalizes the URL.
+const forcedAsyncify = typeof location !== 'undefined' && (
+  new URLSearchParams(location.search).get('offlineRuntime') === 'asyncify' ||
+  sessionStorage.getItem('orbrun:offline-runtime') === 'asyncify'
+)
 let variant: Promise<EngineVariant> | undefined
-function detectVariant(): Promise<EngineVariant> {
+export function detectVariant(): Promise<EngineVariant> {
   return variant ??= new Promise<EngineVariant>((resolve, reject) => {
     const worker = new Worker(new URL('./engine-capability.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = e => { worker.terminate(); resolve(e.data) }
+    worker.onmessage = e => {
+      worker.terminate()
+      resolve(forcedAsyncify ? 'asyncify' : e.data)
+    }
     worker.onerror = () => { worker.terminate(); reject(new Error('This browser could not start the offline worker.')) }
   }).catch(error => { variant = undefined; throw error })
 }
@@ -73,7 +81,7 @@ export function keepEngines(gameUnderWay: () => boolean, resting: () => boolean)
   if (!offlineRuns() || !('serviceWorker' in navigator)) return
   const sw = navigator.serviceWorker
   const look = sw
-    .register('/sw.js')
+    .register('/sw.js', { updateViaCache: 'none' })
     .then(async (r) => {
       // the browser looks for itself as the page loads (Chrome a second or two in, however early it is asked);
       // asking too is how the page hears that it has looked, and what it found

@@ -1,5 +1,7 @@
 import { formattedStringToText, type GameMessage, type GameState, type ServerMessage } from '@orbrun/webtiles'
 import { h } from './dom'
+import { isZh } from './i18n'
+import { shellText as tr } from './i18n/shell'
 import './level-up.css'
 
 const DURATION_MS = 1800
@@ -55,7 +57,7 @@ export class LevelUp {
     if (!Number.isInteger(level) || level <= this.announced || level > 27) return
     this.announced = level
     this.root.dataset.level = String(level)
-    this.announcement.textContent = `Level up. You are now level ${level}.`
+    this.announcement.textContent = tr(`Level up. You are now level ${level}.`)
     this.celebration = { born: now, animate }
     this.frame = ''
   }
@@ -87,8 +89,9 @@ export class LevelUp {
       this.clear()
       return
     }
-    this.root.hidden = !celebration.animate || !visible
-    if (this.root.hidden) return
+    const hidden = !celebration.animate || !visible
+    if (this.root.hidden !== hidden) this.root.hidden = hidden
+    if (hidden) return
     const tick = Math.floor(Math.max(0, age) / 33)
     const frame = `${this.announced}:${tick}`
     if (frame === this.frame) return
@@ -151,7 +154,7 @@ export class LevelUp {
       ctx.fillText(value, 120, y)
       ctx.restore()
     }
-    text('LEVEL UP', 68, 10, '#d7c6aa', 600, 2.1)
+    text(isZh() ? '升级！' : 'LEVEL UP', 68, isZh() ? 13 : 10, '#d7c6aa', 600, isZh() ? 1.5 : 2.1)
     text(String(this.announced), 94, 26, '#e5d6b8', 500)
     const line = ctx.createLinearGradient(100, 0, 140, 0)
     line.addColorStop(0, 'transparent')

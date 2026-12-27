@@ -27,6 +27,29 @@ async function center(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+test.describe('Chinese mobile spell controls', () => {
+  test.use({ appLanguage: 'zh', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: androidUserAgent })
+
+  test('localizes the selected spell and layout without renaming the stored shortcut', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
+    await expect.poll(() => sent(page)).toContainEqual({ msg: 'input', text: 'I' })
+    await page.evaluate(({ normal, command }) => {
+      const fixture = window.__orbrunMapLifecycle
+      fixture.receive({ msg: 'input_mode', mode: normal })
+      fixture.receive({ msg: 'menu', tag: 'spell', flags: 2, title: { text: 'Your spells (describe)' }, total_items: 1,
+        items: [{ text: ` a - ${'Ice Thorns'.padEnd(32)}${'Ice'.padEnd(26)}4%       1`, hotkeys: [97], quantity: 1, tiles: [{ t: 1, tex: 5 }] }] })
+      fixture.receive({ msg: 'close_menu' })
+      fixture.receive({ msg: 'input_mode', mode: command })
+    }, { normal: MouseMode.NORMAL, command: MouseMode.COMMAND })
+    await page.getByRole('button', { name: '法术布局设置' }).tap()
+    const editor = page.getByRole('dialog', { name: '法术布局' })
+    await expect(editor.locator('.spell-position strong')).toHaveText('冰棘')
+    await editor.getByRole('radio', { name: '双行' }).check()
+    await editor.getByRole('checkbox', { name: '显示施法快捷键' }).check()
+    await expect(editor.locator('[data-spell="Ice Thorns"] kbd')).toHaveText('a')
+  })
+})
+
 test('reorders spell shortcuts with a mouse and persists layout preferences', smoke, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ layoutPreset: 'Tablet landscape' })))
   const rail = await loadSpells(page)

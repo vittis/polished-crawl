@@ -40,6 +40,8 @@ function writePair(dist, target, split) {
     }
     mkdirSync(join(target, channel), { recursive: true })
     writeFileSync(join(target, channel, 'engine.json'), manifest)
+    // A browser gaining JSPI can switch runtimes without changing save build.
+    writeFileSync(join(target, 'builds', info.build, 'engine.json'), manifest)
   }
 }
 

@@ -20,6 +20,24 @@ const command = { msg: 'input_mode', mode: MouseMode.COMMAND }
 describe('touch interactions', () => {
   const floorItem = { msg: 'msgs', messages: [{ text: 'You see here a dagger.', channel: MSGCH.FLOOR_ITEMS }] }
 
+  it('allows slight drift but cancels a slide off the compass before a run or a step', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const north = game.element('button[data-cell="up"]')
+    north.getBoundingClientRect = () => new DOMRect(20, 20, 44, 44)
+    const touch = (type: 'pointerdown' | 'pointermove' | 'pointerup', clientX: number) =>
+      game.pointer(type, north, { pointerType: 'touch', clientX, clientY: 40 })
+    touch('pointerdown', 60)
+    touch('pointermove', 88)
+    game.advance(HOLD_MS)
+    touch('pointerup', 40)
+    touch('pointerdown', 60)
+    touch('pointerup', 88)
+    expect(game.sent).toEqual([])
+    touch('pointerdown', 60)
+    touch('pointerup', 67)
+    expect(game.sent).toEqual([cm.input('k')])
+  })
+
   it('drops a pending compass run when Crawl enters targeting between frames', () => {
     const game = mountGame({ initialInput: 'touch' })
     const north = game.element('button[data-cell="up"]')
@@ -53,7 +71,7 @@ describe('touch interactions', () => {
   it.each([
     { name: 'stairs', y: 0, tile: 'DNGN_STONE_STAIRS_DOWN', g: '>', mf: MapFeature.STAIR_DOWN, key: '>' },
     { name: 'an altar', y: 0, tile: 'DNGN_ALTAR_OKAWARU', g: '_', mf: MapFeature.FEATURE, key: '>' },
-    { name: 'an adjacent door', y: -1, tile: 'DNGN_CLOSED_DOOR', g: '+', mf: MapFeature.DOOR, key: 'k' },
+    { name: 'an adjacent door', y: -1, tile: 'DNGN_CLOSED_DOOR', g: '+', mf: MapFeature.DOOR, key: 'O' },
   ])('keeps $name as a direct action', ({ y, tile, g, mf, key }) => {
     const game = mountGame({ initialInput: 'touch' })
     const bg = game.session.gamedata!.dngn.id(tile)
@@ -66,6 +84,47 @@ describe('touch interactions', () => {
     game.frame(HOLD_MS)
     game.pointer('pointerup', button, { pointerType: 'touch' })
     expect(game.sent).toEqual([cm.input(key)])
+  })
+
+  it('offers pickup and a nearby door together, and rejects stale door choices', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const bg = game.session.gamedata!.dngn.id('DNGN_OPEN_DOOR')!
+    game.receive({ msg: 'map', cells: [{ x: 1, y: 0, g: "'", t: { bg } }] }, floorItem)
+    game.frame()
+    const button = game.element('button[data-cell="select"][aria-label="Interact"]')
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    const rows = [...game.screen.root.querySelectorAll<HTMLElement>('.command-menu .selectable')]
+    expect(rows.map(row => row.querySelector('.label')?.textContent)).toEqual(['Pick up items', 'Close door · East'])
+    game.receive({ msg: 'player', pos: { x: 0, y: 1 }, turn: 1 })
+    rows[1].click()
+    expect(game.sent).toEqual([])
+  })
+
+  it('chooses a side door by direction and updates the available actions after Crawl redraws', () => {
+    const game = mountGame({ initialInput: 'touch' })
+    const cell = (x: number, y: number, tile: string, g: string) => ({ x, y, g, t: { bg: game.session.gamedata!.dngn.id(tile)! } })
+    const east = cell(1, 0, 'DNGN_CLOSED_DOOR', '+')
+    const west = cell(-1, 0, 'DNGN_OPEN_DOOR', "'")
+    const broken = cell(1, -1, 'DNGN_BROKEN_DOOR', "'")
+    game.receive({ msg: 'map', cells: [east, west, broken] })
+    game.frame()
+    const button = game.element('button[data-cell="select"][aria-label="Open / close doors"]')
+    game.pointer('pointerdown', button, { pointerType: 'touch' })
+    game.pointer('pointerup', button, { pointerType: 'touch' })
+    const rows = [...game.screen.root.querySelectorAll<HTMLElement>('.command-menu .selectable')]
+    expect(rows.map(row => row.querySelector('.label')?.textContent)).toEqual(['Open door · East', 'Close door · West'])
+    expect(game.sent).toEqual([])
+    rows[1].click()
+    expect(game.sent).toEqual([cm.input('C')])
+    game.receive({ msg: 'input_mode', mode: MouseMode.NORMAL }, { msg: 'map', cells: [west] },
+      { msg: 'msgs', messages: [{ text: 'Which direction?', channel: MSGCH.PROMPT }] })
+    game.frame()
+    game.receive({ msg: 'input_mode', mode: MouseMode.TARGET_DIR })
+    expect(game.sent).toEqual([cm.input('C'), cm.input('h')])
+    game.receive({ msg: 'map', cells: [cell(-1, 0, 'DNGN_CLOSED_DOOR', '+')] }, command)
+    game.frame()
+    expect(game.element('button[data-cell="select"]').getAttribute('aria-label')).toBe('Open door')
   })
 
   it.each([

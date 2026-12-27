@@ -51,13 +51,11 @@ describe('interaction heading', () => {
     const ctx = { mode: 'command', under: { kind: 'none' }, ahead: { kind: 'door-closed' }, hostilesInView: 0 }
     let facing: Dir8 = 0
     const runner = new Runner({ state: initialState(), scene, watching: false, send } as unknown as Session, {
-      context: () => ctx, facing: () => facing, direction: dir => { facing = dir }, now: () => 1000,
+      context: () => ctx, direction: dir => { facing = dir }, now: () => 1000,
     } as RunnerHooks)
     runner.step(2, { attack: kind === 'attack' })
     expect(scene.player).toEqual({ x: 0, y: 0 })
     expect(facing).toBe(2)
-    runner.contextual()
-    expect(send).toHaveBeenLastCalledWith({ msg: 'input', text: 'l' })
   })
 
   it('remembers an adjacent left-click direction without changing scene state', () => {

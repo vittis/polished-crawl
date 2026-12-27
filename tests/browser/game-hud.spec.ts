@@ -15,9 +15,10 @@ for (const touch of [false, true]) {
       const canvas = page.locator('canvas.view')
       const backingScale = () => canvas.evaluate(el => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width)
       const nativeScale = 3
+      const dungeonScale = touch ? 2 : nativeScale
       await expect(canvas).toHaveCSS('image-rendering', 'pixelated')
       await expect(page.locator('canvas.portrait')).toHaveCSS('image-rendering', touch ? 'auto' : 'pixelated')
-      expect(await backingScale()).toBeCloseTo(nativeScale)
+      expect(await backingScale()).toBeCloseTo(dungeonScale)
       const layout = await page.locator('.stats').evaluate(el => {
         const rect = el.getBoundingClientRect()
         return { left: rect.left, right: rect.right, width: rect.width, viewport: innerWidth }
@@ -43,7 +44,7 @@ for (const touch of [false, true]) {
       await page.getByRole('button', { name: 'Close view', exact: true }).click()
       await expect.poll(async () => (await result(page)).renderer).toBe('Render25d')
       expect(await result(page)).toMatchObject({ tilt: 65, zoom: 1.2, cursor: null, canvases: 1, appliedDungeonOptions: { tilt: 65, zoom: 1.2 } })
-      expect(await backingScale()).toBeCloseTo(nativeScale)
+      expect(await backingScale()).toBeCloseTo(dungeonScale)
       await page.setViewportSize({ width: 640, height: 720 })
       await page.getByRole('button', { name: 'Open level map', exact: true }).click()
       await expect.poll(async () => (await result(page)).renderer).toBe('Render2d')

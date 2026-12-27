@@ -52,7 +52,7 @@ describe('loadGamedata aborted', () => {
   const fixtures = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'scene-webtiles', 'test', 'fixtures', 'gamedata', SHA)
   const scripts = (url: string) => readFileSync(join(fixtures, url.split('/').pop()!), 'utf8')
 
-  it('passes the abort signal to every request and closes all decoded atlases after abort', async () => {
+  it.each([false, true])('closes all decoded atlases after abort (sequential: %s)', async sequentialImages => {
     const ac = new AbortController()
     const closed: string[] = []
     const textSignals: (AbortSignal | undefined)[] = []
@@ -62,6 +62,7 @@ describe('loadGamedata aborted', () => {
       base: 'https://x',
       version: SHA,
       signal: ac.signal,
+      sequentialImages,
       io: {
         fetchText: async (url, signal) => {
           textSignals.push(signal)
@@ -76,7 +77,7 @@ describe('loadGamedata aborted', () => {
       },
     }).catch((e: unknown) => e)
     expect((err as Error).message).toBe('superseded')
-    expect(closed).toHaveLength(7)
+    expect(closed).toHaveLength(sequentialImages ? 2 : 7)
     expect(textSignals.length).toBeGreaterThan(1)
     expect(imageSignals).toHaveLength(closed.length)
     expect([...textSignals, ...imageSignals].every(signal => signal === ac.signal)).toBe(true)

@@ -160,16 +160,18 @@ describe.skipIf(!builtChannels.length)('what the buttons do, on crawl', () => {
   it("the actions keep up with a quick player: presses ahead of crawl move the tab, and no key lands in a menu still opening", async () => {
     const g = await at('actions-spells')
     const tab = () => g.root.querySelector('.action-tabs .pack-tabs .current')?.textContent
+    // Scroll/hover reports are debounced independently of the action keys.
+    const actionMessages = () => g.sent.filter(m => m.msg !== 'menu_scroll')
     g.clearSent()
     await g.burst(['RB', 'RB'])
     expect(tab()).toBe('Evocables')
     // one Escape for the cast list, then Evocables' key alone: Abilities was passed by
-    expect(keysOf(g.sent)).toBe(JSON.stringify([27, 'V'.charCodeAt(0)]))
+    expect(keysOf(actionMessages())).toBe(JSON.stringify([27, 'V'.charCodeAt(0)]))
     g.clearSent()
     await g.burst(['RB', 'RB', 'RB'])
     expect(tab()).toBe('Abilities')
     // Quiver's key was out before the next presses came: its menu, then the Escape, then Abilities'
-    expect(keysOf(g.sent)).toBe(JSON.stringify(['Q', 27, 'a'].map((k) => (typeof k === 'string' ? k.charCodeAt(0) : k))))
+    expect(keysOf(actionMessages())).toBe(JSON.stringify(['Q', 27, 'a'].map((k) => (typeof k === 'string' ? k.charCodeAt(0) : k))))
   })
 
   it("the arrows and the d-pad's left and right turn the actions, crawl's menus and the empty tabs alike", async () => {

@@ -1,6 +1,79 @@
 import { expect } from '@playwright/test'
 import type { ServerMessage } from '../../packages/webtiles/src/protocol'
 import { openHudSettings, result, smoke, test } from './fixtures'
+
+test('main-menu text size updates live and survives a reload', smoke, async ({ page }) => {
+  await page.routeWebSocket(/wss?:\/\//, socket => socket.close())
+  await page.goto('/settings/interface')
+  const row = page.locator('[data-focus="setting:Text size"]')
+  const value = row.locator('.val')
+  const font = () => value.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+  await expect(value).toHaveText('Standard (100%)')
+  const initial = await font()
+  await row.getByRole('button', { name: 'Text size next' }).click()
+  await expect(value).toHaveText('Medium text (108%)')
+  expect(await font() / initial).toBeCloseTo(1.08)
+  await page.reload()
+  await expect(value).toHaveText('Medium text (108%)')
+  expect(await font() / initial).toBeCloseTo(1.08)
+})
+
+for (const [layout, width, height] of [['desktop', 1280, 720], ['portrait', 390, 844], ['landscape', 844, 390]] as const) {
+  test.describe(`text scaling in ${layout}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: layout !== 'desktop' })
+
+    test('scales the combat log, menus and descriptions from in-game Settings', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (layout === 'desktop' ? '' : '?preview-touch'))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.addStyleTag({ content: '#controls { display: none }' })
+      const receive = (msg: ServerMessage) => page.evaluate(msg => window.__orbrunMapLifecycle.receive(msg), msg)
+      const log = page.locator('.hud > .messages')
+      const menu = page.locator('.popup.menu_inventory')
+      const describe = page.locator('.popup.type-describe-monster .body')
+      const columns = [
+        ['Max HP: ~5', ' Will: none', '  AC: +', ' EV: ++'],
+        ['Threat: Low', 'Class: Natural', 'Size: Medium', 'Int: Human'],
+      ].map(row => row.map(cell => cell.padEnd(16)).join('')).join('\n')
+      const metrics = async () => {
+        await receive({ msg: 'menu', tag: 'inventory', flags: 0, title: { text: 'Inventory' }, total_items: 1,
+          items: [{ text: 'a - a stone', hotkeys: [97], level: 2 }] })
+        await receive({ msg: 'ui-push', type: 'describe-monster', title: 'A goblin', body: `A small humanoid.\n\n${columns}` })
+        await expect(describe).toBeVisible()
+        await expect(menu).toBeVisible()
+        const table = describe.locator('.ctable')
+        await expect(table.locator('.ccell')).toHaveCount(8)
+        const columnPositions = await table.locator('.ccell').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().left))
+        expect(columnPositions.slice(0, 4)).toEqual(columnPositions.slice(4))
+        const sizes = await Promise.all([log, menu, describe, table].map(locator => locator.evaluate(el => parseFloat(getComputedStyle(el).fontSize))))
+        const bounds = (await describe.boundingBox())!
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+        expect(bounds.y).toBeGreaterThanOrEqual(0)
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+        return sizes
+      }
+      await receive({ msg: 'msgs', messages: [{ text: 'You hit the goblin.', channel: 0 }] })
+      await expect(log).toContainText('You hit the goblin.')
+      const before = await metrics()
+      await receive({ msg: 'ui-pop' })
+      await receive({ msg: 'close_menu' })
+      await openHudSettings(page)
+      const row = page.locator('.popup [data-focus="setting:Text size"]')
+      const next = row.getByRole('button', { name: 'Text size next' })
+      await expect(row.locator('.val')).toHaveText('Standard (100%)')
+      await next.click()
+      await next.click()
+      await expect(row.locator('.val')).toHaveText('Large text (115%)')
+      await row.screenshot({ path: test.info().outputPath('text-size-setting.png') })
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+      await expect(page.locator('.overlay-stack > .sysmenu')).toBeHidden()
+      await expect(log).toContainText('You hit the goblin.')
+      const after = await metrics()
+      for (const [i, size] of after.entries()) expect(size / before[i]).toBeCloseTo(i === 3 ? 1 : 1.15)
+      await page.screenshot({ path: test.info().outputPath('large-text.png') })
+    })
+  })
+}
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 
 test('in-game dungeon tilt follows the slider before mouse release', async ({ page }) => {
@@ -370,7 +443,7 @@ test('player cue preferences persist and apply during a game', async ({ page }) 
 })
 
 test.describe('View settings on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 })
 
   test('in-game View sliders apply camera changes and support controller resets', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html')
@@ -394,16 +467,25 @@ test.describe('View settings on a phone', () => {
       expect(bounds[3].right).toBeLessThanOrEqual(width)
     }
     const zoomRow = panel.locator('[data-focus="setting:Dungeon zoom"]')
+    await panel.getByRole('button', { name: '2.5D perspective next', exact: true }).tap()
+    await expect.poll(async () => (await result(page)).appliedDungeonOptions).toMatchObject({ tilt: null })
     await zoomRow.locator('.label').tap()
     await expect(zoom).toHaveAttribute('aria-valuetext', '100%')
+    const tileSize = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().tileSize!)
+    const baseTileSize = await tileSize()
+    expect(baseTileSize * 2).toBeGreaterThan(32)
     await zoomRow.locator('.val').tap()
-    await expect(zoom).not.toHaveAttribute('aria-valuetext', '100%')
+    await expect(zoom).toHaveAttribute('aria-valuetext', '105%')
+    await expect.poll(tileSize).toBeCloseTo(baseTileSize * 1.05, 6)
+    await zoomRow.locator('.val').tap()
+    await expect(zoom).toHaveAttribute('aria-valuetext', '110%')
+    await expect.poll(tileSize).toBeCloseTo(baseTileSize * 1.1, 6)
     await zoomRow.getByRole('button', { name: 'Dungeon zoom previous', exact: true }).tap()
-    await expect(zoom).toHaveAttribute('aria-valuetext', '100%')
+    await expect(zoom).toHaveAttribute('aria-valuetext', '105%')
     await zoom.scrollIntoViewIfNeeded()
     const box = (await zoom.boundingBox())!
     expect(box.height).toBeGreaterThanOrEqual(44)
-    await zoom.tap({ position: { x: box.width - 2, y: box.height / 2 } })
+    await zoom.press('End')
     await expect(zoom).toHaveAttribute('aria-valuetext', '200%')
     await expect.poll(async () => (await result(page)).appliedDungeonOptions).toMatchObject({ zoom: 2 })
     await zoom.press('Tab')

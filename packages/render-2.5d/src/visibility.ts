@@ -18,35 +18,45 @@ export class DungeonVisibility {
   private level: string | undefined
   private onLevel = false
   private player = { x: 0, y: 0 }
+  private active = false
+  private animate = false
 
   observe(scene: Scene, now: number, animate: boolean, duration: number = VISIBILITY_FADE_DURATION.default) {
+    this.animate = animate
     // Fast explore/travel can deliver only the destination. Settle the whole
     // view on these arrivals instead of fading the new surroundings from black.
     const jumped = Math.max(Math.abs(scene.player.x - this.player.x), Math.abs(scene.player.y - this.player.y)) > 1
     const snap = !this.initialized || !animate || jumped || !scene.playerOnLevel || scene.levelKey !== this.level || scene.playerOnLevel !== this.onLevel
     const next = new Map<CellKey, Fade>()
+    let hasActive = false
     for (const [key, cell] of scene.cells) {
       if (cell.visibility === 'unseen' || cell.kind === 'unknown') continue
       const to = target(cell), old = this.cells.get(key)
-      if (snap) next.set(key, { from: to, to, start: now, duration })
-      else if (old?.to === to) next.set(key, old)
-      else next.set(key, { from: old ? sample(old, now) : 1, to, start: now, duration })
+      let fade: Fade
+      if (snap) fade = { from: to, to, start: now, duration }
+      else if (old?.to === to) fade = old
+      else fade = { from: old ? sample(old, now) : 1, to, start: now, duration }
+      next.set(key, fade)
+      if (fade.from !== fade.to) hasActive = true
     }
     this.cells = next
+    this.active = hasActive
     this.initialized = true; this.level = scene.levelKey; this.onLevel = scene.playerOnLevel
     this.player = { x: scene.player.x, y: scene.player.y }
   }
 
   darkness(cell: SceneCell, now: number) {
+    if (!this.animate && !this.active) return target(cell)
     const fade = this.cells.get(cellKey(cell.x, cell.y))
     return fade ? sample(fade, now) : target(cell)
   }
 
   moving(cell: SceneCell, now: number) {
+    if (!this.active) return false
     const fade = this.cells.get(cellKey(cell.x, cell.y))
     return !!fade && fade.from !== fade.to && now < fade.start + fade.duration - 1e-9
   }
 
-  finish() { for (const fade of this.cells.values()) fade.from = fade.to }
-  clear() { this.cells.clear(); this.initialized = false }
+  finish() { for (const fade of this.cells.values()) fade.from = fade.to; this.active = false }
+  clear() { this.cells.clear(); this.initialized = false; this.active = false }
 }

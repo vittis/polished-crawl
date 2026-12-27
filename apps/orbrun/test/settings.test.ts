@@ -14,6 +14,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('settings storage boundary', () => {
+  it.each([undefined, 'medium', 'large', 'giant', 1.15])('normalizes stored interface text size %s', value => {
+    store.set(key, JSON.stringify({ textSize: value, messageLogScale: 1.1, messageHistoryTextScale: 1.3 }))
+    const settings = getSettings()
+    expect(settings).toMatchObject({ textSize: value === 'medium' || value === 'large' ? value : 'standard',
+      messageLogScale: 1.1, messageHistoryTextScale: 1.3 })
+    saveSettings(settings)
+    expect(getSettings()).toEqual(settings)
+  })
+
   it.each([
     [undefined, false], ['Auto', false], ['On', true], ['Off', false], [true, true], [false, false],
   ] as const)('loads saved lighting mode %s and drops the retired combat switch', (mode, enabled) => {

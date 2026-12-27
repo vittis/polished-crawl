@@ -1,7 +1,7 @@
 import { BUMP_SPEED, bumpTiming } from '@orbrun/scene'
 import { BUMP_STRENGTH, BURST_VARIATION, DEATH_SIZE_SCALING, LIGHT_INTENSITY, PARTICLE_AMOUNT, PARTICLE_SCALE, VISIBILITY_FADE_DURATION } from '@orbrun/render-2.5d'
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
-import { defaultSettings, getSettings, LOW_HEALTH_VIGNETTE_INTENSITY, LOW_HEALTH_VIGNETTE_DURATION, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
+import { applyTextPreferences, defaultSettings, getSettings, LOW_HEALTH_VIGNETTE_INTENSITY, LOW_HEALTH_VIGNETTE_DURATION, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, TEXT_SIZES, TEXT_SIZE_SCALE, VISIBILITY_MODES, saveSettings, type Settings } from './settings'
 import { isPhone } from './grid/host'
 import { LAYOUT_PRESETS } from './grid/layout'
 import { MINIMAP_ALIGNMENTS, MINIMAP_SIZES } from './minimap'
@@ -136,11 +136,11 @@ const widthSteps = Array.from({ length: 101 }, (_, i) => i)
 const widthValue = (v: number) => v === 0 ? 'Auto' : v + '%'
 export const TOUCH_SIZE_ROWS = [
   interfaceRow('Touch controls', 'D-pad width', 'touchMovementWidth', widthSteps,
-    'Adjust the width of the directional pad. In portrait it shares the available space with the action grid.', widthValue),
+    'Set the space available to the directional pad. In portrait it shares that space with the action grid.', widthValue),
   interfaceRow('Touch controls', 'Action grid width', 'touchActionsWidth', widthSteps,
-    'Adjust the width of the shortcut grid. In landscape the two groups can grow independently.', widthValue),
+    'Set the space available to the action grid. Both groups use the same square button size.', widthValue),
   interfaceRow('Touch controls', 'Button height', 'touchControlHeight', [0, ...percentSteps(100, 200, 1)],
-    'Auto uses 140% on tall portrait screens and 100% elsewhere. Short viewports limit the button height to leave room for the dungeon.',
+    'Set the maximum size of square buttons. Auto uses up to 140% on tall portrait screens and 100% elsewhere. Buttons shrink to fit the available space.',
     v => v === 0 ? 'Auto' : percent(v)),
 ] as const
 
@@ -166,6 +166,7 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
   sectionRow('View', 'Lighting', 'Dynamic lighting', 'depthLighting', [true, false], 'Show colored light and sparks from torches, lava, spells and other sources. Can reduce performance on low-end devices.', v => v ? 'On' : 'Off'),
   sectionRow('View', 'Lighting', 'Light intensity', 'depthLightIntensity', percentSteps(LIGHT_INTENSITY.min * 100, LIGHT_INTENSITY.max * 100), 'Adjust the brightness of glows and sparks. 100% is the default.', percent, s => !s.depthLighting),
   sectionRow('View', 'Lighting', 'Light animation', 'depthLightAnimation', [true, false], 'Turn off flicker and decorative sparks for steady glows.', v => v ? 'On' : 'Off', s => !s.depthLighting),
+  sectionRow('View', 'Lighting', 'Mobile offline low-memory mode', 'offlineLowMemory', [true, false], 'Reduce canvas resolution, dynamic lighting, and idle animation during mobile offline play to lower memory use.', v => v ? 'On' : 'Off'),
   sectionRow('View', 'Movement', 'Dungeon movement', 'depthMovement', [true, false], 'Animate travel with creature-specific hops, slithers and glides.', v => v ? 'Animated' : 'Instant'),
   sectionRow('View', 'Movement', 'Dungeon move duration', 'depthMovementDuration', durationSteps({ min: 0.04, max: 0.25 }), 'Time per move. Shorter values make travel feel snappier.', milliseconds, s => !s.depthMovement),
   sectionRow('View', 'Movement', 'Dungeon move easing', 'depthMovementEasing', ['ease-out', 'smooth', 'linear'], 'Snappy starts fast. Smooth eases in and out. Linear keeps a constant speed.', v => ({ 'ease-out': 'Snappy', smooth: 'Smooth', linear: 'Linear' })[v], s => !s.depthMovement),
@@ -207,6 +208,8 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
     Desktop: 'A keyboard and controller layout with the classic corner panels and no touch compass.',
   })[s.layoutPreset], String),
   interfaceRow('Layout & scale', 'UI scale', 'uiScale', [1, 1.15, 1.3, 1.5, 0.85], 'The size of the HUD, menus and messages.', percent),
+  interfaceRow('Layout & scale', 'Text size', 'textSize', TEXT_SIZES, 'Adjust text in the combat log, descriptions and menus.',
+    v => `${{ standard: 'Standard', medium: 'Medium text', large: 'Large text' }[v]} (${percent(TEXT_SIZE_SCALE[v])})`),
   interfaceRow('Layout & scale', 'Pinch zoom for character and Message History', 'pinchPanelText', [true, false], 'Use two fingers on the character panel or in Message History to change and save its text size.', v => v ? 'On' : 'Off'),
   interfaceRow('Layout & scale', 'Keyboard letter shortcuts', 'keyboardHints', VISIBILITY_MODES,
     'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.', String),
@@ -223,7 +226,7 @@ export const ALL_SETTING_ROWS: readonly SettingRow[] = [
   interfaceRow('HUD', 'Action panel', 'showActionPanel', [true, false], 'Show the shortcut panel with the game menu, wands and other usable items.', v => v ? 'On' : 'Off'),
   interfaceRow('HUD', 'Character panel scale', 'characterPanelScale', percentSteps(60, 150, 10), 'Scale the character text, bars and portrait. Set the width for touch layouts in the Panels tab of the touch layout editor.', percent),
   interfaceRow('HUD', 'Character portrait', 'showCharacterPortrait', [false, true], 'Show your character sprite beside the stats in the corner.', v => v ? 'On' : 'Off'),
-  interfaceRow('HUD', 'Nearby monsters', 'showNearbyMonsters', [true, false], 'Show nearby monsters. Click or tap a portrait to inspect it.', v => v ? 'On' : 'Off'),
+  interfaceRow('HUD', 'Nearby monsters', 'showNearbyMonsters', [true, false], 'Show nearby monsters. Select a group to choose which monster to inspect.', v => v ? 'On' : 'Off'),
   interfaceRow('Minimap', 'Minimap', 'showMinimap', [false, true], 'Show the explored level during play. Tap the minimap to open the full level map.', v => v ? 'On' : 'Off'),
   interfaceRow('Minimap', 'Minimap size', 'minimapSize', MINIMAP_SIZES, 'Resize the overview. Every size shows the whole explored level.', String, s => !s.showMinimap),
   interfaceRow('Minimap', 'Minimap alignment', 'minimapAlignment', MINIMAP_ALIGNMENTS, 'Align the minimap in desktop and touch landscape layouts. Touch portrait keeps it at the left edge.', String, s => !s.showMinimap),
@@ -247,7 +250,7 @@ export function settingValue(r: SettingRow, s: Settings = getSettings()): string
 
 /**
  * Move `r` on by `d` steps (right is next, left is previous),
- * save, and apply what applies at once (the UI scale). Returns how the new
+ * save, and apply the text preferences at once. Returns how the new
  * value reads; a running game applies the rest through `onchange`. A row
  * that is off under the current settings (`rowOff`) is left as it is. A
  * value that is not one of the stops (a default between two, an old saved
@@ -287,7 +290,7 @@ function writeSetting(r: SettingRow, s: Settings, value: unknown, onchange?: () 
   if (s[r.key] === value) return
   ;(s as unknown as Record<string, unknown>)[r.key] = value
   saveSettings(s)
-  document.documentElement.style.setProperty('--ui-scale', String(s.uiScale))
+  applyTextPreferences(s)
   onchange?.()
 }
 
@@ -298,13 +301,13 @@ export function groupAtDefaults(group: SettingGroup, s: Settings = getSettings()
 
 /**
  * Put every row `group` offers back to its default, save, and apply what
- * applies at once (the UI scale), as `adjustSetting` does.
+ * applies at once, as `adjustSetting` does.
  */
 export function resetGroup(group: SettingGroup, onchange?: () => void) {
   const s = getSettings()
   for (const r of SETTING_ROWS) if (r.group === group) (s as unknown as Record<string, unknown>)[r.key] = defaultSettings[r.key]
   saveSettings(s)
-  document.documentElement.style.setProperty('--ui-scale', String(s.uiScale))
+  applyTextPreferences(s)
   onchange?.()
 }
 

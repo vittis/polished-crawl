@@ -7,8 +7,12 @@ export const androidUserAgent = 'Mozilla/5.0 (Linux; Android 15) Chrome/144.0.0.
 
 // Every test gets a fresh browser context. Fixture exceptions must fail the gate,
 // including errors that happen after a fixture writes its initial status.
-export const test = base.extend<{ pageErrors: void }>({
-  pageErrors: [async ({ page }, use) => {
+export const test = base.extend<{ pageErrors: void; appLanguage: 'en' | 'zh' }>({
+  appLanguage: ['en', { option: true }],
+  pageErrors: [async ({ page, appLanguage }, use) => {
+    await page.addInitScript(language => {
+      localStorage.setItem('polished-crawl:language', language)
+    }, appLanguage)
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.route(url => servers.some(server => url.href === server.http + '/'), route =>

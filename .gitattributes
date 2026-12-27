@@ -1,0 +1,3 @@
+# These files are verified against the replay manifest byte for byte.
+/apps/orbrun/public/menu/clips/** -text
+/apps/orbrun/public/menu/gamedata/** -text

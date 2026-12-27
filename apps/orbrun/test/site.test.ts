@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { SOURCE_URL } from '../src/release'
 import { HOME, MOVED, PAGES, SITE_URL, addressKind, pageAt } from '../src/site'
 import { robotsTxt, sitePageHtml, sitemapXml, sitePages } from '../site-pages'
+import { ENGINE_WORKER_POLICY } from '../worker/engine-policy'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const template = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8')
@@ -43,8 +44,9 @@ describe('the site’s pages', () => {
         expect(doc.querySelector('a[href="https://github.com/vittis/polished-crawl/issues"]')).not.toBeNull()
         expect(html).not.toContain(`${SOURCE_URL}/issues`)
       }
-      const headers = fs.readFileSync(path.join(here, '..', 'public/_headers'), 'utf8')
-      expect(headers).toContain("script-src 'self'; script-src-attr 'none'")
+      const headers = fs.readFileSync(path.join(here, '..', 'public/_headers'), 'utf8').replace(/\r\n/g, '\n')
+      expect(headers).toContain("script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'")
+      expect(headers).toContain(`/offline-worker/*\n  Content-Security-Policy: ${ENGINE_WORKER_POLICY}`)
       expect(headers).toContain("frame-src 'none'")
       expect(headers).not.toMatch(/'unsafe-(inline|eval)'/)
     } finally { void window.happyDOM.close() }

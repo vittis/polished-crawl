@@ -111,6 +111,27 @@ describe('Minimap size', () => {
   })
 })
 
+describe('Interface text size', () => {
+  it('applies the preset immediately and resets through the shared settings panel', () => {
+    saveSettings({ ...defaultSettings, uiScale: 1.15 })
+    const panel = settingsPanel('Interface')
+    const control = panel.rows.find(r => r.dataset.focus === 'setting:Text size')!
+    const next = control.querySelector<HTMLButtonElement>('.arrow:last-child')!
+    const scale = () => document.documentElement.style.getPropertyValue('--ui-text-scale')
+    expect(control.querySelector('.val')!.textContent).toBe('Standard (100%)')
+    next.click()
+    expect(scale()).toBe('1.08')
+    expect(getSettings().textSize).toBe('medium')
+    next.click()
+    expect(scale()).toBe('1.15')
+    expect(getSettings().textSize).toBe('large')
+    expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('1.15')
+    resetGroup('Interface')
+    expect(getSettings().textSize).toBe('standard')
+    expect(scale()).toBe('1')
+  })
+})
+
 describe('Message lines', () => {
   beforeEach(() => saveSettings({ ...defaultSettings }))
 

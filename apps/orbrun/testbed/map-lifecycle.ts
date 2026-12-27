@@ -13,7 +13,9 @@ import { dungeonOptions } from '../src/dungeon-options'
 import type { Session, SessionEvent } from '../src/session'
 import { antechamberScene } from '../src/room/scene'
 import { loadRoomTiles } from '../src/room/tiles'
+import { initI18n } from '../src/i18n'
 
+await initI18n()
 const query = new URLSearchParams(location.search)
 const withNearby = query.has('nearby-monsters')
 const withActionPanel = query.has('action-panel')

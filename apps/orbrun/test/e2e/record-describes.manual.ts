@@ -58,6 +58,8 @@ const CASES: Case[] = [
   monster('monster-berserk', 'orc warrior ench:berserk'),
   monster('monster-corroded', 'ogre ench:corrosion'),
   monster('monster-caster', 'orc wizard'),
+  monster('monster-maggie', 'Maggie'),
+  monster('monster-ranged', 'Nessos'),
   {
     id: 'god-okawaru',
     async setup(g) {
@@ -94,7 +96,7 @@ const CASES: Case[] = [
 ]
 
 it.skipIf(!process.env.E2E_RECORD)('records the describes', { timeout: 600000 }, async () => {
-  const out: { channel: string; id: string; type: string; fields: Record<string, string> }[] = []
+  const out: { channel: string; id: string; type: string; fields: Record<string, unknown> }[] = []
   const only = process.env.ONLY?.split(',')
   for (const channel of ['stable', 'trunk'])
     for (const c of CASES.filter((c) => !only || only.includes(c.id))) {
@@ -104,12 +106,15 @@ it.skipIf(!process.env.E2E_RECORD)('records the describes', { timeout: 600000 },
         await c.setup(g)
         const top = g.state().ui.at(-1)
         if (!top) throw new Error('no popup')
-        // every field of more than a line; the changelog's first lines are as many kinds of line as the rest has
-        const fields = Object.fromEntries(
+        // Include monster titles for localization regressions. Limit the long changelog.
+        const fields: Record<string, unknown> = Object.fromEntries(
           Object.entries(top.data)
-            .filter(([k, v]) => typeof v === 'string' && k !== 'msg' && v.includes('\n'))
+            .filter(([k, v]) => typeof v === 'string' && k !== 'msg' && (v.includes('\n') || (top.type === 'describe-monster' && k === 'title')))
             .map(([k, v]) => [k, (v as string).split('\n').slice(0, 120).join('\n')]),
-        ) as Record<string, string>
+        )
+        if (process.env.E2E_RECORD_MONSTER_SPELLS && top.type === 'describe-monster' && Array.isArray(top.data.spellset)) {
+          fields.spellset = top.data.spellset
+        }
         out.push({ channel, id: c.id, type: top.type, fields })
         console.log(`OK  ${channel} ${c.id}: ${top.type} ${Object.keys(fields).join(',')}`)
       } catch (err) {

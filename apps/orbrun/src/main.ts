@@ -1,4 +1,5 @@
 import { cm } from '@orbrun/webtiles'
+import { initI18n } from './i18n'
 import { installAnalytics, trackPlayerEvent } from './analytics'
 import { count } from './count'
 import { h } from './dom'
@@ -8,7 +9,7 @@ import { FrontEnd, type Intent } from './menu'
 import type { GameScreen, InputDevice } from './game'
 import { GamepadInput, isPadActivity } from './gamepad'
 import { enterOffline, leaveOffline, onlineAccountChanged, findServer, gamedataBaseFor, gameTitle, getChosenAccount, getLast, getToken, parseRoute, sameAccount, offlineRuns, setGames, setLast, setLoginServer, setMorgueDir, screenTitle, setRoute, type Account, type MenuRoute, type Route, type ServerInfo } from './servers'
-import { getSettings } from './settings'
+import { applyTextPreferences, getSettings } from './settings'
 import { gamedataUrls } from '@orbrun/gamedata'
 import { morgueDirOf } from './whereis'
 import { settingsPanel } from './settings-panel'
@@ -77,7 +78,9 @@ let gameRecovery: { tries: number; readyAt?: number } | null = null
 let lastBeat = Date.now()
 /** when the page was last hidden */
 let hiddenAt = 0
-document.documentElement.style.setProperty('--ui-scale', String(getSettings().uiScale))
+await initI18n()
+applyTextPreferences(getSettings())
+window.addEventListener('orbrun-settings', () => updateTitle(session))
 /**
  * What a character's tab title ends in, so a game in progress reads as "orbrun the Chiller | Vine Stalker - Polished Crawl".
  * Nothing in a window of its own: an installed app's title bar puts the app's name in front already.
@@ -107,6 +110,10 @@ function play(s: Session, gameId: string) {
   setLast({ serverId: s.server.id, gameId, username: s.state.lobby.username || undefined })
   const account = accountOf(s)
   if (account) setRoute({ kind: 'play', account, gameId })
+  if (s.server.offline) {
+    s.beginOfflinePlay()
+    lobby?.releaseReplayForGame()
+  }
   showPlayBoot(s, s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
   s.send(cm.play(gameId))
 }
@@ -739,7 +746,7 @@ function startGame() {
   const loading = boot?.loading.illustrated ? boot.loading : undefined
   if (loading) {
     if (s.state.version.gamedataVersion) loading.text('Loading game data…')
-    loading.setActions()
+    if (!s.server.offline) loading.setActions()
   }
   void gameModule()
     .then(({ GameScreen }) => {
@@ -787,6 +794,7 @@ function makeGame(GameScreen: typeof import('./game').GameScreen, s: Session, lo
         applyRoute(r)
         return
       }
+      if (s.server.offline) setRoute({ kind: 'menu', path: 'offline' })
       leaveFor(s)
     },
   })

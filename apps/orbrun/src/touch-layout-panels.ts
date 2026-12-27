@@ -5,11 +5,12 @@ import { viewportMetrics } from './grid/host'
 import { MOBILE_GAP, mobileDungeonLayout, mobilePortraitCols, touchPanelOptions, type TouchPanelPreview, type TouchPanelSettings } from './grid/mobile'
 import { paintRow } from './grid/paint'
 import { statsRows } from './grid/stats'
-import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_WIDTH, defaultSettings, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
+import { CHARACTER_PANEL_SCALE, MESSAGE_LOG_SCALE, TEXT_SIZE_SCALE, TOUCH_CHARACTER_PANEL_ROWS, TOUCH_PANEL_COLUMN_WIDTH, TOUCH_PANEL_WIDTH, defaultSettings, type Settings, type TouchPanel, type TouchPanelLayout } from './settings'
 import { MESSAGE_LINES, MESSAGE_LINES_AUTO, messageLinesOf } from './settings-rows'
 import type { spellLayoutPanel } from './spell-layout'
 import { layoutSlider } from './touch-layout-sizing'
 import { touchPanelReorder } from './touch-panel-reorder'
+import { shellText as tr } from './i18n/shell'
 
 const sampleStatuses = [
   { light: 'Fly', col: 11, desc: 'Sample status. You are flying.' },
@@ -47,8 +48,8 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     messageLogScale: initial.messageLogScale, messageLines: initial.messageLines, touchMessageLogWidth: initial.touchMessageLogWidth,
   }
   const draftKeys = Object.keys(draft) as (keyof typeof draft)[]
-  const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': 'Character panel preview', tabindex: 0 })
-  const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': 'Message log preview' })
+  const statPreview = h('div', { class: 'stats scrollable-character-panel', role: 'group', 'aria-label': tr('Character panel preview'), tabindex: 0 })
+  const logPreview = h('div', { class: 'messages', role: 'group', 'aria-label': tr('Message log preview') })
   const spellPreview = h('div', { class: 'panels-mock-spells' })
   let showSpellBarOverride: boolean | undefined
   const previewSpellBar = h('input', { type: 'checkbox', onchange: () => {
@@ -56,13 +57,13 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     cancelDrag()
     refresh()
   } })
-  const previewSpellBarOption = h('label', { class: 'panels-preview-toggle' }, previewSpellBar, 'Preview spell bar')
+  const previewSpellBarOption = h('label', { class: 'panels-preview-toggle' }, previewSpellBar, tr('Preview spell bar'))
   const compact = h('input', { type: 'checkbox', checked: initial.compactCharacterPanel, onchange: refresh })
   const measure = h('span', { class: 'panels-mock-measure', 'aria-hidden': 'true' })
-  const previewLabel = h('h3', { id: 'touch-panels-preview-caption', class: 'panels-section-title' }, 'Portrait preview')
-  const previewSample = h('span', { class: 'panels-preview-sample', hidden: true }, 'Sample character')
+  const previewLabel = h('h3', { id: 'touch-panels-preview-caption', class: 'panels-section-title' }, tr('Portrait preview'))
+  const previewSample = h('span', { class: 'panels-preview-sample', hidden: true }, tr('Sample character'))
   const hint = h('p', { id: 'panels-preview-hint', class: 'panels-preview-hint' },
-    'Hold and drag a panel onto another to swap their positions. With a keyboard, press Enter on each panel.')
+    tr('Hold and drag a panel onto another to swap their positions. With a keyboard, press Enter on each panel.'))
   const caption = h('figcaption', null,
     h('div', { class: 'panels-preview-heading' }, previewLabel, previewSample),
     hint)
@@ -72,7 +73,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     blocks[id].tabIndex = 0
     blocks[id].setAttribute('aria-describedby', hint.id)
   }
-  spellPreview.setAttribute('aria-label', 'Spell bar preview')
+  spellPreview.setAttribute('aria-label', tr('Spell bar preview'))
   spellPreview.setAttribute('role', 'group')
   const hud = h('div', { class: 'panels-preview-hud' }, statPreview, logPreview, spellPreview)
   const mock = h('div', { class: 'panels-mock' }, measure, hud)
@@ -84,7 +85,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     order[j] = from
     refresh()
   })
-  const width = layoutSlider('Panel area width', TOUCH_PANEL_WIDTH, draft.touchPanelAreaWidth, '%', value => {
+  const width = layoutSlider(tr('Panel area width'), TOUCH_PANEL_WIDTH, draft.touchPanelAreaWidth, '%', value => {
     draft.touchPanelAreaWidth = value
     refresh()
   })
@@ -95,9 +96,9 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     refresh()
   }
   const layouts = [
-    { label: 'Stacked', value: () => 'stacked' as const },
-    { label: 'Columns', value: () => columnLayout },
-    { label: 'Rows', value: () => rowLayout },
+    { label: tr('Stacked'), value: () => 'stacked' as const },
+    { label: tr('Columns'), value: () => columnLayout },
+    { label: tr('Rows'), value: () => rowLayout },
   ].map(({ label, value }) => {
     const radio = h('input', { type: 'radio', name: 'touch-panel-layout', onchange: () => chooseLayout(value()) })
     const element = h('label', { 'data-layout': value() }, radio,
@@ -109,18 +110,19 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     const group = h('div', { class: 'panels-position', role: 'group', 'aria-label': label, hidden: true }, h('span', null, label))
     const choices = h('div', { class: 'panels-choices panels-position-choices' })
     for (const [caption, value] of options) {
+      const display = caption === 'Top' ? tr('Top row') : caption === 'Bottom' ? tr('Bottom row') : tr(caption)
       choices.append(h('label', null,
-        h('input', { type: 'radio', name, value, onchange: () => { onchange(value); chooseLayout(value) } }), caption))
+        h('input', { type: 'radio', name, value, onchange: () => { onchange(value); chooseLayout(value) } }), display))
     }
     group.append(choices)
     return group
   }
-  const columnPosition = positionChoice('touch-panel-columns', 'Two-panel column',
+  const columnPosition = positionChoice('touch-panel-columns', tr('Two-panel column'),
     [['Left', 'split-left'], ['Right', 'split']], value => columnLayout = value)
-  const rowPosition = positionChoice('touch-panel-rows', 'Full-width row',
+  const rowPosition = positionChoice('touch-panel-rows', tr('Full-width row'),
     [['Top', 'rows-top'], ['Bottom', 'rows-bottom']], value => rowLayout = value)
   const picker = h('div', { class: 'panels-picker' },
-    h('fieldset', { class: 'panels-layout-choices' }, h('legend', { class: 'panels-section-title' }, 'Panel layout'),
+    h('fieldset', { class: 'panels-layout-choices' }, h('legend', { class: 'panels-section-title' }, tr('Panel layout')),
       h('div', { class: 'panels-choices' }, layouts.map(choice => choice.element))),
     columnPosition, rowPosition)
   function syncLayoutControls() {
@@ -135,34 +137,33 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
   syncLayoutControls()
   const [characterTextSize, messageTextSize] = ([
     ['characterPanelScale', CHARACTER_PANEL_SCALE], ['messageLogScale', MESSAGE_LOG_SCALE],
-  ] as const).map(([key, range]) => layoutSlider('Text size', { min: range.min * 100, max: range.max * 100, step: 1 },
+  ] as const).map(([key, range]) => layoutSlider(tr('Text size'), { min: range.min * 100, max: range.max * 100, step: 1 },
     Math.round(draft[key] * 100), '%', value => {
       draft[key] = value / 100
       refresh()
     }))
   const columnWidth = (key: 'touchCharacterPanelWidth' | 'touchMessageLogWidth') =>
-    layoutSlider('Width', TOUCH_PANEL_COLUMN_WIDTH, draft[key], '%', value => {
+    layoutSlider(tr('Panel width'), TOUCH_PANEL_COLUMN_WIDTH, draft[key], '%', value => {
       draft[key] = value
       refresh()
     })
   const characterWidth = columnWidth('touchCharacterPanelWidth')
   const messageWidth = columnWidth('touchMessageLogWidth')
-  const formatRows = (rows: number) => `${rows} ${rows === 1 ? 'row' : 'rows'}`
-  const characterHeight = layoutSlider('Height', TOUCH_CHARACTER_PANEL_ROWS, draft.touchCharacterPanelRows,
-    rows => rows === 0 ? 'Auto' : formatRows(rows), value => {
+  const characterHeight = layoutSlider(tr('Panel height'), TOUCH_CHARACTER_PANEL_ROWS, draft.touchCharacterPanelRows,
+    rows => rows === 0 ? tr('Auto') : `${rows} ${tr(rows === 1 ? 'row' : 'rows')}`, value => {
       draft.touchCharacterPanelRows = value
       refresh()
     })
-  const characterHelp = h('p', { class: 'panels-help', id: 'panels-character-size-help' }, 'Width is a share of its column. Height is in text rows.')
+  const characterHelp = h('p', { class: 'panels-help', id: 'panels-character-size-help' }, tr('Width is a share of its column. Height is in text rows.'))
   const characterFit = h('p', { class: 'panels-help', id: 'panels-character-fit', role: 'status', hidden: true })
   characterWidth.input.setAttribute('aria-describedby', characterHelp.id)
   characterHeight.input.setAttribute('aria-describedby', `${characterHelp.id} ${characterFit.id}`)
-  messageWidth.input.setAttribute('aria-description', 'Percentage of the message log’s column')
+  messageWidth.input.setAttribute('aria-description', tr('Percentage of the message log’s column'))
   const fit = h('p', { class: 'panels-help', id: 'panels-message-fit', role: 'status', hidden: true })
   const messageLines = h('select', { 'aria-describedby': fit.id, onchange: () => {
     draft.messageLines = Number(messageLines.value)
     refresh()
-  } }, MESSAGE_LINES.map(value => h('option', { value: String(value) }, value === MESSAGE_LINES_AUTO ? 'Auto' : String(value))))
+  } }, MESSAGE_LINES.map(value => h('option', { value: String(value) }, value === MESSAGE_LINES_AUTO ? tr('Auto') : String(value))))
   messageLines.value = String(draft.messageLines)
   const reset = h('button', { type: 'button', class: 'layout-reset', disabled: true, onclick: () => {
     cancelDrag()
@@ -182,16 +183,16 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     messageWidth.set(draft.touchMessageLogWidth)
     syncLayoutControls()
     refresh()
-  } }, 'Reset to defaults')
+  } }, tr('Reset to defaults'))
   const panel = h('section', { class: 'layout-panels-options', id: 'touch-layout-panels' }, picker,
     h('figure', { class: 'panels-preview', 'aria-labelledby': previewLabel.id }, caption, mock, reorderStatus, previewSpellBarOption),
     h('section', { class: 'panels-scales', 'aria-labelledby': 'panels-settings-title' },
-      h('h3', { id: 'panels-settings-title', class: 'panels-section-title' }, 'Panel settings'), width.element,
-      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Character panel'), characterHelp,
+      h('h3', { id: 'panels-settings-title', class: 'panels-section-title' }, tr('Panel settings')), width.element,
+      h('fieldset', { class: 'panels-control-group' }, h('legend', null, tr('Character panel')), characterHelp,
         characterTextSize.element, characterWidth.element, characterHeight.element, characterFit,
-        h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, 'Compact character panel')),
-      h('fieldset', { class: 'panels-control-group' }, h('legend', null, 'Message log'), messageTextSize.element, messageWidth.element,
-        h('label', { class: 'panels-message-lines' }, 'Message lines', messageLines), fit),
+        h('label', { class: 'panels-preview-toggle compact-character-toggle' }, compact, tr('Compact character panel'))),
+      h('fieldset', { class: 'panels-control-group' }, h('legend', null, tr('Message log')), messageTextSize.element, messageWidth.element,
+        h('label', { class: 'panels-message-lines' }, tr('Message lines'), messageLines), fit),
       reset))
 
   function referenceLayout(settings: TouchPanelSettings, spellHeight: number, paneHeight: number) {
@@ -203,6 +204,7 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
       grid: { cw, ch: 13, ox: 0, oy: 0 }, textMetrics: () => ({ fs: 11, cw, ch: 13 }),
     }, 'Phone portrait', {
       ...touchPanelOptions(settings), stats: true, monsters: false, minimap: false, touch: true,
+      messageScale: settings.messageLogScale * TEXT_SIZE_SCALE[initial.textSize],
       msgRows: messageLinesOf({ ...settings, layoutPreset: initial.layoutPreset }, paneHeight, true), autoMessageLines: !settings.messageLines,
       floatingInteract: false, hideEditTouchLayout: initial.hideEditTouchLayout, spellHeight,
       fullscreen: false, panelCell: 0, panelButtons: 0, panelVertical: false,
@@ -254,13 +256,13 @@ export function touchLayoutPanels(initial: Settings, spells: ReturnType<typeof s
     statPreview.replaceChildren(...(showPortrait ? [portrait] : []), ...stats.rows.map(row => paintRow(row)))
     const visibleStatsRows = Math.max(0, Math.round((panelBoxes.character.height - MOBILE_GAP) / statsRow))
     characterFit.hidden = draft.touchCharacterPanelRows <= visibleStatsRows
-    const characterFitText = characterFit.hidden ? '' : `Fits ${formatRows(visibleStatsRows)} on this screen.`
+    const characterFitText = characterFit.hidden ? '' : tr(`Fits ${visibleStatsRows} ${visibleStatsRows === 1 ? 'row' : 'rows'} on this screen.`)
     if (characterFit.textContent !== characterFitText) characterFit.textContent = characterFitText
     logPreview.style.fontSize = messageFont + 'px'
     logPreview.style.setProperty('--ch', messageRow + 'px')
     logPreview.style.setProperty('--message-gutter', messageGutter + 'px')
     fit.hidden = draft.messageLines <= lines
-    const fitText = fit.hidden ? '' : `Fits ${lines} ${lines === 1 ? 'line' : 'lines'} at this scale.`
+    const fitText = fit.hidden ? '' : tr(`Fits ${lines} ${lines === 1 ? 'line' : 'lines'} at this scale.`)
     if (fit.textContent !== fitText) fit.textContent = fitText
     const historyLines = lines - Number(state.messages.more)
     const log = paneRows(state.messages, historyLines, messageCols)

@@ -9,6 +9,8 @@ import { menuHasSections, moreSwitchKeycode } from './menu-nav'
 import { SWAP_WEAPONS, SWAP_WEAPONS_KEY } from './pack-tabs'
 import type { TouchGlyph } from './touch-glyphs'
 import ACTION_TILES from '../data/action-tiles.json'
+import { actionName, isZh, t, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
 
 export type RelDir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
@@ -1203,7 +1205,7 @@ function touchFace(l: BindingLabel, ctx: Context, panel: boolean): Omit<TouchLab
   const out = { ...face, label: word, ...touchIcon(l.action, ctx, panel) }
   if (!panel && ctx.mode === 'levelmap' && l.button === 'L3') return { ...out, hold: 'Items on this level', holdShortcut: 'level-items' }
   if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual') {
-    if (picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
+    if (!hasInteractionChoice(ctx) && picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
     const u = ctx.under
     if (u.kind === 'feature' && TRAVEL_FEATURES.includes(u.feature.type)) return { ...out, featureTile: u.tile }
   }
@@ -1246,7 +1248,7 @@ export function touchShot(readied: string, tile: InvItem['tile'] | undefined): {
   }
   const spell = verb === 'Cast' || verb === 'Continue'
   const art = actionArt(spell ? ACTION_TILES.spells : ACTION_TILES.abilities, what)
-  return { label: what || verb, icon: spell ? 'CMD_CAST_SPELL' : 'CMD_USE_ABILITY', ...(art ? { art } : {}) }
+  return { label: actionName(what || verb), icon: spell ? 'CMD_CAST_SPELL' : 'CMD_USE_ABILITY', ...(art ? { art } : {}) }
 }
 
 /**
@@ -1687,6 +1689,14 @@ function staticLabel(a: Action): string {
 const EMPTY_CTX = { mode: 'command', layer: 'micro', ahead: { kind: 'floor' }, under: { kind: 'floor' } } as unknown as Context
 
 export function actionLabel(a: Action, ctx: Context, button?: Button): string {
+  const label = actionLabelRaw(a, ctx, button)
+  if (!isZh()) return label
+  if (a.kind === 'fire') return controlText(label)
+  const translated = tLabel(label)
+  return translated !== label ? translated : t(label)
+}
+
+function actionLabelRaw(a: Action, ctx: Context, button?: Button): string {
   switch (a.kind) {
     case 'keys':
       // on a --more-- the chip under A reads as the pane's more row does: its text, in the pane's white
@@ -1703,6 +1713,7 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
     case 'fire':
       // the primary attack's aim says its own verb (Reach, Hit), as its top line does
       if (ctx.mode === 'targeting' && !ctx.examining && ctx.aimVerb) return ctx.cursor && ctx.cursor.kind !== 'none' ? ctx.aimVerb + ' ' + ctx.cursor.label : ctx.aimVerb
+      if (ctx.mode === 'targeting' && !ctx.examining && ctx.aimQuiver === false) return 'Confirm target'
       if (ctx.mode === 'targeting' && !ctx.examining) return ctx.cursor && ctx.cursor.kind !== 'none' ? 'Fire at ' + ctx.cursor.label : 'Fire'
       return ctx.readiedAction ?? 'Fire'
     case 'hold':
@@ -1738,17 +1749,17 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
         case 'select':
           // a prompt's answer under the cursor keeps the colour the log gave it (overlays.ts updatePrompt)
           if (f?.label && f.colour !== undefined) return colouredText(f.label, f.colour)
-          return f?.label ?? fb.label
+          return localizedAction(f?.label ?? fb.label)
         case 'cancel':
-          return f?.cancelLabel ?? fb.cancelLabel
+          return localizedAction(f?.cancelLabel ?? fb.cancelLabel)
         case 'altSelect':
-          return f?.altLabel ?? ''
+          return localizedAction(f?.altLabel ?? '')
         default:
           return { next: 'Next', prev: 'Previous', left: 'Left', right: 'Right', pageNext: 'Page down', pagePrev: 'Page up', first: 'First', last: 'Last' }[a.op]
       }
     }
     case 'ui':
-      if (a.op === 'popupAction') return ctx.popupActions?.[a.arg ?? 0]?.label || 'Action'
+      if (a.op === 'popupAction') return localizedAction(ctx.popupActions?.[a.arg ?? 0]?.label || 'Action')
       // the bumpers on X's actions name the tab they turn to
       if (a.op === 'actionTab') return ((a.arg ?? 1) < 0 ? ctx.menu?.actions?.prev : ctx.menu?.actions?.next) ?? 'Actions tab'
       // X and Y name the first tab of what they open (action-tabs.ts, pack-tabs.ts)
@@ -1762,6 +1773,12 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   }
   void button
   return ''
+}
+
+function localizedAction(label: string): string {
+  if (!isZh()) return label
+  const translated = tLabel(label)
+  return translated !== label ? translated : t(label)
 }
 
 const TRAVEL_FEATURES = ['stairs', 'hatch', 'portal', 'transporter']
@@ -1778,10 +1795,12 @@ export function picksUpUnderfoot(ctx: Context): boolean {
   return u.kind === 'item' || u.kind === 'feature' && !!u.items && !INTERACTION_FEATURES.includes(u.feature.type)
 }
 
-/** Whether A must ask which of two underfoot interactions the player intends. */
+/** Offer nearby doors alongside pickup and usable terrain instead of hiding them. */
 export function hasInteractionChoice(ctx: Context): boolean {
   const u = ctx.under
-  return u.kind === 'feature' && !!u.items && INTERACTION_FEATURES.includes(u.feature.type)
+  const feature = u.kind === 'feature' && !!featureInteractionKey(u.feature)
+  const pickup = u.kind === 'item' || u.kind === 'feature' && !!u.items
+  return feature && pickup || !!ctx.doors?.length && (feature || pickup)
 }
 
 /** A contextual A with nothing to act on: the tap does nothing. */
@@ -1804,7 +1823,7 @@ function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | u
 }
 
 /**
- * The A button: what is underfoot first, then the door ahead. Only actions
+ * The A button: what is underfoot first, then nearby doors. Only actions
  * with a target: never a bare step (the stick) or an attack (RT). Items ahead
  * are not offered: crawl picks up from the cell you stand on, and the player
  * learns to step onto a pile (the prompt appears underfoot).
@@ -1819,7 +1838,6 @@ function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | u
  * renders both as formatted strings (hud.ts `chip`).
  */
 export function contextualLabel(ctx: Context, alt = false): string {
-  const a = ctx.ahead
   const u = ctx.under
   // underfoot the server named the pile ("You see here a +0 halberd."), so the prompt is that name, in the log's own words and colours
   if (alt) return u.kind === 'feature' && u.items ? u.items : NO_ACTION
@@ -1829,10 +1847,17 @@ export function contextualLabel(ctx: Context, alt = false): string {
   }
   if (u.kind === 'item') return u.label
   if (u.kind === 'feature' && u.items) return u.items
-  if (a.kind === 'door-closed') return 'Open door'
-  if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return 'Close door'
+  if (ctx.doors?.length) {
+    const action = ctx.doors[0].action
+    if (ctx.doors.every(door => door.action === action)) return doorActionLabel(action)
+    return 'Open / close doors'
+  }
   // items ahead get no prompt: crawl picks up from the cell you stand on, and the player learns to step onto them
   return NO_ACTION
+}
+
+export function doorActionLabel(action: 'open' | 'close'): string {
+  return action === 'open' ? 'Open door' : 'Close door'
 }
 
 /**

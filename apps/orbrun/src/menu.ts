@@ -22,13 +22,16 @@ import { deviceDump, deviceMorgues, morgueDate, morgueStamp, parseMorgue, server
 import { morgueHtml } from './morgue-text'
 import { MORGUES_PATH, RC_PATH, VERSIONS_PATH } from './site'
 import type { Session } from './session'
-import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, profileDatabases } from '@orbrun/offline'
+import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, exportSave, getSaveTransferQuota, hasExistingSave, importSave, profileDatabases, recordSaveTransferUse, type EngineInfo } from '@orbrun/offline'
+import { readOfflineDiagnostic } from './offline-diagnostic'
 import { engines, updateApp } from './engines'
 import type { PadEvent, PadKind } from './gamepad'
 import { Osk, oskPrompts } from './osk'
 import { glyph, glyphName, type GlyphName } from './glyphs'
 import { canQuit, quit } from './quit'
 import { changelog, markNewsSeen, newsDoc, newsSeen, newsUnread } from './news'
+import { isZh } from './i18n'
+import { shellText as tr } from './i18n/shell'
 
 /** What to do once a fresh connection is up: rejoin a game or a spectate. */
 export type Intent = { kind: 'play'; gameId: string } | { kind: 'watch'; username: string }
@@ -50,6 +53,15 @@ const BACK = 'back'
 
 function cantRunOffline(): { sub: string; hint: string } {
   return { sub: 'Offline storage unavailable', hint: 'Open this site in a browser with service workers, IndexedDB and Web Locks enabled.' }
+}
+
+function formatUnlockCountdown(ms: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(ms / 60_000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`
+  if (hours > 0) return `${hours}h`
+  return `${minutes}m`
 }
 
 /** how long a server has to answer for an rc file before the editor says it did not */
@@ -192,6 +204,7 @@ interface Row extends HomeRow {
  * focus so the player can return to the control they used to open it.
  */
 export class FrontEnd {
+  releaseReplayForGame() { this.media.releaseForGame() }
   root: HTMLElement
   private hooks: FrontHooks
   private nav = new FocusNav()
@@ -286,9 +299,31 @@ export class FrontEnd {
     }
     refreshMenuPreferences()
     coarse?.addEventListener?.('change', refreshMenuPreferences, { signal: this.aborter.signal })
+    let langZh = isZh()
     window.addEventListener('orbrun-settings', () => {
       refreshMenuPreferences()
       this.refreshSettingsPanel?.()
+      if (isZh() !== langZh) {
+        langZh = isZh()
+        this.shape.clear()
+        if (this._view === 'settings-group' && this.settingsGroup) {
+          const back = this.root.querySelector(`[data-focus="${BACK}"] .label`)
+          if (back) back.textContent = tr('Back')
+          const place = this.root.querySelector('.head .place')
+          if (place) place.textContent = tr(this.settingsGroup)
+          const lede = this.root.querySelector('.head .lede')
+          const hint = settingGroups().find((g) => g.group === this.settingsGroup)?.hint ?? ''
+          if (lede) lede.textContent = tr(hint)
+        } else if (this._view === 'watch') {
+          this.rosterTable = null
+          this.refresh()
+        } else if (this._view === 'morgues') {
+          this.morgueTable = null
+          this.refresh()
+        } else {
+          this.refresh()
+        }
+      }
     }, { signal: this.aborter.signal })
     this.home = new HomeView({
       server: id => {
@@ -336,7 +371,9 @@ export class FrontEnd {
     const refreshSaves = () => {
       if (document.hidden) return
       if (this._view === 'home') void this.refreshOfflineContinue()
-      if (isMainPage(this._view) && this._view !== 'offline') this.refresh()
+      if (this._view === 'offline') {
+        if (this.home.el.querySelector('.save-transfer-quota.locked')) this.showHome()
+      } else if (isMainPage(this._view)) this.refresh()
     }
     window.addEventListener('focus', refreshSaves, { signal: this.aborter.signal })
     document.addEventListener('visibilitychange', refreshSaves, { signal: this.aborter.signal })
@@ -537,8 +574,8 @@ export class FrontEnd {
       ev.preventDefault()
       return true
     }
-    // Native buttons and links handle Enter/Space themselves, exactly once.
-    if ((ev.key === 'Enter' || ev.key === ' ') && (target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement)) return false
+    // Native interactive controls handle Enter/Space themselves, exactly once.
+    if ((ev.key === 'Enter' || ev.key === ' ') && target?.matches('button, a, summary')) return false
     if (ev.key === 'Enter' || (ev.key === ' ' && !inInput)) {
       if (inInput && (target as HTMLInputElement).form) (target as HTMLInputElement).form!.requestSubmit()
       else this.activate()
@@ -644,7 +681,7 @@ export class FrontEnd {
   /** Into a box of text from a pad: the on-screen keyboard, with a key for a new line; Y or B comes back out. */
   private typeText(text: HTMLTextAreaElement) {
     if (text.readOnly) return
-    this.osk.attach({ input: text, extras: [{ ch: '\n', label: 'New line' }], submit: () => this.stopEditing(), cancel: () => this.stopEditing() }, this.root)
+    this.osk.attach({ input: text, extras: [{ ch: '\n', label: tr('New line') }], submit: () => this.stopEditing(), cancel: () => this.stopEditing() }, this.root)
   }
 
   /** Out of the box: the cursor is on its row again, and up and down move it. */
@@ -744,6 +781,9 @@ export class FrontEnd {
     if (v !== this._view) this.shape.delete(v)
     this._view = v
     this.root.className = 'screen home polished-shell ' + cls
+    // The replay uses its own decoded atlas set. Free it on the touch offline
+    // menu, before an engine install or resume can overlap those allocations.
+    this.media.setStaticEntrance(v === 'offline' && !!window.matchMedia?.('(any-pointer: coarse), (max-width: 700px)').matches)
     this.media.cover(!!this.modal || (!isMainPage(v) && !['settings', 'settings-group', 'controls'].includes(v)))
     if (v !== 'watch') {
       this.rosterRows.clear()
@@ -832,7 +872,7 @@ export class FrontEnd {
 
   /** The heading and descriptive line for a secondary screen. */
   private head(title: string, lede: string | null): HTMLElement {
-    return h('div', { class: 'head' }, h('h1', { class: 'place' }, title), lede ? h('div', { class: 'lede' }, lede) : null)
+    return h('div', { class: 'head' }, h('h1', { class: 'place' }, tr(title)), lede ? h('div', { class: 'lede' }, tr(lede)) : null)
   }
 
   /** The message line: what the row under the cursor is, said the way the game says what is underfoot. */
@@ -846,7 +886,7 @@ export class FrontEnd {
     const same = (text ?? '') === this.said
     this.said = text ?? ''
     m.dataset.said = t
-    replace(m, text ?? '', ...(fine ? [h('span', { class: 'fine' }, fine)] : []))
+    replace(m, tr(text ?? ''), ...(fine ? [h('span', { class: 'fine' }, tr(fine))] : []))
     m.classList.remove('said')
     if (t && !same) {
       void m.offsetWidth
@@ -865,8 +905,8 @@ export class FrontEnd {
       'button',
       { type: 'button', class: 'item' + (r.main ? ' main' : '') + (r.off ? ' off' : '') + (r.gap && !r.chip ? ' gap' : '') + (r.chip ? ' chip' : ''), dataset: { focus: r.id, marker: r.marker ?? '' }, onclick: () => this.click(r) },
       h('span', { class: 'marker' }),
-      h('span', { class: 'label' }, r.label, r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': 'new' }) : null),
-      r.sub ? h('span', { class: 'sub' }, r.sub, r.late ?? null) : null,
+      h('span', { class: 'label' }, tr(r.label), r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': tr('new') }) : null),
+      r.sub ? h('span', { class: 'sub' }, tr(r.sub), r.late ?? null) : null,
     )
   }
 
@@ -887,7 +927,7 @@ export class FrontEnd {
   private list(opts: { cls: string; title: string; lede?: string | null; rows: Row[]; notices?: HTMLElement[]; below?: HTMLElement[]; extra?: Focusable[]; wrap?: (list: HTMLElement) => HTMLElement; focus?: string; over?: boolean }): HTMLElement {
     this.rows = opts.rows
     const items: Focusable[] = []
-    const list = h('nav', { class: 'menu menu-actions', 'aria-label': opts.title })
+    const list = h('nav', { class: 'menu menu-actions', 'aria-label': tr(opts.title) })
     /** the row of chips being filled, and the focus row they share */
     let chips: { el: HTMLElement; row: number; n: number } | null = null
     opts.rows.forEach((r, i) => {
@@ -905,13 +945,13 @@ export class FrontEnd {
       }
       chips = null
       if (r.text) {
-        const box = h('div', { class: 'item text-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id }, 'aria-label': r.label }, r.text)
+        const box = h('div', { class: 'item text-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id }, 'aria-label': tr(r.label) }, r.text)
         list.append(box)
         items.push({ id: r.id, label: r.label, el: box, row: i, activate: () => this.editText(r.text!), onFocus: () => this.onRow(r, box) })
         return
       }
       if (r.input) {
-        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, r.label), r.input)
+        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, tr(r.label)), r.input)
         r.input.dataset.focus = r.id
         list.append(field)
         items.push({ id: r.id, label: r.label, el: field, row: i, activate: () => this.openOsk(), onFocus: () => this.onRow(r, field) })
@@ -919,8 +959,8 @@ export class FrontEnd {
       }
       const el = this.item(r)
       const line = h('div', { class: 'line' }, el, ...(r.also ?? []).map((a) => a.href
-        ? h('a', { class: 'item beside', href: a.href, target: '_blank', rel: 'noopener noreferrer', title: a.title ?? '', dataset: { focus: a.id } }, h('span', { class: 'label' }, a.label))
-        : h('button', { type: 'button', class: 'item beside', title: a.title ?? '', 'aria-label': a.ariaLabel, dataset: { focus: a.id }, onclick: a.fn }, h('span', { class: 'label' }, a.label))))
+        ? h('a', { class: 'item beside', href: a.href, target: '_blank', rel: 'noopener noreferrer', title: tr(a.title ?? ''), dataset: { focus: a.id } }, h('span', { class: 'label' }, tr(a.label)))
+        : h('button', { type: 'button', class: 'item beside', title: tr(a.title ?? ''), 'aria-label': a.ariaLabel && tr(a.ariaLabel), dataset: { focus: a.id }, onclick: a.fn }, h('span', { class: 'label' }, tr(a.label)))))
       list.append(line)
       items.push({ id: r.id, label: r.label, el, row: i, col: 0, activate: () => r.fn?.(), onFocus: () => this.onRow(r, el) })
       r.also?.forEach((a, k) => {
@@ -929,10 +969,10 @@ export class FrontEnd {
       })
     })
     const body = opts.wrap ? opts.wrap(list) : list
-    const error = this.error ? h('div', { class: 'error' }, this.error) : null
+    const error = this.error ? h('div', { class: 'error' }, tr(this.error)) : null
     this.error = null
     this.msg = h('div', { class: 'menu-msg', 'aria-live': 'polite' })
-    this.legend = h('div', { class: 'legend', 'aria-label': 'Menu controls' })
+    this.legend = h('div', { class: 'legend', 'aria-label': tr('Menu controls') })
     this.updateInputHints()
     const brand = h('div', { class: 'brand' }, this.head(opts.title, opts.lede ?? null), error, ...(opts.notices ?? []), body, ...(opts.below ?? []), this.msg, this.legend)
     const all = [...items, ...(opts.extra ?? [])]
@@ -1125,6 +1165,7 @@ export class FrontEnd {
     const profile = server.offline && offlineRuns() ? chosen?.account.username ?? null : null
     if (this.offlineProfile !== profile) {
       this.offlineProfile = profile
+      this.emptyExportChannels.clear()
       this.unidentifiedSlots = []
       if (profile) void this.refreshOffline()
     }
@@ -1183,15 +1224,15 @@ export class FrontEnd {
             }] : undefined,
           })
         }
-        if (!server.offline && !ordered.length && !restoring) notices.push(h('div', { class: 'hint' }, lobby?.complete ? 'No games offered by this server.' : 'Loading game versions…'))
+        if (!server.offline && !ordered.length && !restoring) notices.push(h('div', { class: 'hint' }, tr(lobby?.complete ? 'No games offered by this server.' : 'Loading game versions…')))
       }
       if (!server.offline && loggedIn && games?.some(g => !g.disabled && !offered.some(row => row.game === g))) {
         rows.push({ id: 'versions', label: 'More versions & modes', marker: '>', fn: () => this.showVersions(account) })
       }
-      if (lobby?.accountHold) notices.push(h('div', { class: 'notice' }, 'This account is being held for administrator approval. Until approved, community features and some game modes may be restricted, and games will not be visible to other players.'))
-      if (this.lost) notices.push(h('div', { class: 'notice' }, 'Connection lost. Your game is saved: Continue picks it up.'))
+      if (lobby?.accountHold) notices.push(h('div', { class: 'notice' }, tr('This account is being held for administrator approval. Until approved, community features and some game modes may be restricted, and games will not be visible to other players.')))
+      if (this.lost) notices.push(h('div', { class: 'notice' }, tr('Connection lost. Your game is saved: Continue picks it up.')))
       // a socket can outlive the network by a while (a half-open one after a sleep): the network is what is said
-      else if (!server.offline && deviceOffline()) notices.push(h('div', { class: 'notice' }, `No connection to ${server.host}.`))
+      else if (!server.offline && deviceOffline()) notices.push(h('div', { class: 'notice' }, tr(`No connection to ${server.host}.`)))
       // how the last game ended (client.html #exit_game): a dialog over this screen, put up once it is drawn,
       // until closed; a saved game says nothing unless the server had words
       if (s && st?.exit && st.exit.reason) {
@@ -1203,7 +1244,7 @@ export class FrontEnd {
       }
     }
     if (server.offline) {
-      this.offlineDownloads(rows, notices)
+      this.offlineDownloads(rows, notices, profile)
       if (profile && !rows.some(row => row.id.startsWith('play:'))) {
         rows.push({ id: 'rc', label: 'Edit rc', marker: '?', fn: () => this.showRc(getDeviceAccount(), null) })
       }
@@ -1237,9 +1278,10 @@ export class FrontEnd {
       rows.unshift({ id: BACK, label: 'Back', marker: '<', fn: () => this.homeRoute(page) })
     }
     if (page === 'play' && !loggedIn && !restoring && !s?.loggingIn && open) {
-      notices.push(h('div', { class: 'hint' }, 'Log in to play.'))
+      notices.push(h('div', { class: 'hint' }, tr('Log in to play.')))
     }
-    if (this.error) { notices.push(h('div', { class: 'error' }, this.error)); this.error = null }
+    if (page === 'offline' && this.offlineFeedback) notices.push(h('div', { class: this.offlineFeedback.kind, role: this.offlineFeedback.kind === 'error' ? 'alert' : 'status' }, tr(this.offlineFeedback.text)))
+    if (this.error) { notices.push(h('div', { class: 'error' }, tr(this.error))); this.error = null }
     if (entering) {
       this.setView(page, 'polished')
       for (const child of Array.from(this.root.children)) if (child !== this.media.el && child !== this.home.el) child.remove()
@@ -1250,7 +1292,8 @@ export class FrontEnd {
     this.msg = null
     this.rows = rows
     const all = this.home.update({ page, quit: page === 'home' && canQuit(), servers: listServers(), server, username: loggedIn, remembered: chosen?.account.username ?? '', busy: !open || !!s?.loggingIn, restoring,
-      authStatus: server.offline || loggedIn ? '' : restoring && open ? `Signing you back in as ${chosen.account.username}…` : loginFeedback(s), rows, notices, unread: newsUnread() })
+      authStatus: server.offline || loggedIn ? '' : restoring && open ? `Signing you back in as ${chosen.account.username}…` : loginFeedback(s), rows, notices,
+      offlineReport: page === 'offline' ? readOfflineDiagnostic() : null, unread: newsUnread() })
     // Unchanged notices keep their nodes; controller targets must follow those same live buttons.
     if (!this.modal) {
       const first = rows.find(row => !row.off && row.id !== BACK)?.id
@@ -1280,9 +1323,9 @@ export class FrontEnd {
       this.showHome()
     }
     const parts: HTMLElement[] = []
-    if (why) parts.push(h('p', { class: 'exit-why' }, why))
+    if (why) parts.push(h('p', { class: 'exit-why' }, tr(why)))
     if (words) parts.push(exit.reason === 'start_failed'
-      ? h('p', { class: 'exit-why' }, words)
+      ? h('p', { class: 'exit-why' }, tr(words))
       : h('pre', { class: 'exit-message' }, words))
     const rows: Row[] = [{ id: 'exit:close', label: 'Close', marker: '<', hint: 'Back to the front.', fn: close }]
     if (exit.dump) {
@@ -1346,7 +1389,7 @@ export class FrontEnd {
       content = Promise.reject(e)
     }
     if (content instanceof Promise) {
-      scroller.append(h('p', { class: 'doc-wait' }, 'Loading…'))
+      scroller.append(h('p', { class: 'doc-wait' }, tr('Loading…')))
       content.then(
         (el) => {
           if (this.docScroller !== scroller) return
@@ -1355,17 +1398,17 @@ export class FrontEnd {
         (e: unknown) => {
           if (this.docScroller !== scroller) return
           const why = e instanceof Error ? e.message : String(e)
-          this.showDoc({ ...opts, body: () => h('p', { class: 'doc-failed' }, `Could not read it here (${why}).`), failed: why })
+          this.showDoc({ ...opts, body: () => h('p', { class: 'doc-failed' }, tr(`Could not read it here (${why}).`)), failed: why })
         },
       )
     } else scroller.append(content)
     below.push(scroller)
     // the way out, only once reading here has failed: what reads here needs no tab
     if (opts.links?.length && opts.failed) {
-      const links = h('nav', { class: 'about-links', 'aria-label': opts.title })
+      const links = h('nav', { class: 'about-links', 'aria-label': tr(opts.title) })
       opts.links.forEach(({ label, href }, i) => {
         // a door out of the room: `+`, as the game marks one
-        const el = h('a', { class: 'item', href, target: '_blank', rel: 'noopener noreferrer', dataset: { focus: 'link:' + i, marker: '+' } }, h('span', { class: 'marker', 'aria-hidden': 'true' }), h('span', { class: 'label' }, label), h('span', { class: 'sub', 'aria-hidden': 'true' }, '↗'))
+        const el = h('a', { class: 'item', href, target: '_blank', rel: 'noopener noreferrer', dataset: { focus: 'link:' + i, marker: '+' } }, h('span', { class: 'marker', 'aria-hidden': 'true' }), h('span', { class: 'label' }, tr(label)), h('span', { class: 'sub', 'aria-hidden': 'true' }, '↗'))
         links.append(el)
         extra.push({ id: 'link:' + i, label, el, row: i + 1, activate: () => el.click(), onFocus: () => this.say('Opens in a new tab. Your game stays here.') })
       })
@@ -1383,7 +1426,7 @@ export class FrontEnd {
     const ok = await copyText(t)
     if (this._view !== 'doc') return
     const label = this.root.querySelector('[data-focus="doc:copy"] .label')
-    if (ok && label) label.textContent = '(copied)'
+    if (ok && label) label.textContent = tr('(copied)')
     this.say(ok ? 'Copied: paste it anywhere.' : 'This browser would not copy it. Open it in a new tab, and copy it there.')
   }
 
@@ -1403,7 +1446,7 @@ export class FrontEnd {
 
   private showAbout() {
     const doc = renderMarkdown(about, { dropTitle: true })
-    doc.firstElementChild?.after(h('p', null, h('a', { href: '/about/install' }, 'Install Polished Crawl')))
+    doc.firstElementChild?.after(h('p', null, h('a', { href: '/about/install' }, tr('Install Polished Crawl'))))
     this.openModal('About & credits', doc, 'about')
   }
 
@@ -1458,7 +1501,7 @@ export class FrontEnd {
     const lede = `${server.host}${username ? ' · ' + username : ''} · ${!open ? 'connecting…' : lobby.complete ? `${all.length} playing` : 'loading…'}`
     if (first) {
       this.setView('watch', 'watch')
-      const table = h('table', { class: 'roster' }, h('thead', null, h('tr', null, ...ROSTER_COLS.map((c) => h('th', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, c.head)))), h('tbody'))
+      const table = h('table', { class: 'roster' }, h('thead', null, h('tr', null, ...ROSTER_COLS.map((c) => h('th', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, tr(c.head))))), h('tbody'))
       this.rosterTable = table
       const rows: Row[] = [
         { id: BACK, label: 'Back', marker: '<', hint: 'Back to the front.', fn: () => this.back() },
@@ -1470,7 +1513,8 @@ export class FrontEnd {
       this.list({ cls: 'watch-list', title: `Watch · ${server.name}`, lede, rows, below: [scroller, held_, empty], extra: [], focus: this.marks.get('watch') })
     } else {
       const ledeEl = this.root.querySelector('.head .lede')
-      if (ledeEl && ledeEl.textContent !== lede) ledeEl.textContent = lede
+      const ledeText = tr(lede)
+      if (ledeEl && ledeEl.textContent !== ledeText) ledeEl.textContent = ledeText
     }
     const table = this.rosterTable!
     const body = table.tBodies[0]
@@ -1479,7 +1523,7 @@ export class FrontEnd {
     let before: Element | null = body.firstElementChild
     for (const e of shown) {
       keep.add(e.id)
-      const sig = ROSTER_COLS.map((c) => rosterCell(c.key, e[c.key])).join('\x1f')
+      const sig = (isZh() ? 'zh' : 'en') + '\x1f' + ROSTER_COLS.map((c) => rosterCell(c.key, e[c.key])).join('\x1f')
       let r = this.rosterRows.get(e.id)
       if (!r || r.sig !== sig) {
         const [tr, dt] = this.rosterRow(e, s)
@@ -1509,11 +1553,11 @@ export class FrontEnd {
     }
     const heldEl = this.root.querySelector<HTMLElement>('.held')
     if (heldEl) {
-      heldEl.textContent = held ? `${held} new · press Y to bring them in` : ''
+      heldEl.textContent = held ? tr(`${held} new · press Y to bring them in`) : ''
       heldEl.hidden = !held
     }
     const emptyEl = this.root.querySelector('.hint.empty')
-    if (emptyEl) emptyEl.textContent = !open ? `Connecting to ${server.host}…` : !lobby.complete ? 'Loading games…' : !all.length ? 'Nobody is playing right now.' : ''
+    if (emptyEl) emptyEl.textContent = !open ? tr(`Connecting to ${server.host}…`) : !lobby.complete ? tr('Loading games…') : !all.length ? tr('Nobody is playing right now.') : ''
     // the cursor: the rows past Back are the players
     const items: Focusable[] = [...this.navItems.filter((f) => !f.id?.startsWith('watch:'))]
     shown.forEach((e, i) => {
@@ -1538,13 +1582,13 @@ export class FrontEnd {
    * (styles.css), in the order the columns go as the screen narrows.
    */
   private rosterRow(e: LobbyEntry, s: Session): [HTMLTableRowElement, HTMLTableRowElement] {
-    const tr = h('tr', { class: 'game' + (e.idle_time ? ' idle' : ''), dataset: { focus: 'watch:' + e.id }, onclick: () => this.hooks.watch(s, e.username) }, ...ROSTER_COLS.map((c) => h('td', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, rosterCell(c.key, e[c.key]))))
+    const row = h('tr', { class: 'game' + (e.idle_time ? ' idle' : ''), dataset: { focus: 'watch:' + e.id }, onclick: () => this.hooks.watch(s, e.username) }, ...ROSTER_COLS.map((c) => h('td', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, rosterCell(c.key, e[c.key]))))
     const details = DETAILS_ORDER.map((cls) => ROSTER_COLS.find((c) => c.cls === cls)!)
       .map((c) => [c, rosterCell(c.key, e[c.key])] as const)
       .filter(([, v]) => v)
-      .map(([c, v]) => h('span', { class: 'd col-' + c.cls }, `${c.head} ${v}`))
+      .map(([c, v]) => h('span', { class: 'd col-' + c.cls }, `${tr(c.head)} ${v}`))
     const dt = h('tr', { class: 'details', hidden: true, onclick: () => this.hooks.watch(s, e.username) }, h('td', { class: 'details', colspan: ROSTER_COLS.filter((c) => !c.extra).length }, ...details))
-    return [tr, dt]
+    return [row, dt]
   }
 
   /** Right on a roster row opens its details (the extra columns as a line under it on a narrow screen); left closes them. */
@@ -1679,6 +1723,10 @@ export class FrontEnd {
   private unidentifiedSlots: string[] = []
   private offlineContinue: string | null = null
   private offlineContinueCheck = 0
+  private offlineFeedback: { kind: 'notice' | 'error'; text: string } | null = null
+  private saveTransferBusy = false
+  private emptyExportChannels = new Set<string>()
+  private checkingExportChannels = new Set<string>()
 
   private async refreshOfflineContinue() {
     const check = ++this.offlineContinueCheck
@@ -1698,22 +1746,25 @@ export class FrontEnd {
     this.showHome()
   }
 
-  private offlineDownloads(rows: Row[], notices: HTMLElement[]) {
+  private offlineDownloads(rows: Row[], notices: HTMLElement[], profile: string | null) {
     if (!offlineRuns()) {
-      notices.push(h('div', { class: 'notice' }, cantRunOffline().hint))
+      notices.push(h('div', { class: 'notice' }, tr(cantRunOffline().hint)))
       return
     }
     for (const slot of this.unidentifiedSlots) {
-      notices.push(h('div', { class: 'notice' }, `The original engine for your ${slot} character is unknown. Its save is preserved on this device.`))
+      notices.push(h('div', { class: 'notice' }, tr(`The original engine for your ${slot} character is unknown. Its save is preserved on this device.`)))
     }
     let shellUnavailable = false
+    const installedEngines: EngineInfo[] = []
     for (const channel of CHANNEL_NAMES) {
       const name = channel === 'stable' ? 'Stable' : 'Trunk'
       const { installed, info, ready, engineReady, bytes, error, progress } = engines.offer(channel)
       const update = installed && info && buildOf(info) !== buildOf(installed)
       if (installed) {
+        installedEngines.push(installed)
+        if (profile) void this.updateEmptyExportChannel(installed, profile)
         const state = ready ? 'Ready offline' : engineReady ? 'Installed' : 'Installation needs repair'
-        notices.push(h('div', { class: 'hint' }, `${name} · ${state} · ${installed.version}`))
+        notices.push(h('div', { class: 'hint' }, tr(`${name} · ${state} · ${installed.version}`)))
         shellUnavailable ||= engineReady && !ready
       }
       if (engineReady && !update) continue
@@ -1733,7 +1784,169 @@ export class FrontEnd {
         },
       })
     }
-    if (shellUnavailable) notices.push(h('div', { class: 'hint' }, 'Offline access is unavailable. Try continuing again or reconnect to refresh the app.'))
+    if (profile && installedEngines.length) {
+      const quota = getSaveTransferQuota(localStorage)
+      const locked = quota.remaining <= 0
+      const transferOff = this.saveTransferBusy || locked
+      const unlockDetail = locked && quota.nextUnlockAt
+        ? formatUnlockCountdown(quota.nextUnlockAt - Date.now())
+        : null
+      notices.push(
+        h(
+          'div',
+          { class: `save-transfer-quota${locked ? ' locked' : ''}`, role: 'status' },
+          h('span', { class: 'quota-title' }, tr('Offline save transfer limit (24h)')),
+          h(
+            'span',
+            { class: 'quota-count' },
+            locked
+              ? tr(`Locked · ${unlockDetail ? `unlocks in ${unlockDetail}` : 'limit reached'}`)
+              : tr(`${quota.remaining} / ${quota.limit} remaining`),
+          ),
+        ),
+      )
+      for (const installed of installedEngines) {
+        const channel = installed.channel === 'trunk' ? 'trunk' : 'stable'
+        const name = channel === 'trunk' ? 'Trunk' : 'Stable'
+        rows.push({
+          id: 'export-save:' + channel,
+          marker: '>',
+          label: `Export ${name} save`,
+          sub: locked
+            ? `24h transfer limit reached (${quota.used}/${quota.limit})`
+            : this.emptyExportChannels.has(channel) ? null : installed.version,
+          hint: locked
+            ? 'Save export and import are limited to 3 times per 24 hours.'
+            : `Download your ${name} offline save to continue on another device in Polished Crawl.`,
+          off: transferOff,
+          fn: () => void this.exportOfflineSave(installed, profile),
+        })
+      }
+      rows.push({
+        id: 'import-save',
+        marker: '+',
+        label: 'Import save file',
+        sub: locked ? `24h transfer limit reached (${quota.used}/${quota.limit})` : null,
+        hint: locked
+          ? 'Save export and import are limited to 3 times per 24 hours.'
+          : 'Load an exported Polished Crawl offline save file (.orbrun-save.json) on this device.',
+        off: transferOff,
+        fn: () => void this.importOfflineSave(profile, installedEngines),
+      })
+    }
+    if (shellUnavailable) notices.push(h('div', { class: 'hint' }, tr('Offline access is unavailable. Try continuing again or reconnect to refresh the app.')))
+  }
+
+  private async updateEmptyExportChannel(engine: EngineInfo, profile: string) {
+    const channel = engine.channel === 'trunk' ? 'trunk' : 'stable'
+    const check = `${profile}:${engine.version}:${channel}`
+    if (this.destroyed || this._view !== 'offline' || this.saveTransferBusy || this.checkingExportChannels.has(check)) return
+    this.checkingExportChannels.add(check)
+    try {
+      const hasSave = await hasExistingSave(indexedDB, engine, profile)
+      if (this.destroyed || this._view !== 'offline' || this.saveTransferBusy || profile !== this.offlineProfile) return
+      if (this.emptyExportChannels.has(channel) === !hasSave) return
+      if (hasSave) this.emptyExportChannels.delete(channel)
+      else this.emptyExportChannels.add(channel)
+      this.showHome()
+    } catch {
+      // Inspection failures should not hide a save that may exist.
+    } finally {
+      this.checkingExportChannels.delete(check)
+    }
+  }
+
+  private async exportOfflineSave(engine: EngineInfo, profile: string) {
+    if (this.saveTransferBusy) return
+    if (getSaveTransferQuota(localStorage).remaining <= 0) {
+      this.offlineFeedback = { kind: 'error', text: 'Export blocked: the 24-hour save transfer limit has been reached.' }
+      if (this._view === 'offline') this.showHome()
+      return
+    }
+    const channel = engine.channel === 'trunk' ? 'trunk' : 'stable'
+    this.saveTransferBusy = true
+    if (this._view === 'offline') this.showHome()
+    try {
+      const pack = await exportSave(indexedDB, localStorage, engine, profile, navigator.locks)
+      recordSaveTransferUse(localStorage)
+      this.emptyExportChannels.delete(channel)
+      const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      a.href = url
+      a.download = `polished-crawl-${pack.channel}-${pack.slot}-${stamp}.orbrun-save.json`
+      a.style.display = 'none'
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 30_000)
+      this.offlineFeedback = { kind: 'notice', text: `Exported ${pack.channel === 'trunk' ? 'Trunk' : 'Stable'} save (${pack.engine.version}).` }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Could not export save.'
+      if (msg === 'No saved character was found for this game version.') {
+        this.emptyExportChannels.add(channel)
+        this.offlineFeedback = { kind: 'error', text: 'Export unavailable: no saved character exists for this game version.' }
+      } else {
+        this.offlineFeedback = { kind: 'error', text: msg }
+      }
+    } finally {
+      this.saveTransferBusy = false
+      if (!this.destroyed && this._view === 'offline') this.showHome()
+    }
+  }
+
+  private async importOfflineSave(profile: string, installed: EngineInfo[]) {
+    if (this.saveTransferBusy) return
+    if (getSaveTransferQuota(localStorage).remaining <= 0) {
+      this.offlineFeedback = { kind: 'error', text: 'Save export and import are limited to 3 times per 24 hours.' }
+      if (this._view === 'offline') this.showHome()
+      return
+    }
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.style.position = 'fixed'
+    input.style.left = '-10000px'
+    input.accept = '.json,.orbrun-save.json,application/json'
+    input.onchange = async () => {
+      input.remove()
+      const file = input.files?.[0]
+      if (!file) return
+      if (getSaveTransferQuota(localStorage).remaining <= 0) {
+        this.offlineFeedback = { kind: 'error', text: 'Save export and import are limited to 3 times per 24 hours.' }
+        if (this._view === 'offline') this.showHome()
+        return
+      }
+      this.saveTransferBusy = true
+      if (this._view === 'offline') this.showHome()
+      try {
+        const text = await file.text()
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(text)
+        } catch {
+          throw new Error('Invalid save file.')
+        }
+        const res = await importSave(indexedDB, localStorage, parsed, profile, installed, {
+          confirmReplace: () => window.confirm(tr('Replace the saved character for this game version?')),
+          locks: navigator.locks,
+        })
+        if (!res.cancelled) {
+          recordSaveTransferUse(localStorage)
+          this.emptyExportChannels.delete(res.channel)
+          this.offlineFeedback = { kind: 'notice', text: `Imported ${res.channel === 'trunk' ? 'Trunk' : 'Stable'} save. Choose Continue to play.` }
+          await this.refreshOffline(false)
+        }
+      } catch (error) {
+        this.offlineFeedback = { kind: 'error', text: error instanceof Error ? error.message : 'Could not import save.' }
+      } finally {
+        this.saveTransferBusy = false
+        if (!this.destroyed && this._view === 'offline') this.showHome()
+      }
+    }
+    input.oncancel = () => input.remove()
+    document.body.append(input)
+    input.click()
   }
 
   private async refreshOffline(downloads = true) {
@@ -1792,7 +2005,7 @@ export class FrontEnd {
         : ['Loading versions…', `${server.host} is sending its versions.`]
       rows.push({ id: 'versions:wait', label, off: true, hint })
     }
-    const shape = JSON.stringify(rows.map(r => [r.id, r.label, r.sub, r.also?.map(m => m.label)]))
+    const shape = JSON.stringify([isZh(), rows.map(r => [r.id, r.label, r.sub, r.also?.map(m => m.label)])])
     if (again && !focus && this.shape.get('versions') === shape && !this.error) return
     this.setView('versions', 'versions-list')
     this.at({ kind: 'menu', path: VERSIONS_PATH, serverId: server.id, username: a.username })
@@ -1824,7 +2037,7 @@ export class FrontEnd {
     if (first) {
       this.setView('morgues', 'watch morgues')
       this.at({ kind: 'menu', path: MORGUES_PATH, serverId: server.id, ...(!server.offline ? { username: a.username } : {}) })
-      const table = h('table', { class: 'roster morgues' }, h('thead', null, h('tr', null, ...MORGUE_COLS.map((c) => h('th', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, c.head)))), h('tbody'))
+      const table = h('table', { class: 'roster morgues' }, h('thead', null, h('tr', null, ...MORGUE_COLS.map((c) => h('th', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, tr(c.head))))), h('tbody'))
       this.morgueTable = table
       // the order on show, as the button says it; pressed, the other
       const order = book.sort === 'score' ? '(best first)' : '(newest first)'
@@ -1839,14 +2052,15 @@ export class FrontEnd {
       this.list({ cls: 'watch-list morgues-list', title: `Morgues · ${server.offline ? a.username : server.name}`, lede, rows, below: [scroller, empty], focus: focus ?? this.marks.get('morgues') })
     } else {
       const ledeEl = this.root.querySelector('.head .lede')
-      if (ledeEl && ledeEl.textContent !== lede) ledeEl.textContent = lede
+      const ledeText = tr(lede)
+      if (ledeEl && ledeEl.textContent !== ledeText) ledeEl.textContent = ledeText
     }
     const body = this.morgueTable!.tBodies[0]
     const keep = new Set<string>()
     let before: Element | null = body.firstElementChild
     for (const g of sorted) {
       keep.add(g.file)
-      const sig = JSON.stringify(g.summary)
+      const sig = (isZh() ? 'zh' : 'en') + JSON.stringify(g.summary)
       let r = this.morgueRows.get(g.file)
       if (!r || r.sig !== sig) {
         const [tr, end] = this.morgueRow(a, g.file, g.summary)
@@ -1871,14 +2085,15 @@ export class FrontEnd {
     const emptyEl = this.root.querySelector('.hint.empty')
     if (emptyEl) {
       const read = book.games.filter((g) => g.summary).length
-      emptyEl.textContent =
+      emptyEl.textContent = tr(
         book.state === 'listing' ? `Looking for ${a.username}'s morgues on ${where}…`
         : book.state === 'reading' ? `Reading ${read} of ${book.games.length}…`
         : book.state === 'none' ? (server.offline ? `${a.username} has not finished a game on this device yet.` : `${server.name} has no morgues for ${a.username} yet.`)
         : book.state === 'unlisted' ? `${server.name} does not list ${a.username}'s morgues where Polished Crawl can read them.`
         : book.state === 'failed' ? `Could not read the morgues from ${where}.`
         : book.more ? `The newest ${book.games.length}; ${book.more} older ${book.more === 1 ? 'game is' : 'games are'} on ${server.name}.`
-        : ''
+        : '',
+      )
     }
     // the cursor: the rows past Back are the games. Until there were any it stood where the screen put it (the sort,
     // the first thing past Back); the first rows to arrive take it, unless it was put somewhere on purpose
@@ -1927,9 +2142,9 @@ export class FrontEnd {
     const cells: Record<string, string> = m
       ? { score: m.score === null ? '?' : String(m.score) + (m.wiz ? '*' : ''), char: m.char, xl: m.xl === null ? '' : String(m.xl), place: m.place, end: m.end, turns: m.turns === null ? '' : String(m.turns), version: m.version ?? '', date }
       : { score: '…', char: '', xl: '', place: '', end: '', turns: '', version: '', date }
-    const tr = h('tr', { class: 'game', dataset: { focus: 'morgue:' + stamp }, onclick: open }, ...MORGUE_COLS.map((c) => h('td', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, cells[c.key])))
-    const end = h('tr', { class: 'ending', onclick: open }, h('td', { colspan: MORGUE_COLS.filter((c) => !c.extra).length }, m ? m.end + (m.wiz ? ' · wizard mode' : '') : 'Reading…'))
-    return [tr, end]
+    const row = h('tr', { class: 'game', dataset: { focus: 'morgue:' + stamp }, onclick: open }, ...MORGUE_COLS.map((c) => h('td', { class: 'col-' + c.cls + (c.extra ? ' extra' : '') }, cells[c.key])))
+    const end = h('tr', { class: 'ending', onclick: open }, h('td', { colspan: MORGUE_COLS.filter((c) => !c.extra).length }, m ? m.end + (m.wiz ? tr(' · wizard mode') : '') : tr('Reading…')))
+    return [row, end]
   }
 
   /**
@@ -1995,7 +2210,7 @@ export class FrontEnd {
     const book = this.morgues && sameAccount(this.morgues.account, a) ? this.morgues : null
     const game = book?.games.find((g) => morgueStamp(g.file) === stamp) ?? null
     const m = game?.summary ?? null
-    const said = (m: MorgueSummary | null) => (m?.score != null ? [String(m.score), m.char, m.end + (m.place ? ' on ' + m.place : '')].filter(Boolean).join(' · ') : null)
+    const said = (m: MorgueSummary | null) => (m?.score != null ? [String(m.score), m.char, m.end + (m.place ? (isZh() ? '，于 ' : ' on ') + m.place : '')].filter(Boolean).join(' · ') : null)
     const lede = said(m) ?? `${a.username} · ${morgueDate(stamp)}`
     let href: string | undefined
     try {
@@ -2052,7 +2267,7 @@ export class FrontEnd {
     if (!server || (!server.offline && !gameId)) return this.showHome()
     const again = this._view === 'rc' && !!this.rc && sameAccount(this.rc.account, a) && this.rc.gameId === gameId
     if (!again) {
-      const text = h('textarea', { class: 'rc-text', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off', rows: 14, 'aria-label': 'rc file' })
+      const text = h('textarea', { class: 'rc-text', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off', rows: 14, 'aria-label': tr('rc file') })
       text.readOnly = true
       text.addEventListener('input', () => this.rcMarks())
       this.rc = { account: a, gameId, from, text, saved: null, state: 'reading', asked: false, note: null, leaving: false }
@@ -2065,10 +2280,10 @@ export class FrontEnd {
     const game = games.find((g) => g.id === gameId)
     const where = server.offline ? 'this device' : server.host
     const notices: HTMLElement[] = []
-    if (rc.note) notices.push(h('div', { class: rc.note.error ? 'error' : 'hint' }, rc.note.text))
-    else if (rc.state === 'reading') notices.push(h('div', { class: 'hint' }, server.offline ? 'Reading your rc file…'
-      : !s?.conn.open ? 'Connecting…' : loggedIn || s.loggingIn ? `Reading your rc file from ${where}…` : `Log in to ${server.host} to read your rc file.`))
-    if (!server.offline) notices.push(h('div', { class: 'hint rc-scope' }, 'Shared with WebTiles for this account and version on this server. Other servers keep separate rc files.'))
+    if (rc.note) notices.push(h('div', { class: rc.note.error ? 'error' : 'hint' }, tr(rc.note.text)))
+    else if (rc.state === 'reading') notices.push(h('div', { class: 'hint' }, tr(server.offline ? 'Reading your rc file…'
+      : !s?.conn.open ? 'Connecting…' : loggedIn || s.loggingIn ? `Reading your rc file from ${where}…` : `Log in to ${server.host} to read your rc file.`)))
+    if (!server.offline) notices.push(h('div', { class: 'hint rc-scope' }, tr('Shared with WebTiles for this account and version on this server. Other servers keep separate rc files.')))
     const editHint = this.hooks.padConnected?.() ? 'A to type, Y when done. Use the right stick to scroll.'
       : window.matchMedia('(pointer: coarse)').matches ? 'Tap the text to edit. Tap Save to keep your changes.'
       : 'Enter to edit, Esc when done, Ctrl+S to save.'
@@ -2086,7 +2301,7 @@ export class FrontEnd {
         ],
       },
     ]
-    const shape = JSON.stringify([rows.map((r) => [r.id, r.label, r.sub, r.hint, r.also?.map((m) => m.label)]), notices.map((n) => n.textContent), rc.state])
+    const shape = JSON.stringify([isZh(), rows.map((r) => [r.id, r.label, r.sub, r.hint, r.also?.map((m) => m.label)]), notices.map((n) => n.textContent), rc.state])
     if (again && this.shape.get('rc') === shape && !this.error) return
     // a redraw while typing: the box is the same element, and the caret goes back where it was
     const typing = document.activeElement === rc.text
@@ -2096,7 +2311,9 @@ export class FrontEnd {
     this.at({ kind: 'menu', path: RC_PATH, serverId: server.id, ...(!server.offline ? { username: a.username, gameId: gameId! } : {}) })
     this.shape.set('rc', shape)
     rc.text.readOnly = rc.state === 'reading' || rc.state === 'failed'
-    const lede = server.offline ? 'Shared by Stable and Trunk on this device' : `${a.username} on ${server.name}${game ? ' · ' + game.label : ''}${sharedRc(games, gameId!, ' · ')}`
+    const lede = server.offline ? 'Shared by Stable and Trunk on this device'
+      : isZh() ? `${server.name} 上的 ${a.username}${game ? ' · ' + game.label : ''}${sharedRc(games, gameId!, ' · ', true)}`
+      : `${a.username} on ${server.name}${game ? ' · ' + game.label : ''}${sharedRc(games, gameId!, ' · ')}`
     this.list({ cls: 'rc-list' + (again ? ' still' : ''), title: 'rc file', lede, rows, notices, focus: again ? this.nav.current()?.id : 'rc:text' })
     rc.text.scrollTop = scroll
     if (typing) {
@@ -2113,9 +2330,9 @@ export class FrontEnd {
     const dirty = rc.saved !== null && rc.text.value !== rc.saved
     if (!dirty) rc.leaving = false
     const sub = this.root.querySelector('[data-focus="rc:save"] .sub')
-    if (sub) sub.textContent = rcWord(rc)
+    if (sub) sub.textContent = tr(rcWord(rc))
     const back = this.root.querySelector(`[data-focus="${BACK}"] .label`)
-    if (back) back.textContent = rc.leaving ? 'Back, without saving?' : 'Back'
+    if (back) back.textContent = tr(rc.leaving ? 'Back, without saving?' : 'Back')
   }
 
   /** Ask for the file; `revert` puts it in the box over what was typed. */
@@ -2296,7 +2513,7 @@ export class FrontEnd {
     const el = h('span', { class: 'ping' })
     void this.hooks.ping(sv).then((ms) => {
       if (this.destroyed || ms === null) return
-      el.textContent = ` · ${ms} ms`
+      el.textContent = ` · ${tr(`${ms} ms`)}`
     })
     return el
   }
@@ -2479,8 +2696,8 @@ export class FrontEnd {
     this.setView('login', 'login')
     this.at({ kind: 'menu', path: 'login', serverId: server.id, ...(chosen ? { username: chosen.account.username } : {}) })
     // a phone keyboard capitalises, corrects and leaves a space after a suggestion; the server takes the name as sent
-    const user = h('input', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true, pattern: '.*\\S.*', placeholder: 'name', size: 20, value: this.loginName })
-    const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, placeholder: 'password', size: 20 })
+    const user = h('input', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true, pattern: '.*\\S.*', placeholder: tr('name'), size: 20, value: this.loginName })
+    const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, placeholder: tr('password'), size: 20 })
     const status = h('div', { role: 'status' })
     let form: HTMLFormElement
     const typing = this.hooks.padConnected?.() ? ' Press X to type.' : ''
@@ -2521,7 +2738,7 @@ export class FrontEnd {
     const submit = form!.querySelector<HTMLButtonElement>('button[data-focus="login"]')!
     this.syncLoginForm = () => {
       submit.disabled = !s.conn.open || s.loggingIn
-      status.textContent = loginFeedback(s)
+      status.textContent = tr(loginFeedback(s))
     }
     this.syncLoginForm()
   }
@@ -2533,10 +2750,10 @@ export class FrontEnd {
     const s = this.ensureSession(server, this.adding ? null : (this.chosen()?.account.username ?? null))
     this.setView('register', 'register-form')
     this.at({ kind: 'menu', path: 'register', serverId: server.id })
-    const user = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'name', size: 20 })
-    const pass = h('input', { type: 'password', placeholder: 'password', size: 20 })
-    const pass2 = h('input', { type: 'password', placeholder: 'repeat password', size: 20 })
-    const email = h('input', { type: 'email', placeholder: 'email (optional)', size: 20 })
+    const user = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: tr('name'), size: 20 })
+    const pass = h('input', { type: 'password', placeholder: tr('password'), size: 20 })
+    const pass2 = h('input', { type: 'password', placeholder: tr('repeat password'), size: 20 })
+    const email = h('input', { type: 'email', placeholder: tr('email (optional)'), size: 20 })
     let form: HTMLFormElement
     const typing = this.hooks.padConnected?.() ? ' Press X to type.' : ''
     const rows: Row[] = [
@@ -2619,6 +2836,11 @@ const MORGUE_COLS: MorgueCol[] = [
 /** A game in Morgues, spoken: the score, the character, how and where it ended, and when. */
 function morgueHere(m: MorgueSummary | null, stamp: string): string {
   const when = morgueDate(stamp)
+  if (isZh()) {
+    if (!m || m.score === null) return m ? `${when}结束的一局游戏；无法读取其角色记录。` : `${when}结束的一局游戏。`
+    const who = [m.title, m.began].filter(Boolean).join('，') + (m.xl ? `，XL${m.xl}` : '') + (m.god ? `，信奉 ${m.god}` : '')
+    return `${m.score} 分${m.wiz ? '（巫师模式）' : ''}：${who}。${m.end}${m.place ? '，于 ' + m.place : ''}，${when}${m.turns ? `，第 ${m.turns} 回合` : ''}。`
+  }
   if (!m || m.score === null) return m ? `A game that ended ${when}; its morgue would not read.` : `A game that ended ${when}.`
   const who = [m.title, m.began].filter(Boolean).join(', ') + (m.xl ? `, XL${m.xl}` : '') + (m.god ? `, of ${m.god}` : '')
   return `${m.score} points${m.wiz ? ' (wizard mode)' : ''}: ${who}. ${m.end}${m.place ? ' on ' + m.place : ''}, ${when}${m.turns ? `, turn ${m.turns}` : ''}.`
@@ -2652,6 +2874,17 @@ function rosterCell(key: string, v: unknown): string {
 
 /** The whole row, spoken, every column whether or not the width shows it. */
 function rosterHere(e: LobbyEntry): string {
+  if (isZh()) {
+    const who = [e.char, e.xl ? `XL${e.xl}` : '', e.place].filter(Boolean).join('，')
+    const facts = [
+      e.god ? `信奉 ${e.god}` : '',
+      e.turn ? `第 ${e.turn} 回合` : '',
+      e.dur ? `已游玩 ${formatDuration(e.dur)}` : '',
+      e.idle_time ? `挂机 ${formatIdle(e.idle_time)}` : '',
+      e.spectator_count ? `${e.spectator_count} 人观战` : '',
+    ].filter(Boolean)
+    return `你看到了 ${e.username}${who ? `（${who}）` : ''}${facts.length ? '，' + facts.join('，') : ''}${e.milestone ? '：' + e.milestone : '。'}`
+  }
   const who = [e.char, e.xl ? `XL${e.xl}` : '', e.place].filter(Boolean).join(', ')
   const facts = [
     e.god ? `a worshipper of ${e.god}` : '',
@@ -2675,24 +2908,25 @@ function deviceOffline(): boolean {
 
 export function exitReasonMessage(reason: string, watched: string | null): string | null {
   const tail = reason !== 'unknown' ? ` (${reason})` : ''
+  const out = (msg: string | null) => (msg === null ? null : tr(msg))
   if (watched) {
     const whose = watched + "'" + (watched.endsWith('s') ? '' : 's')
     switch (reason) {
       case 'quit': case 'won': case 'bailed out': case 'dead': return null
-      case 'cancel': return `${watched} quit before creating a character.`
-      case 'saved': return `${watched} stopped playing (saved).`
-      case 'crash': return `${whose} game crashed.`
-      case 'error': return `${whose} game was terminated due to an error.`
-      case 'disconnect': return `${watched} has been disconnected.`
-      default: return `${whose} game ended unexpectedly.${tail}`
+      case 'cancel': return out(`${watched} quit before creating a character.`)
+      case 'saved': return out(`${watched} stopped playing (saved).`)
+      case 'crash': return out(`${whose} game crashed.`)
+      case 'error': return out(`${whose} game was terminated due to an error.`)
+      case 'disconnect': return out(`${watched} has been disconnected.`)
+      default: return out(`${whose} game ended unexpectedly.${tail}`)
     }
   }
   switch (reason) {
     case 'quit': case 'won': case 'bailed out': case 'dead': case 'saved': case 'cancel': case 'start_failed': return null
-    case 'crash': return 'Unfortunately your game crashed.'
-    case 'error': return 'Unfortunately your game terminated due to an error.'
-    case 'disconnect': return 'You have been disconnected.'
-    default: return `Unfortunately your game ended unexpectedly.${tail}`
+    case 'crash': return out('Unfortunately your game crashed.')
+    case 'error': return out('Unfortunately your game terminated due to an error.')
+    case 'disconnect': return out('You have been disconnected.')
+    default: return out(`Unfortunately your game ended unexpectedly.${tail}`)
   }
 }
 
@@ -2735,9 +2969,10 @@ function rcWord(rc: RcEdit): string {
 }
 
 /** The other games that read the rc file `rc` names (GameLink `rc`), as words after `lead`; nothing when there are none. */
-function sharedRc(games: GameLink[], rc: string, lead: string): string {
+function sharedRc(games: GameLink[], rc: string, lead: string, zh = false): string {
   const also = games.filter((g) => g.rc === rc && g.id !== rc && !g.disabled).map((g) => g.label)
   if (!also.length) return ''
+  if (zh) return `${lead}${also.join('、')} 也共用此配置`
   return `${lead}${also.length === 1 ? also[0] + ' reads it too' : also.slice(0, -1).join(', ') + ' and ' + also.at(-1) + ' read it too'}`
 }
 
@@ -2752,7 +2987,7 @@ function modeName(g: GameLink): string {
 
 /** Where a server is, under its name on the server list. */
 function serverWhere(sv: ServerInfo): string {
-  return [sv.location, sv.host].filter(Boolean).join(' · ')
+  return [sv.location ? tr(sv.location) : '', sv.host].filter(Boolean).join(' · ')
 }
 
 function loginFeedback(s: Session | null): string {
@@ -2767,6 +3002,11 @@ function loginFeedback(s: Session | null): string {
 /** client.js: idle seconds as "42s", "7m" or "2684h"; nothing when not idle. */
 function formatIdle(seconds: LobbyEntry['idle_time']): string {
   if (!seconds || seconds <= 0) return ''
+  if (isZh()) {
+    if (seconds < 120) return `${Math.floor(seconds)}秒`
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}分`
+    return `${Math.floor(seconds / 3600)}小时`
+  }
   if (seconds < 120) return `${Math.floor(seconds)}s`
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
   return `${Math.floor(seconds / 3600)}h`
@@ -2776,9 +3016,14 @@ function formatIdle(seconds: LobbyEntry['idle_time']): string {
 function formatDuration(dur: LobbyEntry['dur']): string {
   const seconds = Number(dur)
   if (!Number.isFinite(seconds) || seconds < 0) return dur ? String(dur) : ''
+  if (isZh()) {
+    if (seconds < 60) return `${Math.floor(seconds)}秒`
+    const hh = Math.floor(seconds / 3600)
+    const m = Math.floor((seconds % 3600) / 60)
+    return hh ? `${hh}小时${m}分` : `${m}分`
+  }
   if (seconds < 60) return `${Math.floor(seconds)}s`
   const hh = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
   return hh ? `${hh}h ${m}m` : `${m}m`
 }
-

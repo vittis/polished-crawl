@@ -11,6 +11,8 @@ import {
   type ServerMessage,
 } from '@orbrun/webtiles'
 import { loadGamedata, browserIo, type Gamedata } from '@orbrun/gamedata'
+import { beginOfflineDiagnostic, type OfflineDiagnostic } from './offline-diagnostic'
+import { detectVariant } from './engines'
 import { buildScene } from '@orbrun/scene-webtiles'
 import { emptyScene, type Scene } from '@orbrun/scene'
 import { LocalWasmConnection, browserRcBook, browserSaveBook } from '@orbrun/offline'
@@ -131,12 +133,28 @@ export class Session {
    * a newer question's (a save read back, getting the file from before it).
    */
   private rcAsks: { gameId: string; answer: ((contents: string | null) => void) | null }[] = []
+  offlineDiagnostic?: OfflineDiagnostic
+
+  beginOfflinePlay() {
+    if (!this.server.offline) return
+    const diagnostic = this.offlineDiagnostic = beginOfflineDiagnostic()
+    void detectVariant().then(v => {
+      if (this.offlineDiagnostic === diagnostic) diagnostic.mark(`浏览器 Worker 支持：${v}`)
+    }).catch(() => {})
+  }
 
   /** `conn`: a connection made elsewhere (the e2e harness's in-process engine); by default the server's own. */
   constructor(server: ServerInfo, username: string | null = null, conn?: Connection) {
     this.server = server
     this.username = username
-    const onDiagnostic = (t: string, d?: unknown) => this.diag(t + (d ? ' ' + safeString(d) : ''))
+    const onDiagnostic = (t: string, d?: unknown) => {
+      if (server.offline && t === 'offline engine memory') {
+        const sample = d as { bytes?: number; variant?: string } | undefined
+        if (sample?.bytes) this.offlineDiagnostic?.mark(`引擎等待输入，WASM 堆 ${Math.round(sample.bytes / 1048576)} MiB (${sample.variant ?? 'JSPI'})`)
+        try { sessionStorage.setItem('orbrun:offline-engine-memory', JSON.stringify({ at: Date.now(), sample: d })) } catch { /* storage unavailable */ }
+      }
+      this.diag(t + (d ? ' ' + safeString(d) : ''))
+    }
     this.conn =
       conn ??
       (server.offline
@@ -609,12 +627,14 @@ export class Session {
     }
     watch()
     this.loadingVersion = version
+    this.offlineDiagnostic?.mark('开始加载贴图')
     this.emit({ type: 'gamedata', status: 'loading', done: 0, total: 1 })
     try {
       const gd = await loadGamedata({
         base: this.conn.gamedataBase,
         version,
         io: browserIo(),
+        sequentialImages: this.server.offline && window.matchMedia('(any-pointer: coarse)').matches,
         signal: abort.signal,
         onProgress: (done, total, what) => {
           if (current()) {
@@ -630,6 +650,7 @@ export class Session {
       }
       this.gamedata?.dispose()
       this.gamedata = gd
+      this.offlineDiagnostic?.mark('贴图就绪')
       this.emit({ type: 'gamedata', status: 'ready' })
     } catch (e) {
       if (!current()) return

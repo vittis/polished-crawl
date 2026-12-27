@@ -3,6 +3,9 @@ import type { Focusable } from './focus'
 import type { LastCharacter, ServerInfo } from './servers'
 import type { GameLink } from '@orbrun/webtiles'
 import { charOf } from './morgues'
+import { getLang } from './i18n'
+import { gameChoice, shellText as tr } from './i18n/shell'
+import { translateSaveSummary } from './i18n/char-overview'
 
 export type MainPage = 'home' | 'play' | 'offline'
 
@@ -55,23 +58,28 @@ interface HomeActions {
 /** Persistent header/form and keyed command rows. Lobby updates never replace a focused node. */
 export class HomeView {
   readonly el = h('div', { class: 'polished-home' })
-  private select = h('select', { 'aria-label': 'Server', title: 'Server', dataset: { focus: 'server' } })
-  readonly user = h('input', { name: 'username', 'aria-label': 'Username', placeholder: 'Username', title: 'Username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true, pattern: '.*\\S.*', dataset: { focus: 'username' } })
-  private pass = h('input', { type: 'password', name: 'password', 'aria-label': 'Password', placeholder: 'Password', title: 'Password', autocomplete: 'current-password', required: true, dataset: { focus: 'password' } })
-  private login = h('button', { type: 'submit', dataset: { focus: 'login' } }, 'Log in')
+  private select = h('select', { 'aria-label': tr('Server'), title: tr('Server'), dataset: { focus: 'server' } })
+  readonly user = h('input', { name: 'username', 'aria-label': tr('Username'), placeholder: tr('Username'), title: tr('Username'), autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true, pattern: '.*\\S.*', dataset: { focus: 'username' } })
+  private pass = h('input', { type: 'password', name: 'password', 'aria-label': tr('Password'), placeholder: tr('Password'), title: tr('Password'), autocomplete: 'current-password', required: true, dataset: { focus: 'password' } })
+  private login = h('button', { type: 'submit', dataset: { focus: 'login' } }, tr('Log in'))
   private form: HTMLFormElement
   private identity = h('span')
-  private offline = h('span', { class: 'offline-label' }, 'Offline play')
+  private offline = h('span', { class: 'offline-label' }, tr('Offline play'))
   private logout: HTMLButtonElement
   private signedIn: HTMLElement
   private register: HTMLButtonElement
-  private recovery = h('a', { target: '_blank', rel: 'noopener noreferrer', title: 'Open the server’s own account recovery page', dataset: { focus: 'recovery' } }, 'Forgot password')
+  private recovery = h('a', { target: '_blank', rel: 'noopener noreferrer', title: tr('Open the server’s own account recovery page'), dataset: { focus: 'recovery' } }, tr('Forgot password'))
   private authLinks: HTMLElement
   private authStatus = h('div', { class: 'auth-status', role: 'status' })
   private status = h('div', { class: 'home-status', role: 'status' })
-  private commands = h('nav', { class: 'menu polished-commands', 'aria-label': 'Main menu' })
+  private commands = h('nav', { class: 'menu polished-commands', 'aria-label': tr('Main menu') })
+  private reportToggle = h('summary', { dataset: { focus: 'offline-report' } }, tr('Recent offline startup log'))
+  private reportText = h('pre')
+  private report = h('details', { class: 'offline-report', hidden: true }, this.reportToggle, this.reportText)
   private content: HTMLElement
+  private subtitle: HTMLElement
   private footer: HTMLElement
+  private aboutBtn: HTMLButtonElement
   private news: HTMLButtonElement
   private quit: HTMLButtonElement
   private keyed = new Map<string, { el: HTMLElement; button: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; row: HomeRow; also: HTMLElement }>()
@@ -79,6 +87,7 @@ export class HomeView {
   private serverId = ''
   private remembered = ''
   private serverShape = ''
+  private lang = ''
 
   constructor(private actions: HomeActions, private installPromotion?: HTMLElement) {
     this.select.onchange = () => actions.server(this.select.value)
@@ -87,21 +96,46 @@ export class HomeView {
       if (!this.login.disabled && actions.login(this.user.value.trim(), this.pass.value)) this.pass.value = ''
     } },
       this.user, this.pass, this.login)
-    this.logout = h('button', { type: 'button', dataset: { focus: 'logout' }, onclick: actions.logout }, 'Log out')
+    this.logout = h('button', { type: 'button', dataset: { focus: 'logout' }, onclick: actions.logout }, tr('Log out'))
     this.signedIn = h('div', { class: 'signed-in' }, this.identity, this.logout)
-    this.register = h('button', { type: 'button', dataset: { focus: 'register' }, onclick: actions.register }, 'Register')
+    this.register = h('button', { type: 'button', dataset: { focus: 'register' }, onclick: actions.register }, tr('Register'))
     this.authLinks = h('div', { class: 'auth-links' }, this.register, this.recovery)
-    this.news = h('button', { type: 'button', dataset: { focus: 'news' }, onclick: actions.news }, 'What’s new')
-    this.quit = h('button', { type: 'button', dataset: { focus: 'quit' }, onclick: actions.quit }, 'Quit')
+    this.aboutBtn = h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, tr('About & credits'))
+    this.news = h('button', { type: 'button', dataset: { focus: 'news' }, onclick: actions.news }, tr('What’s new'))
+    this.quit = h('button', { type: 'button', dataset: { focus: 'quit' }, onclick: actions.quit }, tr('Quit'))
     this.footer = h('footer', { class: 'polished-footer' },
-      h('div', { class: 'polished-footer-links' }, h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, 'About & credits'), this.news, this.quit))
+      h('div', { class: 'polished-footer-links' }, this.aboutBtn, this.news, this.quit))
+    this.subtitle = h('p', { class: 'polished-subtitle' }, tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.'))
     this.content = h('div', { class: 'polished-content' },
       h('header', { class: 'account-bar' },
         this.offline, this.select, this.form, this.signedIn,
         h('div', { class: 'account-details' }, this.authLinks, this.authStatus)),
       h('main', { class: 'polished-main' }, h('h1', { class: 'polished-title', 'aria-label': 'Polished Crawl' }, h('span', { class: 'polished-eyebrow', 'aria-hidden': 'true' }, 'POLISHED'), h('span', { class: 'crawl-title', 'aria-hidden': 'true', 'data-text': 'CRAWL' }, 'CRAWL')),
-        h('p', { class: 'polished-subtitle' }, 'Classic Crawl, with a 2.5D perspective and enhanced visual effects.'), this.status, this.commands))
+        this.subtitle, this.status, this.commands, this.report))
     this.el.append(this.content, this.footer)
+    this.lang = getLang()
+  }
+
+  private refreshLabels() {
+    this.lang = getLang()
+    this.reportToggle.textContent = tr('Recent offline startup log')
+    this.select.setAttribute('aria-label', tr('Server'))
+    this.user.setAttribute('aria-label', tr('Username'))
+    this.user.placeholder = tr('Username')
+    this.user.title = tr('Username')
+    this.pass.setAttribute('aria-label', tr('Password'))
+    this.pass.placeholder = tr('Password')
+    this.pass.title = tr('Password')
+    this.login.textContent = tr('Log in')
+    this.offline.textContent = tr('Offline play')
+    this.logout.textContent = tr('Log out')
+    this.register.textContent = tr('Register')
+    this.recovery.textContent = tr('Forgot password')
+    this.recovery.title = tr('Open the server’s own account recovery page')
+    this.aboutBtn.textContent = tr('About & credits')
+    this.news.textContent = tr('What’s new')
+    this.quit.textContent = tr('Quit')
+    this.subtitle.textContent = tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.')
   }
 
   focusLogin() {
@@ -110,7 +144,8 @@ export class HomeView {
 
   resetScroll() { this.content.scrollTop = 0 }
 
-  update(opts: { page: MainPage; quit: boolean; servers: ServerInfo[]; server: ServerInfo; username: string | null; remembered: string; busy: boolean; restoring: boolean; authStatus: string; rows: HomeRow[]; notices: HTMLElement[]; unread: boolean }): Focusable[] {
+  update(opts: { page: MainPage; quit: boolean; servers: ServerInfo[]; server: ServerInfo; username: string | null; remembered: string; busy: boolean; restoring: boolean; authStatus: string; rows: HomeRow[]; notices: HTMLElement[]; offlineReport?: string | null; unread: boolean }): Focusable[] {
+    if (getLang() !== this.lang) this.refreshLabels()
     if (opts.page !== this.page) {
       this.page = opts.page
       if (opts.page === 'home') this.commands.after(this.status)
@@ -120,13 +155,13 @@ export class HomeView {
       if (opts.page !== 'home') this.installPromotion.remove()
       else if (this.installPromotion.parentElement !== this.footer) this.footer.prepend(this.installPromotion)
     }
-    this.commands.setAttribute('aria-label', opts.page === 'home' ? 'Main menu' : opts.page === 'play' ? 'Play' : 'Play Offline')
+    this.commands.setAttribute('aria-label', tr(opts.page === 'home' ? 'Main menu' : opts.page === 'play' ? 'Play' : 'Play Offline'))
     this.quit.hidden = !opts.quit
-    const shape = JSON.stringify(opts.servers.map(s => [s.id, s.name, s.location]))
+    const shape = JSON.stringify([getLang(), ...opts.servers.map(s => [s.id, s.name, s.location])])
     if (shape !== this.serverShape) {
       this.select.replaceChildren(...opts.servers.map(s => {
         const place = s.location?.split(',', 1)[0].trim()
-        return h('option', { value: s.id }, place ? `${s.name} · ${place}` : s.name)
+        return h('option', { value: s.id }, place ? `${s.name} · ${tr(place)}` : s.name)
       }))
       this.serverShape = shape
     }
@@ -137,7 +172,7 @@ export class HomeView {
       this.remembered = opts.remembered
     }
     this.select.value = opts.server.id
-    this.select.title = [opts.server.name, opts.server.location].filter(Boolean).join(' · ')
+    this.select.title = [opts.server.name, opts.server.location ? tr(opts.server.location) : ''].filter(Boolean).join(' · ')
     this.form.hidden = !!opts.username || !!opts.server.offline || opts.restoring
     this.signedIn.hidden = !opts.username || !!opts.server.offline
     this.select.hidden = !!opts.server.offline
@@ -147,12 +182,17 @@ export class HomeView {
     this.identity.textContent = opts.username ?? ''
     this.identity.title = opts.username ?? ''
     this.login.disabled = opts.busy
-    if (this.authStatus.textContent !== opts.authStatus) this.authStatus.textContent = opts.authStatus
+    const authStatus = tr(opts.authStatus)
+    if (this.authStatus.textContent !== authStatus) this.authStatus.textContent = authStatus
     // Recovery belongs to WebTiles, whose supported flows differ by server. Link to its existing lobby.
     this.recovery.href = opts.server.http + '/'
     this.news.classList.toggle('unread', opts.unread)
-    this.news.setAttribute('aria-label', 'What’s new' + (opts.unread ? ' (unread)' : ''))
+    this.news.setAttribute('aria-label', tr(opts.unread ? 'What’s new (unread)' : 'What’s new'))
     if (this.status.textContent !== opts.notices.map(n => n.textContent).join('')) this.status.replaceChildren(...opts.notices)
+    this.report.hidden = !opts.offlineReport
+    if (this.report.hidden) this.report.open = false
+    const report = opts.offlineReport ?? ''
+    if (this.reportText.textContent !== report) this.reportText.textContent = report
     const ids = new Set(opts.rows.map(r => r.id))
     for (const [id, entry] of this.keyed) if (!ids.has(id)) { entry.el.remove(); this.keyed.delete(id) }
     const items: Focusable[] = []
@@ -167,10 +207,14 @@ export class HomeView {
         button.onclick = () => current.row.fn?.()
         this.keyed.set(row.id, entry)
       }
-      entry.row = row; entry.label.textContent = row.label; entry.sub.textContent = row.sub ?? ''
+      const label = tr(row.label)
+      const sub = tr(row.id.startsWith('play:') ? translateSaveSummary(row.sub ?? '') : row.sub ?? '')
+      entry.row = row
+      entry.label.textContent = row.id.startsWith('play:') ? gameChoice(label) : label
+      entry.sub.textContent = sub.startsWith('Continue ') ? gameChoice(sub) : sub
       entry.sub.classList.toggle('reserved-sub', !!row.reserveSub)
       entry.sub.hidden = !row.sub
-      if (row.reserveSub) entry.sub.title = row.sub ?? ''
+      if (row.reserveSub) entry.sub.title = entry.sub.textContent
       entry.button.disabled = !!row.off
       // Insert only when ordering changes, because moving a focused DOM node blurs it.
       if (this.commands.children[i] !== entry.el) this.commands.insertBefore(entry.el, this.commands.children[i] ?? null)
@@ -180,14 +224,16 @@ export class HomeView {
       for (const [j, action] of (row.also ?? []).entries()) {
         let button = Array.from(entry.also.children).find(c => (c as HTMLElement).dataset.focus === action.id) as HTMLButtonElement | undefined
         if (!button) { button = h('button', { type: 'button', dataset: { focus: action.id } }); entry.also.append(button) }
-        button.textContent = action.label
-        button.title = action.title ?? ''
-        if (action.ariaLabel) button.setAttribute('aria-label', action.ariaLabel)
+        button.textContent = tr(action.label)
+        button.title = tr(action.title ?? '')
+        if (action.ariaLabel) button.setAttribute('aria-label', tr(action.ariaLabel))
         else button.removeAttribute('aria-label')
         button.onclick = () => action.fn?.()
         items.push({ id: action.id, label: action.ariaLabel ?? action.label, el: button, row: i, col: j + 1, activate: () => action.fn?.() })
       }
     }
+    if (!this.report.hidden) items.push({ id: 'offline-report', label: this.reportToggle.textContent ?? '', el: this.reportToggle, row: opts.rows.length, col: 0,
+      activate: () => { this.report.open = !this.report.open } })
     const controls = Array.from(this.el.querySelectorAll<HTMLElement>('.account-bar [data-focus], .polished-footer-links button')).filter(el => {
       if (!el.closest('[hidden]')) return true
       el.classList.remove('focused')

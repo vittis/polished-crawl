@@ -1,5 +1,6 @@
 import { h } from './dom'
 import type { PadEvent } from './gamepad'
+import { shellText as tr } from './i18n/shell'
 
 const artwork = Object.values(import.meta.glob<string>('./loading-art/*.png', { eager: true, import: 'default', query: '?url' }))
 let nextArtwork = Math.floor(Math.random() * artwork.length)
@@ -20,13 +21,14 @@ export class LoadingScreen {
 
   text(text: string, recovery = false) {
     this.root.classList.toggle('recovery', recovery)
-    if (this.status.textContent !== text) this.status.textContent = text
+    const label = tr(text)
+    if (this.status.textContent !== label) this.status.textContent = label
   }
 
   setActions(...actions: [label: string, run: () => void][]) {
     this.actions.replaceChildren(...actions.map(([label, run]) => h('button', {
       type: 'button', onclick: run,
-    }, label)))
+    }, tr(label))))
   }
 
   get hasActions(): boolean {

@@ -16,6 +16,7 @@
     "testbed",
     "src/room/*.des",
     "src/room/*.json",
+    "src/i18n/data/*.json",
     "testbed/*.json",
     "test/fixtures/skills-crt.json",
     "data/*.json",

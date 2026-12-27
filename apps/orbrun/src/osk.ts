@@ -1,5 +1,6 @@
 import type { Dir8 } from '@orbrun/scene'
 import { h } from './dom'
+import { controlText } from './i18n/controls'
 import { glyph, glyphName, type GlyphName } from './glyphs'
 import type { PadKind } from './gamepad'
 
@@ -106,9 +107,10 @@ export class Osk {
       const moved = p.submit && this.target?.submitButton
       const button = moved ? this.target!.submitButton! : p.button
       // a submit moved off Y is the skill target's, which a skill row's Set target brought: green, as the touch bar's Done (bindings.ts choiceBrought)
-      line.append(h('span', { class: 'osk-prompt' + (moved ? ' fresh' : ''), 'aria-label': `${glyphName(button, kind)} ${p.label}` }, glyph(button, kind), ' ' + p.label), ' · ')
+      const label = controlText(p.label)
+      line.append(h('span', { class: 'osk-prompt' + (moved ? ' fresh' : ''), 'aria-label': `${glyphName(button, kind)} ${label}` }, glyph(button, kind), ' ' + label), ' · ')
     }
-    line.append(h('span', { class: 'keyboard-hint' }, 'Enter / Esc'))
+    line.append(h('span', { class: 'keyboard-hint' }, controlText('Enter / Esc')))
     return line
   }
 
@@ -180,7 +182,7 @@ export class Osk {
     if (ex && ex.length) {
       const row = h('div', { class: 'extras' })
       ex.forEach((e, c) => {
-        const k = h('div', { class: 'key extra' + at(0, c) }, h('b', null, e.ch), ' ' + e.label)
+        const k = h('div', { class: 'key extra' + at(0, c) }, h('b', null, e.ch), ' ' + controlText(e.label))
         press(k, 0, c, () => this.type(e.ch))
         row.append(k)
       })
@@ -194,7 +196,7 @@ export class Osk {
       row.forEach((key, c) => {
         if (key === null) return line.append(h('div', { class: 'key gap' }))
         if (key === BACKSPACE) {
-          const k = h('div', { class: 'key backspace' + at(r, c), 'aria-label': 'Backspace' }, '⌫')
+          const k = h('div', { class: 'key backspace' + at(r, c), 'aria-label': controlText('Backspace') }, '⌫')
           press(k, r, c, () => this.backspace())
           return line.append(k)
         }

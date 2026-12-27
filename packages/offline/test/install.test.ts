@@ -44,7 +44,12 @@ function fixture() {
       const path = String(input).slice(base.length)
       fetched.push(path)
       if (!state.online) throw new Error('offline')
-      if (path.endsWith('/engine.json')) return Response.json(published.get(path.split('/')[0]))
+      if (path.endsWith('/engine.json')) {
+        const info = path.startsWith('builds/')
+          ? [...published.values()].find(info => path === `builds/${info.build}/engine.json`)
+          : published.get(path.split('/')[0])
+        return info ? Response.json(info) : new Response(null, { status: 404 })
+      }
       if (![...published.values()].some(i => i.files.some(([p]) => p === path))) return new Response(null,{status:404})
       return new Response(path === state.corrupt ? 'x'.repeat(path.length) : path)
     } })
@@ -134,6 +139,56 @@ describe('explicit offline installs', () => {
     expect((await s.channels('Player')).map(c => c.id)).toEqual(['offline-0.35'])
     expect((await s.channels('Sam')).map(c => c.id).sort()).toEqual(['offline-0.34','offline-0.35'])
     expect((await s.prepare(channelOf(old), 'Sam')).channel.build).toBe(old.build)
+  })
+
+  it('upgrades a pinned asyncify save to jspi for the same exact build when the browser gains JSPI', async () => {
+    const f = fixture(), before = f.make('asyncify')
+    const slot = channelOf(f.published.get('stable')!)
+    await before.refresh()
+    await before.install('stable')
+    const game = await before.prepare(slot, 'Player')
+    expect(game.channel).toMatchObject({ build: slot.build, variant: 'asyncify' })
+    f.saves.add('/crawl-0.34')
+    await game.release()
+
+    const after = f.make('jspi')
+    await after.refresh()
+    const resumed = await after.prepare(slot, 'Player')
+    expect(resumed.channel).toMatchObject({ build: slot.build, variant: 'jspi' })
+    await resumed.release()
+  })
+
+  it('finds the current exact manifest even before refreshing the download catalog', async () => {
+    const f = fixture(), before = f.make('asyncify')
+    const slot = channelOf(f.published.get('trunk')!)
+    await before.refresh()
+    await before.install('trunk')
+    const game = await before.prepare(slot, 'Player')
+    f.saves.add('/crawl-trunk')
+    await game.release()
+
+    const resumed = await f.make('jspi').prepare(slot, 'Player')
+    expect(resumed.channel).toMatchObject({ build: slot.build, variant: 'jspi' })
+    expect(f.fetched).toContain(`builds/${slot.build}/engine.json`)
+    await resumed.release()
+  })
+
+  it('recovers a JSPI save with Asyncify after the channel advances, only for an exact archive', async () => {
+    const f = fixture(), before = f.make('jspi')
+    const original = f.published.get('stable')!, slot = channelOf(original)
+    await before.refresh()
+    await before.install('stable')
+    const game = await before.prepare(slot, 'Player')
+    f.saves.add('/crawl-0.34')
+    await game.release()
+    const after = f.make('asyncify')
+    f.published.set('stable', manifest('stable', '3'))
+    await after.refresh()
+    await expect(after.prepare(slot, 'Player')).rejects.toThrow('exact build')
+    f.published.set('archive', original)
+    const resumed = await after.prepare(slot, 'Player')
+    expect(resumed.channel).toMatchObject({ build: slot.build, variant: 'asyncify' })
+    await resumed.release()
   })
 
   it('repairs the same pinned build when the browser loses JSPI support', async () => {

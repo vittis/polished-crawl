@@ -1,8 +1,10 @@
 import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage, type TextInputState } from '@orbrun/webtiles'
 import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
+import { isZh } from './i18n'
+import { stashQuery } from './i18n/items'
 import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
-import { deriveMode, type Context, type Mode } from './context'
+import { deriveMode, type Context, type DoorInteraction, type Mode } from './context'
 import type { FocusOp } from './focus'
 import { isSpellCastMenu, isSpellPrompt } from './spell-bar'
 
@@ -22,8 +24,6 @@ export interface LastStep { dir: Dir8; t: number }
 
 export interface RunnerHooks {
   context(): Context
-  /** Last confirmed movement heading, for the contextual adjacent-door action. */
-  facing?(): Dir8
   /** Update the interaction heading without moving the player or changing the view. */
   direction?(dir: Dir8): void
   ui(op: string, arg?: number, category?: CommandCategory, section?: string): void
@@ -48,6 +48,7 @@ export class Runner {
   private hooks: RunnerHooks
   private sequence: { steps: (() => Promise<boolean>)[]; abort: () => void } | null = null
   private cancelOnInput = false
+  private doorPending = false
   private mapTravelPending = false
   private shortcutScreen?: { mode: Mode; message: ClientMessage }
   /** Last manual step, used by movement teaching feedback. */
@@ -165,7 +166,7 @@ export class Runner {
       }
       const timer = setTimeout(() => {
         finish()
-        this.hooks.status('Item search timed out')
+        this.hooks.status(isZh() ? '物品搜索超时，请重试' : 'Item search timed out')
       }, 5000)
       const unsub = this.session.on(e => {
         if (done) return
@@ -177,14 +178,15 @@ export class Runner {
         } else if (st.textInput?.tag === 'stash_search') {
           const prompt = st.textInput
           finish()
-          if (prompt.maxlen && query.length > prompt.maxlen) {
-            this.hooks.status('Recent search is too long for this game')
+          const term = isZh() ? stashQuery(query) : query
+          if (prompt.maxlen && term.length > prompt.maxlen) {
+            this.hooks.status(isZh() ? '最近的搜索词太长，请缩短后重试' : 'Recent search is too long for this game')
             return
           }
           // Match the ordinary text field's submission, including clearing RC/history prefill.
           this.send(cm.key(21))
           this.send(cm.key(11))
-          this.send(cm.textInput(query + '\r'))
+          this.send(cm.textInput(term + '\r'))
           this.hooks.onItemSearchSubmitted?.(query, prompt)
         }
       })
@@ -448,7 +450,7 @@ export class Runner {
   }
 
   /**
-   * A acts underfoot, then on a door ahead. When a usable feature and items
+   * A acts underfoot, then on nearby doors. When a usable feature and items
    * share the tile, ask instead of choosing. An explicit alt selects the
    * feature (false) or the items (true) from that chooser.
    */
@@ -461,10 +463,9 @@ export class Runner {
     }
     // Explicit pickup from the interaction chooser.
     if (alt) {
-      if (ctx.under.kind === 'feature' && ctx.under.items) this.send(cm.input(','))
+      if (ctx.under.kind === 'item' || ctx.under.kind === 'feature' && ctx.under.items) this.send(cm.input(','))
       return
     }
-    const a = ctx.ahead
     const u = ctx.under
     if (u.kind === 'feature') {
       const f = u.feature
@@ -475,49 +476,45 @@ export class Runner {
       }
     }
     if (u.kind === 'item' || (u.kind === 'feature' && u.items)) return this.send(cm.input(','))
-    if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return this.closeAhead()
-    // Move toward the same adjacent door that supplied the interaction prompt.
-    if (a.kind === 'door-closed') return this.step(this.hooks.facing?.() ?? 0)
+    if (ctx.doors?.length === 1) this.interactDoor(ctx.doors[0])
+    else if (ctx.doors?.length) this.hooks.ui('doors')
   }
 
   /**
-   * Close the open door ahead: CMD_CLOSE_DOOR, then the direction only if the
-   * server asks for one. With `easy_door` (on by default) and a single open
-   * door adjacent, crawl closes it on `C` alone (movement.cc
-   * close_door_action); a direction sent anyway would be a step. With more
-   * doors, or `easy_door = false`, it prompts "Which direction?" in
-   * MOUSE_MODE_TARGET_DIR (target-compass.cc prompt_compass_direction), and
-   * that mode is the cue to answer with the interaction heading. The
-   * rc does not reach the client, so the mode is the only way to know.
-   * Anything else (the door closed, "It's broken", a --more--) ends the wait;
-   * the server's own message says what happened.
+   * Crawl can act immediately with easy_door, including on a connected gate.
+   * Otherwise it redraws and enters TARGET_DIR. Send a direction only in
+   * response to that mode, so it can never become a movement key.
    */
-  private closeAhead() {
-    const dir = MOVE_KEYS[this.hooks.facing?.() ?? 0]
-    let done = false
+  interactDoor({ action, dir }: DoorInteraction) {
+    const st = this.session.state
+    const ctx = this.hooks.context()
+    if (this.doorPending || ctx.mode !== 'command' || st.inputMode !== MouseMode.COMMAND || this.session.watching ||
+        !ctx.doors?.some(door => door.action === action && door.dir === dir)) return
+    this.abortSequence()
     const finish = () => {
-      done = true
       unsub()
       clearTimeout(timer)
       this.sequence = null
+      this.cancelOnInput = false
+      this.doorPending = false
     }
     const timer = setTimeout(finish, 1500)
-    const unsub = this.session.on((e) => {
-      if (done) return
-      if (e.type === 'state') {
-        const st = this.session.state
-        if (st.inputMode === MouseMode.TARGET_DIR) {
-          finish()
-          this.send(cm.input(dir))
-        } else if (st.messages.more || st.inputMode !== MouseMode.COMMAND || st.menus.length || st.ui.length || st.textInput) finish()
-        return
+    const unsub = this.session.on(e => {
+      if (e.type === 'closed') return finish()
+      if (e.type !== 'state') return
+      const mode = deriveMode(st)
+      if (e.msg.msg === 'input_mode' && st.inputMode === MouseMode.TARGET_DIR && mode === 'targeting') {
+        finish()
+        this.send(cm.input(MOVE_KEYS[dir]))
+      } else if (e.msg.msg === 'input_mode' && st.inputMode === MouseMode.COMMAND ||
+                 mode !== 'command' && !(st.inputMode === MouseMode.NORMAL && mode === 'prompt')) {
+        finish()
       }
-      // the map moved on with no prompt: the door closed on `C` alone
-      if (e.type === 'scene') finish()
     })
-    this.abortSequence()
     this.sequence = { steps: [], abort: finish }
-    this.send(cm.input('C'))
+    this.cancelOnInput = true
+    this.doorPending = true
+    this.session.send(cm.input(action === 'open' ? 'O' : 'C'))
   }
 
   /**

@@ -18,6 +18,7 @@ export type FromWorker =
   | { type: 'exit'; code: number }
   | { type: 'error'; message: string }
   | { type: 'idle'; sequence: number }
+  | { type: 'memory'; bytes: number }
 
 // the worker's global, typed to the two members used (the app compiles against DOM, not WebWorker)
 const scope = self as unknown as {
@@ -48,17 +49,21 @@ function deliver(m: Exclude<ToWorker, { type: 'start' }>) {
 async function start(m: Extract<ToWorker, { type: 'start' }>) {
   const url = (file: string) => new URL(m.variant === 'asyncify' && (file === 'crawl.js' || file === 'crawl.wasm') ? 'asyncify/' + file : file, m.base).href
   const read = m.assetCache ? cachedAssetFetch(m.assetCache) : fetch
+  let lastMemory = 0
   try {
     if (m.persistent !== false && typeof indexedDB === 'undefined') throw new Error('Offline saves require IndexedDB.')
     engine = await startEngine({
       source: {
         factory: async () => ((await import(/* @vite-ignore */ url('crawl.js'))) as { default: EngineFactory }).default,
-        compile: m.assetCache ? async () => {
+        compile: async () => {
           const res = await read(url('crawl.wasm'))
           if (!res.ok) throw new Error(`crawl.wasm: HTTP ${res.status}`)
+          // Installed builds can stream directly from the service worker's
+          // cache, without retaining a second full Wasm buffer at startup.
           return typeof WebAssembly.compileStreaming === 'function'
+            && /^application\/wasm(?:\s*;|$)/i.test(res.headers.get('Content-Type') ?? '')
             ? WebAssembly.compileStreaming(res) : WebAssembly.compile(await res.arrayBuffer())
-        } : undefined,
+        },
         read: async (file: EngineFile) => {
           const res = await read(url(file))
           if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`)
@@ -71,6 +76,11 @@ async function start(m: Extract<ToWorker, { type: 'start' }>) {
       files: m.files,
       onOutput: (text) => scope.postMessage({ type: 'output', text }),
       onIdle: () => scope.postMessage({ type: 'idle', sequence }),
+      onMemory: (bytes) => {
+        if (bytes === lastMemory) return
+        lastMemory = bytes
+        scope.postMessage({ type: 'memory', bytes })
+      },
       onExit: (code) => scope.postMessage({ type: 'exit', code }),
       onLog: (line) => console.debug('[engine]', line),
     })

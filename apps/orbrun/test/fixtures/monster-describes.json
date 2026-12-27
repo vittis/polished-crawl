@@ -1,0 +1,161 @@
+[
+ {
+  "channel": "stable",
+  "id": "monster-maggie",
+  "type": "describe-monster",
+  "fields": {
+   "title": "Maggie the Vainglorious",
+   "body": "In a distant time, Maggie was apprenticed to the dreaded Hell Knights - but she grew impatient. In search of a shortcut to fame and fortune (and somewhat short on imagination), she entered the Dungeon and set out to slay a dragon. Now having slain one, Maggie sees no reason to stop.\n\n<lightgrey>Max HP: ~60     </lightgrey><lightgrey> Will: +        </lightgrey><lightgrey>  AC: ++        </lightgrey><lightgrey> EV: ++         </lightgrey>                \n<lightgrey>Threat: Lethal  </lightgrey><lightgrey>Class: Natural  </lightgrey><lightgrey>Size: Medium    </lightgrey><lightgrey>Int: Human      </lightgrey>\n\n\nYou have about 98% to hit with your +0 rapier and 100% to hit with your headbutt (while incapacitated).\nShe has about 60% to hit you.\n\nAttack                 Max Damage     \nHit: +0 glaive (pain)  24 + 2 (pain)  \n\nShe has a 100% chance to notice you each turn.\nShe is resistant to acid and corrosion.\nShe can open doors.\nSPELLSET_PLACEHOLDERTo read a description, press the key listed above. (AdB) indicates damage (the sum of A B-sided dice), (x%) indicates the chance to defeat your Will, and (y) indicates the spell range; shown in red if you are in range.",
+   "status": "<white>Asleep:<lightgrey>\n   This creature is unable to move, act, block, or dodge. Any hostile action\n   will awaken it, though melee attacks against it (even by other monsters) will\n   deal increased damage.\n   \n   <blue>Melee attacks you make against this creature will deal greatly increased\n   damage, especially if made with a short blade.<lightgrey>\n\n",
+   "spellset": [
+    {
+     "label": "\nShe has mastered the following spells, which are affected by silence and antimagic:",
+     "spells": [
+      {
+       "title": "Bolt of Fire",
+       "colour": 7,
+       "tile": 8942,
+       "letter": "a",
+       "effect": "<red>(3d13)</red>",
+       "range_string": "(<lightred>6</lightred>)",
+       "schools": "Conjuration/Fire",
+       "level": 6
+      },
+      {
+       "title": "Mesmerise",
+       "colour": 7,
+       "tile": 9140,
+       "letter": "b",
+       "effect": "(84%)",
+       "range_string": "(<lightred>7</lightred>)",
+       "schools": "Hexes",
+       "level": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "channel": "stable",
+  "id": "monster-ranged",
+  "type": "describe-monster",
+  "fields": {
+   "title": "Nessos the Markscentaur",
+   "body": "A centaur warrior, skilled at warfare and deceit. They slew a mighty hydra, and now its deadly blood drips, still-fuming, from their arrows.\n\n<lightgrey>Max HP: ~72     </lightgrey><lightgrey> Will: +        </lightgrey><lightgrey>   AC: ++       </lightgrey><lightgrey>  EV: ++        </lightgrey>                \n<lightgrey>    rF: +..     </lightgrey><darkgrey>   rC: ...      </darkgrey><darkgrey>rPois: .        </darkgrey><darkgrey>rNeg: ...       </darkgrey><darkgrey>rElec: .        </darkgrey>\n<lightgrey>Threat: Lethal  </lightgrey><lightgrey>Class: Natural  </lightgrey><lightgrey> Size: Large    </lightgrey><lightgrey> Int: Human     </lightgrey>\nSpeed: 150% (normally travels faster than you)\n\nYou have about 98% to hit with your +0 rapier and 100% to hit with your headbutt (while incapacitated).\nThey have about 69% to hit you.\n\nAttacks  Max Damage  \nHit      13          \nKick     5           \n\nThey have a 100% chance to notice you each turn.\nThey are resistant to steam.\nThey can open doors.\nSPELLSET_PLACEHOLDERTo read a description, press the key listed above. (AdB) indicates damage (the sum of A B-sided dice), (x%) indicates the chance to defeat your Will, and (y) indicates the spell range; shown in red if you are in range.",
+   "status": "<white>Asleep:<lightgrey>\n   This creature is unable to move, act, block, or dodge. Any hostile action\n   will awaken it, though melee attacks against it (even by other monsters) will\n   deal increased damage.\n   \n   <blue>Melee attacks you make against this creature will deal greatly increased\n   damage, especially if made with a short blade.<lightgrey>\n\n",
+   "spellset": [
+    {
+     "label": "\nThey have mastered the following spells, which are affected by silence and antimagic:",
+     "spells": [
+      {
+       "title": "Blink Range",
+       "colour": 7,
+       "tile": 9030,
+       "letter": "a",
+       "effect": "<lightgrey></lightgrey>",
+       "schools": "Translocation",
+       "level": 2
+      },
+      {
+       "title": "Haste",
+       "colour": 7,
+       "tile": 8933,
+       "letter": "b",
+       "effect": "<darkgrey></darkgrey>",
+       "schools": "Hexes",
+       "level": 6
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "channel": "trunk",
+  "id": "monster-maggie",
+  "type": "describe-monster",
+  "fields": {
+   "title": "Maggie the Vainglorious",
+   "body": "In a distant time, Maggie was apprenticed to the dreaded Hell Knights - but she grew impatient. In search of a shortcut to fame and fortune (and somewhat short on imagination), she entered the Dungeon and set out to slay a dragon. Now having slain one, Maggie sees no reason to stop.\n\n<lightgrey>Max HP: ~60     </lightgrey><lightgrey> Will: +        </lightgrey><lightgrey>  AC: +         </lightgrey><lightgrey> EV: ++         </lightgrey>                \n<lightgrey>Threat: Lethal  </lightgrey><lightgrey>Class: Natural  </lightgrey><lightgrey>Size: Medium    </lightgrey><lightgrey>Int: Human      </lightgrey>\n\n\nYou have about 97% to hit with your +0 rapier and 100% to hit with your headbutt (while incapacitated).\nShe has about 66% to hit you.\n\nAttack                    Max Damage       Range  \nHit: +1 partisan (flame)  24 + 12 (flame)  2      \n\nShe has a 100% chance to notice you each turn.\nShe is resistant to steam.\nShe can open doors.\nSPELLSET_PLACEHOLDERTo read a description, press the key listed above. (AdB) indicates damage (the sum of A B-sided dice), (x%) indicates the chance to defeat your Will, and (y) indicates the spell range; shown in red if you are in range.",
+   "status": "<white>Asleep:<lightgrey>\n   This creature is unable to move, act, block, or dodge. Any hostile action\n   will awaken it, though melee attacks against it (even by other monsters) will\n   deal increased damage.\n   \n   <blue>Melee attacks you make against this creature will deal greatly increased\n   damage, especially if made with a short blade.<lightgrey>\n\n",
+   "spellset": [
+    {
+     "label": "\nShe has mastered the following spells, which are affected by silence and antimagic:",
+     "spells": [
+      {
+       "title": "Bolt of Fire",
+       "colour": 7,
+       "tile": 9516,
+       "letter": "a",
+       "effect": "<red>(3d13)</red>",
+       "range_string": "(<lightred>6</lightred>)",
+       "schools": "Conjuration/Fire",
+       "level": 6
+      },
+      {
+       "title": "Mesmerise",
+       "colour": 7,
+       "tile": 9716,
+       "letter": "b",
+       "effect": "(84%)",
+       "range_string": "(<lightred>7</lightred>)",
+       "schools": "Hexes",
+       "level": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "channel": "trunk",
+  "id": "monster-ranged",
+  "type": "describe-monster",
+  "fields": {
+   "title": "Nessos the Markscentaur",
+   "body": "A centaur warrior, skilled at warfare and deceit. They slew a mighty hydra, and now its deadly blood drips, still-fuming, from their arrows.\n\n<lightgrey>Max HP: ~72     </lightgrey><lightgrey> Will: +        </lightgrey><lightgrey>  AC: ++        </lightgrey><lightgrey> EV: ++         </lightgrey>                \n<lightgrey>Threat: Lethal  </lightgrey><lightgrey>Class: Natural  </lightgrey><lightgrey>Size: Large     </lightgrey><lightgrey>Int: Human      </lightgrey>\nSpeed: 150% (normally travels faster than you)\n\nYou have about 97% to hit with your +0 rapier and 100% to hit with your headbutt (while incapacitated).\nThey have about 75% to hit you.\n\nAttacks                    Max Damage       Bonus \nShoot: +2 longbow (flame)  40 + 20 (flame)  Poison\nHit                        13                     \nKick                       5                      \n\nThey have a 100% chance to notice you each turn.\nThey have an unusual item: a wand of warping.\nThey can open doors.\nSPELLSET_PLACEHOLDERTo read a description, press the key listed above. (AdB) indicates damage (the sum of A B-sided dice), (x%) indicates the chance to defeat your Will, and (y) indicates the spell range; shown in red if you are in range.",
+   "status": "<white>Asleep:<lightgrey>\n   This creature is unable to move, act, block, or dodge. Any hostile action\n   will awaken it, though melee attacks against it (even by other monsters) will\n   deal increased damage.\n   \n   <blue>Melee attacks you make against this creature will deal greatly increased\n   damage, especially if made with a short blade.<lightgrey>\n\n",
+   "spellset": [
+    {
+     "label": "\nThey have mastered the following spells, which are affected by silence and antimagic:",
+     "spells": [
+      {
+       "title": "Blink Range",
+       "colour": 7,
+       "tile": 9605,
+       "letter": "a",
+       "effect": "<lightgrey></lightgrey>",
+       "schools": "Translocation",
+       "level": 2
+      },
+      {
+       "title": "Haste",
+       "colour": 7,
+       "tile": 9507,
+       "letter": "b",
+       "effect": "<darkgrey></darkgrey>",
+       "schools": "Hexes",
+       "level": 6
+      }
+     ]
+    },
+    {
+     "label": "\nThey possess the following wand spells:",
+     "spells": [
+      {
+       "title": "Warp Space",
+       "colour": 7,
+       "tile": 9639,
+       "letter": "c",
+       "effect": "<lightmagenta>(3d7)</lightmagenta>",
+       "range_string": "(<lightred>5</lightred>)",
+       "schools": "Translocation",
+       "level": 5
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

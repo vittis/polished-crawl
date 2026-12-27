@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { formattedStringToText, initialState, reduce, type GameState } from '@orbrun/webtiles'
 import { menuColumns } from '../src/menu-columns'
 import { Overlays } from '../src/overlays'
+import { setLang } from '../src/i18n'
 
 // recorded from CDI (0.34): `z` and `a`
 const SPELLS = {
@@ -20,6 +21,29 @@ const ABILITIES = {
 const plain = (t: { title: string; rows: string[] }) => menuColumns(formattedStringToText(t.title), t.rows.map(formattedStringToText))
 
 describe('a console table menu', () => {
+  it('localizes spell columns without changing their colours or selected spell key', async () => {
+    await setLang('zh')
+    try {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const sent: unknown[] = []
+      const ov = new Overlays(host, { send: m => sent.push(m), gamedata: () => null, watching: () => false, onClientOverlayChange: () => {}, onSystemAction: () => {}, settingsPanel: () => ({ el: document.createElement('div'), rows: [] }) })
+      const st = initialState()
+      st.phase = 'playing'
+      const text = SPELLS.rows[2]
+      reduce(st, { msg: 'menu', tag: 'spell', flags: 0, title: { text: SPELLS.title }, items: [{ text, level: 2, hotkeys: [98] }], total_items: 1, more: '', alt_more: '' } as never)
+      ov.update(st)
+      const row = host.querySelector<HTMLElement>('.popup.menu li.level2')!
+      expect(row.querySelector('.col:first-child')?.textContent).toMatch(/b \+ .*\p{Script=Han}/u)
+      expect(row.querySelector('.col:nth-child(2) .fg7')?.textContent?.trim()).toBe('诅咒系／召唤系')
+      expect(row.querySelector('.col:nth-child(3) .fg14')?.textContent).toBe('8%')
+      row.click()
+      expect(sent).toContainEqual(expect.objectContaining({ msg: 'key', keycode: 98 }))
+    } finally {
+      await setLang('en')
+    }
+  })
+
   it('finds its columns at the heads, as wide as the widest cell', () => {
     expect(plain(SPELLS)).toEqual({ starts: [37, 63, 72], widths: [15, 7, 5] })
     expect(plain(ABILITIES)).toEqual({ starts: [37, 69], widths: [18, 7] })

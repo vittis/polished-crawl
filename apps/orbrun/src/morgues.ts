@@ -1,4 +1,6 @@
 import { profileMorgues, readSaveFile } from '@orbrun/offline'
+import { isZh } from './i18n'
+import { shellText as tr } from './i18n/shell'
 import { getMorgueDir, setMorgueDir, type ServerInfo } from './servers'
 import { morgueDirGuesses, whereisVersion } from './whereis'
 
@@ -245,6 +247,10 @@ export function parseMorgue(file: string, text: string): MorgueSummary {
 export function morgueDate(stamp: string, now = new Date()): string {
   const m = /^(\d{4})(\d{2})(\d{2})/.exec(stamp)
   if (!m) return ''
+  if (isZh()) {
+    const day = `${Number(m[2])}月${Number(m[3])}日`
+    return Number(m[1]) === now.getFullYear() ? day : `${m[1]}年${day}`
+  }
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1] ?? ''
   const day = `${month} ${Number(m[3])}`
   return Number(m[1]) === now.getFullYear() ? day : `${day}, ${m[1]}`
@@ -330,7 +336,7 @@ export async function serverMorgueHead(server: ServerInfo, dir: string, file: st
 /** A whole morgue from a server. */
 export async function serverMorgue(server: ServerInfo, dir: string, file: string, signal?: AbortSignal): Promise<string> {
   const url = morgueProxyUrl(server, dir + file)
-  if (!url) throw new Error('not a URL the proxy carries')
+  if (!url) throw new Error(tr('not a URL the proxy carries'))
   const r = await fetch(url, { signal })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()

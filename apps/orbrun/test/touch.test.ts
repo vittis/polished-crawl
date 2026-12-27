@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { TOUCH_ANCHORS, TOUCH_CELLS, barLabels, isExtraButton, NO_ACTION, touchExtraAction, touchLabels, touchShot, type BindingLabel, type TouchCell, type TouchLabel } from '../src/bindings'
 import { TOUCH_GLYPHS } from '../src/touch-glyphs'
@@ -7,6 +7,9 @@ import { autofightRefused, type Context, type MenuContext } from '../src/context
 import { STAT_WIDTH, TOUCH_SIDE_PX, fitGrid, gameSplit, isPortrait, levelMapCanvas, levelMapSplit, touchBeside, touchColumn } from '../src/grid/console'
 import { GamepadInput, isPadActivity, type PadEvent } from '../src/gamepad'
 import touchShortcutAtlas from '../data/touch-shortcut-icons.json'
+import { setLang } from '../src/i18n'
+
+afterEach(() => setLang('en'))
 
 const ctx = (over: Partial<Context>): Context => ({
   mode: 'command',
@@ -400,11 +403,14 @@ describe('every touch button has a picture: crawl’s art where it has one, a gl
   it('on the map: explore, fight, wait, examine, the tab X and Y open on, and the verb crawl’s tick', () => {
     expect(icons(stairs)).toMatchObject({ A: 'PROMPT_YES', LT: 'CMD_EXPLORE', RT: 'CMD_AUTOFIGHT', LB: 'CMD_WAIT', L3: 'CMD_LOOKUP_HELP', X: 'CMD_CAST_SPELL', Y: 'CMD_DISPLAY_INVENTORY' })
   })
-  it('the shot on RB wears what is quivered: an item by its verb and count, a spell or an ability by its name under its own art, the quiver’s own picture when nothing is', () => {
+  it('the shot on RB wears what is quivered: an item by its verb and count, a spell or an ability by its name under its own art, the quiver’s own picture when nothing is', async () => {
     const c = ctx({ readiedAction: 'Drink: 3 potions of curing', readiedTile: [1234] })
     expect(touchLabels(barLabels(c), c).find((l) => l.button === 'RB')).toMatchObject({ label: 'Drink', item: [1234], count: 3 })
     expect(touchShot('Throw: a boomerang', 7)).toEqual({ label: 'Throw', item: 7 })
     expect(touchShot('Cast: Magic Dart', undefined)).toEqual({ label: 'Magic Dart', icon: 'CMD_CAST_SPELL', art: ['MAGIC_DART'] })
+    await setLang('zh')
+    expect(touchShot('Cast: Magic Dart', undefined).label).toBe('魔法飞弹')
+    setLang('en')
     // an ability's art goes by crawl's enum, not its name; the line's additions and shortenings are looked past
     expect(touchShot('Abil: Combustion Breath', undefined)).toMatchObject({ label: 'Combustion Breath', icon: 'CMD_USE_ABILITY', art: ['ABILITY_BREATHE_FIRE'] })
     expect(touchShot('Cast: Grave Claw (2/3)', undefined).art).toEqual(touchShot('Cast: Grave Claw', undefined).art)

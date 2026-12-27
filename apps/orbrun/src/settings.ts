@@ -23,6 +23,8 @@ export const SHORTCUT_CONTENT_OPACITY = { min: 20, max: 100, step: 1 }
 export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_LOG_SCALE = { min: 0.6, max: 1.5 }
 export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
+export const TEXT_SIZES = ['standard', 'medium', 'large'] as const
+export const TEXT_SIZE_SCALE = { standard: 1, medium: 1.08, large: 1.15 } as const
 export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
 export const LOW_HEALTH_VIGNETTE_DURATION = { min: 1, max: 10, default: 5.6 }
 export type ShortcutDrawerDirection = typeof SHORTCUT_DRAWER_DIRECTIONS[number]
@@ -41,6 +43,7 @@ export interface Settings {
   depthLighting: boolean
   depthLightIntensity: number
   depthLightAnimation: boolean
+  offlineLowMemory: boolean
   depthLosFade: boolean
   /** Seconds per terrain visibility transition. */
   depthLosFadeDuration: number
@@ -74,6 +77,7 @@ export interface Settings {
   deathEffectDuration: number
   combatVfxVariation: number
   uiScale: number
+  textSize: typeof TEXT_SIZES[number]
   layoutPreset: LayoutPreset
   keyboardHints: typeof VISIBILITY_MODES[number]
   menuFooters: typeof VISIBILITY_MODES[number]
@@ -149,6 +153,7 @@ export const defaultSettings: Settings = {
   depthLighting: false,
   depthLightIntensity: LIGHT_INTENSITY.default,
   depthLightAnimation: true,
+  offlineLowMemory: false,
   depthLosFade: false,
   depthLosFadeDuration: VISIBILITY_FADE_DURATION.default,
   depthIdleIntensity: 1,
@@ -178,6 +183,7 @@ export const defaultSettings: Settings = {
   deathEffectDuration: DEFAULT_DEATH_PARTICLES.duration,
   combatVfxVariation: DEFAULT_DEATH_PARTICLES.variation,
   uiScale: 1,
+  textSize: 'standard',
   layoutPreset: 'Auto',
   keyboardHints: 'Auto',
   menuFooters: 'Show',
@@ -291,6 +297,7 @@ function normalizeSettings(value: unknown): Settings {
   }
   if (!MINIMAP_SIZES.includes(s.minimapSize)) s.minimapSize = defaultSettings.minimapSize
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
+  if (!TEXT_SIZES.includes(s.textSize)) s.textSize = defaultSettings.textSize
   if (!TOUCH_PANEL_LAYOUTS.includes(s.touchPanelLayout)) s.touchPanelLayout = defaultSettings.touchPanelLayout
   if (saved.touchPanelLayout === undefined && saved.splitTouchPanels === true) s.touchPanelLayout = 'split'
   if (saved.touchPanelLayout === 'half' && saved.touchPanelAreaWidth === undefined) {
@@ -344,6 +351,13 @@ export function hideKeyboardHints(settings: Settings, touch = typeof window !== 
 
 export function hideMenuFooters(settings: Settings, touchLayout: boolean): boolean {
   return settings.menuFooters === 'Hide' || (settings.menuFooters === 'Auto' && touchLayout)
+}
+
+/** Shared by the front menu, the settings controls and the game screen. */
+export function applyTextPreferences(settings: Settings) {
+  const style = document.documentElement.style
+  style.setProperty('--ui-scale', String(settings.uiScale))
+  style.setProperty('--ui-text-scale', String(TEXT_SIZE_SCALE[settings.textSize]))
 }
 
 /** Load supported preferences only; reading never changes stored data. */

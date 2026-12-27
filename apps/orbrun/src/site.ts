@@ -170,7 +170,16 @@ export function addressKind(pathname: string): 'page' | 'app' | 'none' {
   return parts.join('/').toLowerCase() === 'offline' || parseServerPath(parts) || parsePlayMenuPath(parts) ? 'app' : 'none'
 }
 
+const ZH_TITLES: Record<string, string> = {
+  '/': 'Polished Crawl - 地下城石汤',
+  '/about': '关于 Polished Crawl - 2.5D 地下城石汤',
+  '/about/new': 'Polished Crawl 更新日志',
+  '/about/steam': '在 Steam Deck 上将 Polished Crawl 添加到 Steam',
+  '/about/install': '将 Polished Crawl 添加到手机或平板主屏幕',
+}
+
 /** The tab's title at an address that is not a game: its page's, or the home screen's. */
-export function titleAt(pathname: string): string {
-  return (pageAt(pathname) ?? HOME).title
+export function titleAt(pathname: string, zh = false): string {
+  const page = pageAt(pathname) ?? HOME
+  return (zh ? ZH_TITLES[page.path] : undefined) ?? page.title
 }

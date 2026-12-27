@@ -62,6 +62,7 @@ export interface EngineEvents {
   output(text: string): void
   exit(code: number): void
   error(message: string): void
+  memory?(bytes: number): void
 }
 
 /** `files`: text files to put in place before crawl starts, by absolute path (the rc file at RC_PATH). */
@@ -90,6 +91,7 @@ export interface OfflineServerOptions {
 
 /** How long a stop waits for the engine to confirm its save before it is terminated anyway. */
 const STOP_SAVE_MS = 3000
+const START_TIMEOUT_MS = 120_000
 
 /** A token names its account (`offline:<name>`) and lasts ten years: the account is only ever this device's. */
 const TOKEN_PREFIX = 'offline:'
@@ -124,6 +126,7 @@ interface Game {
   stopping?: Promise<void>
   onSaved: (() => void) | null
   ended: boolean
+  startupTimer?: ReturnType<typeof setTimeout>
 }
 
 export class OfflineServer {
@@ -278,6 +281,9 @@ export class OfflineServer {
       game.engine = this.o.launch({ ...channel, saveDir: game.saveDir }, args, {
         output: (text) => this.output(game, text),
         exit: (code) => this.ended(game, code),
+        memory: (bytes) => {
+          if (!game.ended) this.o.onDiagnostic?.('offline engine memory', { bytes, variant: channel.variant })
+        },
         error: (message) => {
           game.exitReason = { type: 'error', message }
           this.ended(game, -1)
@@ -288,6 +294,11 @@ export class OfflineServer {
       this.ended(game, -1)
       return
     }
+    if (game.ended) return
+    game.startupTimer = setTimeout(() => {
+      this.o.onDiagnostic?.('offline engine startup timed out', { variant: channel.variant })
+      void this.stop({ type: 'start_failed', message: 'The offline engine did not finish starting. Try continuing again.' })
+    }, START_TIMEOUT_MS)
     // the socket connection a server makes to the new process (connection.py)
     game.engine.control(JSON.stringify({ msg: 'attach', primary: true }))
     // A server sends game_client when crawl names its client_path, which only
@@ -316,7 +327,7 @@ export class OfflineServer {
         continue
       }
       if (game.queueing) game.pending.push(m)
-      else this.o.emit([m])
+      else this.relay(game, [m])
     }
   }
 
@@ -359,6 +370,17 @@ export class OfflineServer {
     if (!game.pending.length) return
     const batch = game.pending
     game.pending = []
+    this.relay(game, batch)
+  }
+
+  private relay(game: Game, batch: ServerMessage[]) {
+    // Metadata and unflushed output don't make the startup screen usable.
+    if (game.startupTimer !== undefined && batch.some(m =>
+      (m.msg === 'map' && Array.isArray(m.cells) && m.cells.length > 0)
+      || ['ui-push', 'txt', 'menu', 'show_dialog', 'text_input'].includes(m.msg))) {
+      clearTimeout(game.startupTimer)
+      game.startupTimer = undefined
+    }
     this.o.emit(batch)
   }
 
@@ -367,9 +389,10 @@ export class OfflineServer {
    * does: ask the engine for a checkpoint save, and terminate it once that
    * save has reached IndexedDB (or after STOP_SAVE_MS, whichever is first).
    */
-  private stop(): Promise<void> {
+  private stop(failure?: NonNullable<Game['exitReason']>): Promise<void> {
     const game = this.game
     if (!game || game.ended) return Promise.resolve()
+    clearTimeout(game.startupTimer)
     return game.stopping ??= new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer)
@@ -377,9 +400,9 @@ export class OfflineServer {
         if (!game.ended) {
           // crawl's own reason is still the "unknown" it starts with: it
           // never exits, it is terminated, so the reason is what the save did
-          game.exitReason = game.saved
+          game.exitReason = failure ?? (game.saved
             ? { type: 'saved' }
-            : { type: 'error', message: 'The game could not be saved before it stopped.' }
+            : { type: 'error', message: 'The game could not be saved before it stopped.' })
           game.engine.terminate()
           this.ended(game, 0)
         }
@@ -388,12 +411,14 @@ export class OfflineServer {
       const timer = setTimeout(done, STOP_SAVE_MS)
       game.saved = false
       game.onSaved = done
-      game.engine.control(JSON.stringify({ msg: 'checkpoint' }))
+      try { game.engine.control(JSON.stringify({ msg: 'checkpoint' })) }
+      catch { done() }
     })
   }
 
   private ended(game: Game, code: number) {
     if (game.ended) return
+    clearTimeout(game.startupTimer)
     game.ended = true
     game.lease?.release()
     this.flush(game)

@@ -1,4 +1,6 @@
 import { h } from './dom'
+import { controlText } from './i18n/controls'
+import { shellText as tr } from './i18n/shell'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { SHORTCUTS, showsQuiveredArt } from './touch-shortcuts'
 
@@ -32,10 +34,10 @@ interface PickerState {
 }
 
 export function touchActionPicker(state: () => PickerState, quiveredArt: (id: string) => HTMLElement | null, choose: (id: string | null) => void) {
-  const search = h('input', { type: 'search', placeholder: 'Search actions', 'aria-label': 'Search actions', autocomplete: 'off' })
+  const search = h('input', { type: 'search', placeholder: tr('Search actions'), 'aria-label': tr('Search actions'), autocomplete: 'off' })
   const showAll = h('input', { type: 'checkbox', onchange: refresh })
-  const row = h('div', { class: 'layout-search' }, search, h('label', null, showAll, 'Show all actions'))
-  const list = h('div', { class: 'layout-options', 'aria-label': 'Available actions', role: 'group' })
+  const row = h('div', { class: 'layout-search' }, search, h('label', null, showAll, tr('Show all actions')))
+  const list = h('div', { class: 'layout-options', 'aria-label': tr('Available actions'), role: 'group' })
   const quiverIcons = new Map<string, HTMLElement>()
   const actionIcon = (id: string) => (showsQuiveredArt(id) && quiveredArt(id)) || touchShortcutIcon(id)
   function optionIcon(id: string) {
@@ -59,19 +61,20 @@ export function touchActionPicker(state: () => PickerState, quiveredArt: (id: st
       const options = ids.flatMap(id => {
         if (hiddenChoices.has(id)) return []
         const s = SHORTCUTS.get(id)!
-        if (query && ![s.label, s.aliases, group, s.key, s.group].some(v => v?.toLowerCase().includes(query))) return []
+        const label = controlText(s.label)
+        if (query && ![label, s.label, s.aliases, group, tr(group), s.key].some(v => v?.toLowerCase().includes(query))) return []
         const active = id === selected
         const assigned = swap && group === pinnedGroup
-        const right = active ? 'Selected' : assigned ? 'Swap' : s.key || ''
+        const right = active ? tr('Selected') : assigned ? tr('Swap') : s.key || ''
         return h('button', { type: 'button', disabled: active, onclick: () => choose(id) },
-          optionIcon(id), h('span', null, s.label), h(assigned || active ? 'small' : 'kbd', null, right))
+          optionIcon(id), h('span', null, label), h(assigned || active ? 'small' : 'kbd', null, right))
       })
-      if (options.length) sections.push(h('section', null, h('h3', null, group), options))
+      if (options.length) sections.push(h('section', null, h('h3', null, tr(group)), options))
     }
     list.replaceChildren(...sections)
-    if (!sections.length) list.append(h('p', null, 'No matching actions.'))
+    if (!sections.length) list.append(h('p', null, tr('No matching actions.')))
     if (clearLabel) list.prepend(h('button', { type: 'button', class: 'clear-hold', disabled: selected === null, onclick: () => choose(null) },
-      optionIcon('no-hold'), clearLabel))
+      optionIcon('no-hold'), tr(clearLabel)))
     list.scrollTop = scrollTop
   }
   search.addEventListener('input', refresh)
@@ -109,8 +112,8 @@ export function showTouchActionDialog(host: HTMLElement, dialog: HTMLDialogEleme
 
 export function editDrawerShortcut(host: HTMLElement, slot: number | null, current: string | null, quiveredArt: (id: string) => HTMLElement | null, save: (id: string | null) => void) {
   const title = slot === null ? 'Add shortcut' : 'Shortcut ' + (slot + 1)
-  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': slot === null ? title : 'Configure ' + title.toLowerCase() })
-  const close = h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Cancel changes', onclick: () => dialog.close() }, '×')
+  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': tr(slot === null ? title : 'Configure ' + title.toLowerCase()) })
+  const close = h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Cancel changes'), onclick: () => dialog.close() }, '×')
   const picker = touchActionPicker(() => ({
     selected: current, pinned: current ? [current] : [], pinnedGroup: 'Current action',
     clearLabel: current ? 'Unmap shortcut' : undefined,
@@ -119,8 +122,8 @@ export function editDrawerShortcut(host: HTMLElement, slot: number | null, curre
     dialog.close()
   })
   dialog.append(
-    h('header', null, h('h2', null, title), close),
-    h('div', { class: 'layout-picker' }, current ? h('p', null, 'Hold the shortcut to change or remove its action.') : null, picker.row, picker.list),
+    h('header', null, h('h2', null, tr(title)), close),
+    h('div', { class: 'layout-picker' }, current ? h('p', null, tr('Hold the shortcut to change or remove its action.')) : null, picker.row, picker.list),
   )
   picker.refresh()
   showTouchActionDialog(host, dialog, close)

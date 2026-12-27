@@ -1,5 +1,6 @@
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
 import { h } from './dom'
+import { shellText as tr } from './i18n/shell'
 import { getSettings, saveSettings } from './settings'
 import type { MenuDemo } from './menu-demo'
 import { ReplayPlaylist } from './menu-replay'
@@ -9,24 +10,25 @@ import manifest from '../data/menu-replays.json'
 export class MenuBackdrop {
   readonly el = h('div', { class: 'menu-backdrop' })
   readonly canvas = h('canvas', { hidden: true, 'aria-hidden': 'true' })
-  private tilt = h('input', { type: 'range', ...DUNGEON_TILT, step: 1, 'aria-label': 'Dungeon tilt' })
+  private tilt = h('input', { type: 'range', ...DUNGEON_TILT, step: 1, 'aria-label': tr('Dungeon tilt') })
   private tiltValue = h('span', { class: 'menu-replay-value', 'aria-hidden': 'true' })
-  private zoom = h('input', { type: 'range', min: DUNGEON_ZOOM.min * 100, max: DUNGEON_ZOOM.max * 100, step: 5, 'aria-label': 'Dungeon zoom' })
+  private zoom = h('input', { type: 'range', min: DUNGEON_ZOOM.min * 100, max: DUNGEON_ZOOM.max * 100, step: 5, 'aria-label': tr('Dungeon zoom') })
   private zoomValue = h('span', { class: 'menu-replay-value', 'aria-hidden': 'true' })
-  private recording = h('select', { 'aria-label': 'Choose scene' },
-    h('option', { value: '' }, 'Shuffle all'),
-    ...manifest.clips.map(clip => h('option', { value: clip.file }, clip.title)))
+  private recording = h('select', { 'aria-label': tr('Choose scene') },
+    h('option', { value: '' }, tr('Shuffle all')),
+    ...manifest.clips.map(clip => h('option', { value: clip.file }, tr(clip.title))))
   private sceneTitle = h('span', { class: 'menu-replay-title', 'aria-hidden': 'true' })
-  private controls = h('div', { class: 'menu-replay-controls', role: 'group', 'aria-label': 'Dungeon replay', hidden: true },
+  private controls = h('div', { class: 'menu-replay-controls', role: 'group', 'aria-label': tr('Dungeon replay'), hidden: true },
     h('div', { class: 'menu-replay-scenes' },
       this.sceneArrow(-1),
-      h('label', { class: 'menu-replay-picker', title: 'Choose scene or shuffle all' }, this.sceneTitle, this.recording),
+      h('label', { class: 'menu-replay-picker', title: tr('Choose scene or shuffle all') }, this.sceneTitle, this.recording),
       this.sceneArrow(1)),
     h('div', { class: 'menu-replay-camera' },
-      h('label', { class: 'menu-replay-slider' }, 'Tilt', this.tilt, this.tiltValue),
-      h('label', { class: 'menu-replay-slider' }, 'Zoom', this.zoom, this.zoomValue)))
+      h('label', { class: 'menu-replay-slider' }, tr('Tilt'), this.tilt, this.tiltValue),
+      h('label', { class: 'menu-replay-slider' }, tr('Zoom'), this.zoom, this.zoomValue)))
   private status = h('span', { role: 'status' })
-  private retry = h('button', { type: 'button', hidden: true }, 'Retry replay')
+  private retry = h('button', { type: 'button', hidden: true }, tr('Retry replay'))
+  private replayStatus = h('div', { class: 'menu-replay-status', hidden: true }, this.status, this.retry)
   private entrance = h('div', { class: 'menu-entrance' },
     h('div', { class: 'menu-orb-shrine', 'aria-hidden': 'true' },
       h('div', { class: 'menu-orb-relic' }, h('img', { src: '/orb.png', width: 32, height: 32, alt: '' })),
@@ -39,10 +41,11 @@ export class MenuBackdrop {
         '       ┌───┴─────┴───┐       ',
         '    ───┴─────────────┴───    ',
       ].join('\n'))),
-    h('div', { class: 'menu-replay-status' }, this.status, this.retry))
+    this.replayStatus)
   private playlist = new ReplayPlaylist(manifest.clips.length)
   private entry = manifest.clips[this.playlist.next()]
   private covered = false
+  private staticEntrance = false
   private destroyed = false
   private failure = ''
   private hasPlayed = false
@@ -77,7 +80,7 @@ export class MenuBackdrop {
   }
 
   private sceneArrow(direction: -1 | 1) {
-    const label = direction < 0 ? 'Previous scene' : 'Next scene'
+    const label = tr(direction < 0 ? 'Previous scene' : 'Next scene')
     return h('button', { type: 'button', class: 'menu-replay-arrow', 'aria-label': label, title: label, onclick: () => {
       const clips = manifest.clips
       const next = clips[(clips.indexOf(this.entry) + direction + clips.length) % clips.length]
@@ -87,6 +90,25 @@ export class MenuBackdrop {
   }
 
   cover(on: boolean) { this.covered = on; this.applySettings() }
+
+  setStaticEntrance(on: boolean) {
+    if (this.staticEntrance === on) return
+    this.staticEntrance = on
+    if (on) this.releaseReplay()
+    this.applySettings()
+  }
+
+  releaseForGame() {
+    this.cover(true)
+    this.releaseReplay()
+  }
+
+  private releaseReplay() {
+    this.demo?.destroy()
+    this.demo = null
+    this.canvas.hidden = true
+    this.canvas.width = this.canvas.height = 0
+  }
 
   private switchTo(entry: typeof this.entry) {
     this.entry = entry
@@ -99,22 +121,33 @@ export class MenuBackdrop {
 
   private applySettings = () => {
     const settings = getSettings()
-    this.sceneTitle.textContent = this.entry.title
-    this.recording.setAttribute('aria-description', 'Current scene: ' + this.entry.title)
+    this.tilt.setAttribute('aria-label', tr('Dungeon tilt'))
+    this.zoom.setAttribute('aria-label', tr('Dungeon zoom'))
+    this.recording.setAttribute('aria-label', tr('Choose scene'))
+    this.controls.setAttribute('aria-label', tr('Dungeon replay'))
+    this.retry.textContent = tr('Retry replay')
+    if (this.recording.options[0]) this.recording.options[0].textContent = tr('Shuffle all')
+    for (let i = 0; i < manifest.clips.length; i++) {
+      const opt = this.recording.options[i + 1]
+      if (opt) opt.textContent = tr(manifest.clips[i].title)
+    }
+    this.sceneTitle.textContent = tr(this.entry.title)
+    this.recording.setAttribute('aria-description', tr('Current scene: ' + this.entry.title))
     this.tilt.disabled = !settings.depthPerspective
     this.tilt.value = String(settings.depthTilt)
     this.tiltValue.textContent = `${settings.depthTilt}°`
-    this.tilt.setAttribute('aria-valuetext', `${settings.depthTilt} degrees`)
+    this.tilt.setAttribute('aria-valuetext', tr(`${settings.depthTilt} degrees`))
     const zoomPercent = Math.round(settings.depthZoom * 100)
     this.zoom.value = String(zoomPercent)
     this.zoomValue.textContent = zoomPercent + '%'
     this.zoom.setAttribute('aria-valuetext', zoomPercent + '%')
-    const active = !this.destroyed && !this.covered && !document.hidden
+    const active = !this.destroyed && !this.covered && !this.staticEntrance && !document.hidden
     this.controls.hidden = !active || !this.hasPlayed
     this.el.dataset.loading = String(active && !this.demo && !this.failure)
     this.entrance.hidden = this.destroyed || this.covered || document.hidden
     this.retry.hidden = !active || !this.failure
-    const message = this.failure || 'Loading dungeon replay…'
+    this.replayStatus.hidden = !active || !!this.demo
+    const message = this.replayStatus.hidden ? '' : tr(this.failure || 'Loading dungeon replay…')
     if (this.status.textContent !== message) this.status.textContent = message
     this.host.dataset.menuMotion = active ? 'on' : 'off'
     this.demo?.setActive(active)
@@ -151,8 +184,7 @@ export class MenuBackdrop {
       this.demo = demo
       demo.setActive(true)
       this.hasPlayed = true
-      this.controls.hidden = false
-      this.el.dataset.loading = 'false'
+      this.applySettings()
     } catch (error) {
       if (!controller.signal.aborted) this.reportFailure(error)
     } finally {

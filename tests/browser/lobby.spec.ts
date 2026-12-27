@@ -365,6 +365,7 @@ for (const touch of [false, true]) {
       const force = loading.getByRole('button', { name: 'Force close' })
       const stale: ServerMessage = { msg: 'stale_processes', game: 'DCSS 0.34', timeout: 10 }
       await expect(status).toHaveText('Waiting for the game server…')
+      await expect(loading.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
       await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
       await expect(loading).toHaveCSS('background-color', 'rgb(0, 0, 0)')
       await expect(loading).toHaveCSS('background-image', 'none')

@@ -70,16 +70,16 @@ describe('classification', () => {
    * door to say what they are. A gate is no portal.
    */
   it('reads the pieces of a gate as doors, on a spell\'s path too', () => {
-    for (const [name, state] of [
+    for (const [name, state, broken] of [
       ['DNGN_GATE_OPEN_LEFT', 'open'],
       ['DNGN_VGATE_OPEN_MIDDLE_CRYPT', 'open'],
-      ['DNGN_GATE_BROKEN_CLEAR_RIGHT', 'open'],
-      ['DNGN_BROKEN_DOOR', 'open'],
+      ['DNGN_GATE_BROKEN_CLEAR_RIGHT', 'open', true],
+      ['DNGN_BROKEN_DOOR', 'open', true],
       ['DNGN_GATE_CLOSED_MIDDLE', 'closed'],
       ['DNGN_VGATE_RUNED_UP', 'runed'],
       ['DNGN_GATE_SEALED_CLEAR_LEFT', 'sealed'],
     ] as const) {
-      expect(classifyFeature(name, '*', 5)).toEqual({ type: 'door', state })
+      expect(classifyFeature(name, '*', 5)).toEqual(broken ? { type: 'door', state, broken } : { type: 'door', state })
       expect(classifyFeature(name, state === 'open' ? "'" : '+', 5)?.type).toBe('door')
     }
   })
@@ -96,6 +96,24 @@ describe('classification', () => {
     expect(classifyFeature('DNGN_EXIT_LAIR', '<', 12)).toEqual({ type: 'stairs', dir: 'up' })
     // portal exits (PORTAL_EXIT: DCHAR_ARCH, MF_PORTAL) stay portals
     expect(classifyFeature('DNGN_EXIT_ABYSS', '@', 23)).toEqual({ type: 'portal' })
+  })
+  it('classifies branch-themed stairs underfoot when the player covers the glyph', () => {
+    for (const [name, dir, mf] of [
+      ['DNGN_SHOALS_STAIRS_DOWN', 'down', 13],
+      ['DNGN_SHOALS_STAIRS_UP', 'up', 12],
+      ['DNGN_METAL_STAIRS_DOWN', 'down', 13],
+      ['DNGN_METAL_STAIRS_UP', 'up', 12],
+      ['DNGN_ZOT_STAIRS_DOWN', 'down', 13],
+      ['DNGN_ZOT_STAIRS_UP', 'up', 12],
+      ['DNGN_SLIMY_STAIRS_DOWN', 'down', 13],
+      ['DNGN_SLIMY_STAIRS_UP', 'up', 12],
+      ['DNGN_ONE_WAY_STAIRS_DOWN', 'down', 13],
+      ['DNGN_ONE_WAY_STAIRS_UP', 'up', 12],
+    ] as const) {
+      expect(classifyFeature(name, '@', mf)).toEqual({ type: 'stairs', dir })
+    }
+    expect(classifyFeature('DNGN_SEALED_STAIRS_DOWN', '@', 13)).toEqual({ type: 'other', name: 'sealed_stairs_down' })
+    expect(classifyFeature('DNGN_SEALED_STAIRS_UP', '@', 12)).toEqual({ type: 'other', name: 'sealed_stairs_up' })
   })
   it('chooses stances', () => {
     // a way up stands; a way down lies in the floor, a block like a corpse

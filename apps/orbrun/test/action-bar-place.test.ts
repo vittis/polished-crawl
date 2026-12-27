@@ -11,6 +11,7 @@ import type { BindingLabel } from '../src/bindings'
 const context: Context = {
   mode: 'command', layer: 'micro',
   ahead: { kind: 'door-closed', label: 'closed door' },
+  doors: [{ dir: 0, action: 'open' }],
   under: { kind: 'none', label: '' }, hostilesInView: 0,
 }
 const hooks: HudHooks = {

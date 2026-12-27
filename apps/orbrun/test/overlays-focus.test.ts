@@ -5,6 +5,7 @@ import { Overlays } from '../src/overlays'
 import { deriveContext, type Context } from '../src/context'
 import { bindingTable, actionLabel, buttonAction, resolve, screenKey, type Action } from '../src/bindings'
 import { isTextEntry } from '../src/keys'
+import { setLang } from '../src/i18n'
 import skills from './fixtures/skills-crt.json'
 
 /**
@@ -83,6 +84,35 @@ function setup() {
 
 beforeEach(() => {
   document.body.innerHTML = ''
+})
+
+it('measures paging on the first frame and again when the popup or its available space changes', () => {
+  const { ov, st, host, frame } = setup()
+  const measure = (height: number) => {
+    let reads = 0
+    const body = host.querySelector('.popup .body')!
+    Object.defineProperties(body, {
+      scrollHeight: { get: () => (++reads, 150) },
+      clientHeight: { get: () => height },
+    })
+    return () => reads
+  }
+  reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'A robe', body: 'A robe.' })
+  // Install layout measurements before the first paging query (happy-dom does not lay out popups).
+  ov.update(st)
+  const reads = measure(100)
+  expect(frame().pageable).toBe(true)
+  const first = reads()
+  expect(frame().pageable).toBe(true)
+  expect(reads()).toBe(first)
+  ov.root.style.setProperty('--bar-room', '40px')
+  expect(frame().pageable).toBe(true)
+  expect(reads()).toBeGreaterThan(first)
+  reduce(st, { msg: 'ui-pop' })
+  reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'A dagger', body: 'A dagger.' })
+  ov.update(st)
+  measure(150)
+  expect(frame().pageable).toBe(false)
 })
 
 describe('describe popup', () => {
@@ -342,6 +372,23 @@ describe('skills screen (crt menu)', () => {
 })
 
 describe('prompt card', () => {
+  it('shows a translated confirmation while sending the original answer keys', async () => {
+    await setLang('zh')
+    try {
+      const { st, sent, host, frame, press } = setup()
+      reduce(st, { msg: 'msgs', messages: [{ text: 'Really attack? (y/N)', channel: 2 }] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.YESNO })
+      const ctx = frame()
+      expect(ctx.prompt?.text).toBe('Really attack? (y/N)')
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('确定要攻击吗？ (y/N)')
+      expect([...host.querySelectorAll('.prompt-card .chip .label')].map(el => el.textContent)).toEqual(['是', '否'])
+      press('B', ctx)
+      expect(sent).toEqual([{ msg: 'input', text: 'N' }])
+    } finally {
+      await setLang('en')
+    }
+  })
+
   it("yes/no: A is Yes and B is No whatever the default, with no cursor; the keyboard's Enter and Space are crawl's default, Escape is No", () => {
     const { st, sent, frame, host, key, press } = setup()
     reduce(st, { msg: 'msgs', messages: [{ text: 'Really attack? (y/N)', channel: 2 }] })
@@ -610,6 +657,7 @@ describe('prompt card', () => {
     ov.focusOp(st, ctx, 'select')
     expect(sent).toEqual([{ msg: 'input', text: 'r' }])
   })
+
   it('a digit range and a "k - label" on the prompt line (waypoints): a chip per digit, then the letter', () => {
     const { st, frame } = setup()
     // travel.cc add_waypoint
@@ -658,8 +706,8 @@ describe('prompt card', () => {
       { hotkey: 'D', label: 'Dungeon', colour: 15 },
       { hotkey: 'T', label: 'Temple', colour: 15 },
       { hotkey: 'L', label: 'Lair', colour: 15 },
-      { hotkey: 'O', label: 'Orcish', colour: 15 },
-      { hotkey: 'S', label: 'Snake', colour: 15 },
+      { hotkey: 'O', label: 'Orcish Mines', colour: 15 },
+      { hotkey: 'S', label: 'Snake Pit', colour: 15 },
       { hotkey: '\t', label: 'D:3', colour: 15 },
       { hotkey: '?', label: 'Help', colour: 15 },
     ])
@@ -691,6 +739,44 @@ describe('prompt card', () => {
     })
     reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
     expect(frame().prompt?.options.map((o) => o.hotkey)).toEqual(['D', 'T', 'L', 'O', 'S', 'V', 'E', '\t', '?'])
+  })
+  it('shows the Chinese travel prompt with its original destination and Tab action', async () => {
+    await setLang('zh')
+    try {
+      const { ov, st, frame, host, sent } = setup()
+      const text = 'Where to? (Tab/Enter - D:3, ? - help) '
+      reduce(st, { msg: 'msgs', messages: [{ text, channel: 2 }] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
+      const ctx = frame('keyboard')
+      expect(ctx.prompt?.text).toBe(text)
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？\nTab/Enter：前往 地牢:3；?：帮助')
+      expect(ctx.prompt?.options[0]).toMatchObject({ hotkey: '\t', label: 'D:3' })
+      ov.focusOp(st, ctx, 'select')
+      expect(sent).toEqual([{ msg: 'key', keycode: 9 }])
+    } finally {
+      await setLang('en')
+    }
+  })
+  it('shows complete translated travel choices in the card and focused action, but sends the original key', async () => {
+    await setLang('zh')
+    try {
+      const { st, host, frame, ov, sent } = setup()
+      reduce(st, { msg: 'msgs', messages: [
+        { text: '(N) <yellow>Spider Nest</yellow>   (M) Slime Pits   (O) Orcish Mines', channel: 2 },
+        { text: '(E) Elven Halls   (V) Vaults   (U) Depths', channel: 2 },
+        { text: 'Where to? (? - help)', channel: 2 },
+      ] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
+      const ctx = frame('touch')
+      expect([...host.querySelectorAll('.prompt-card .chip .label')].map(el => el.textContent)).toEqual([
+        '蛛巢', '史莱姆坑', '兽人矿坑', '精灵大厅', '宝库', '深层', '帮助',
+      ])
+      expect(ctx.focus?.label).toBe('蛛巢')
+      ov.focusOp(st, ctx, 'select')
+      expect(sent).toEqual([{ msg: 'input', text: 'N' }])
+    } finally {
+      await setLang('en')
+    }
   })
   it('the faded altar: its gods and Enter are the chips, off a prompt the server never left NORMAL for', () => {
     const { st, frame, host, ov, sent } = setup()
@@ -1244,6 +1330,37 @@ describe('scroller popups with unprinted keys', () => {
     const ctx = frame()
     expect(ctx.popupActions).toEqual([])
   })
+
+  it('localizes the untagged message history after a state update', async () => {
+    await setLang('zh')
+    try {
+      const { st, frame, host } = setup()
+      reduce(st, { msg: 'ui-push', type: 'formatted-scroller', start_at_end: true, text: ' <red>You feel a surge of power!<lightgrey>' })
+      frame()
+      expect(host.querySelector('.type-formatted-scroller .header')).toBeNull()
+      expect(host.querySelector('.type-formatted-scroller .body .fg4')?.textContent).toMatch(/\p{Script=Han}/u)
+      reduce(st, { msg: 'ui-state', text: '_<cyan>Press: ? - help, Dir - move target<lightgrey>' })
+      frame()
+      expect(host.querySelector('.type-formatted-scroller .body')?.textContent).toContain('_按键：? - 帮助，方向键 - 移动准星')
+    } finally {
+      await setLang('en')
+    }
+  })
+
+  it('does not pass startup logs or player notes through the message translator', async () => {
+    await setLang('zh')
+    try {
+      for (const meta of [{ title: 'Initialization log:' }, { tag: 'notes', start_at_end: true }]) {
+        const { st, frame, host } = setup()
+        reduce(st, { msg: 'ui-push', type: 'formatted-scroller', ...meta, text: 'You feel a surge of power!' })
+        frame()
+        expect(host.querySelector('.type-formatted-scroller .body')?.textContent).toContain('You feel a surge of power!')
+        expect(host.querySelector('.type-formatted-scroller')?.textContent).not.toContain('消息历史')
+      }
+    } finally {
+      await setLang('en')
+    }
+  })
 })
 
 describe('the travel depth prompt', () => {
@@ -1287,14 +1404,15 @@ describe('the travel depth prompt', () => {
     expect(sent).toEqual([{ msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '2\r' }])
   })
 
-  it('after the keyboard or the mouse the field stands alone, focused, and the on-screen keyboard waits for the pad', () => {
+  it.each(['', 'base '])('keeps the %sskill target field focused and waits for pad input before showing the on-screen keyboard', (variant) => {
     const { ov, st, frame, host } = setup()
     // skill_menu.cc: a msgwin_get_line tagged skill_target, prefilled with the current target
-    reduce(st, { msg: 'init_input', type: 'messages', tag: 'skill_target', prompt: 'Enter a skill target for Armour: ', maxlen: 3, size: 3, prefill: '0' })
+    reduce(st, { msg: 'init_input', type: 'messages', tag: 'skill_target', prompt: `Enter a ${variant}skill target for Armour: `, maxlen: 3, size: 3, prefill: '0' })
     expect(frame('keyboard').mode).toBe('text')
     expect(host.querySelector('.osk')).toBeNull()
     const input = host.querySelector<HTMLInputElement>('.popup input.text')!
     expect(input.value).toBe('0')
+    expect(host.querySelector('.popup .header')?.textContent).toContain(variant ? 'Enter a base skill target for Armour:' : 'Skill target')
     // the pad speaks: the keyboard comes up over the same field, no rebuild needed
     frame('pad')
     expect(host.querySelectorAll('.osk').length).toBe(1)

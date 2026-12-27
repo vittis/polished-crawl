@@ -168,6 +168,12 @@ export class GridHost {
     return { fs, cw: this.measure(fs), ch: Math.round(fs * LINE_HEIGHT) }
   }
 
+  /** Measure the desktop log separately, without changing the console grid. */
+  messageMetrics(scale: number) {
+    const fs = this.fittedPx * scale
+    return { fs, cw: this.measure(fs), ch: Math.round(fs * LINE_HEIGHT) }
+  }
+
   fit() {
     // a cutout's side of the screen changes with the turn of the phone, and the host's size with it: asked at every fit
     const { insets: ins, smallViewportHeight } = viewportMetrics()

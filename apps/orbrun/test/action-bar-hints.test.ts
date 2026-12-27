@@ -80,7 +80,7 @@ describe('the prompt for a pile underfoot reads as its line in the message log',
     expect(chip.querySelector('.hold')).toBeNull()
   })
   it('draws a label with no colour tags as its own plain words', () => {
-    const pad = bar(ctx({ ahead: { kind: 'door-closed', label: 'closed door' } }))
+    const pad = bar(ctx({ doors: [{ dir: 0, action: 'open' }] }))
     expect(pad.querySelector('.chip.A .label')?.innerHTML).toBe('Open door')
   })
 })

@@ -395,6 +395,8 @@ export interface LoadGamedataOptions {
   onProgress?: (done: number, total: number, what: string) => void
   /** Skip atlas images (headless / tests). */
   skipImages?: boolean
+  /** Decode one atlas at a time when a local engine shares the page's memory budget. */
+  sequentialImages?: boolean
   /** Non-fatal problems (an optional file missing, a constant differing). */
   onDiagnostic?: (text: string, detail?: unknown) => void
   /**
@@ -486,20 +488,27 @@ export async function loadGamedata(opts: LoadGamedataOptions): Promise<Gamedata>
   opts.onProgress?.(++done, total, 'status-icon-sizes.js')
   checkAborted()
   if (!opts.skipImages) {
-    // every atlas settles before the load does, so an atlas decoded after
-    // another failed (or the abort came) is closed here and not left to leak
-    const settled = await Promise.allSettled(
-      ATLASES.map(async (a) => {
-        const img = await io.loadImage(`${root}/${a}.png`, signal)
-        gd.setAtlas(a, img)
-        opts.onProgress?.(++done, total, `${a}.png`)
-      }),
-    )
-    const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-    if (failed || signal?.aborted) {
-      gd.dispose()
-      if (failed) throw failed.reason
+    const loadAtlas = async (a: AtlasName) => {
+      const img = await io.loadImage(`${root}/${a}.png`, signal)
+      gd.setAtlas(a, img)
+      opts.onProgress?.(++done, total, `${a}.png`)
+    }
+    try {
+      if (opts.sequentialImages) {
+        for (const atlas of ATLASES) {
+          checkAborted()
+          await loadAtlas(atlas)
+        }
+      } else {
+        // Wait for late results too, so failure cannot strand decoded atlases.
+        const settled = await Promise.allSettled(ATLASES.map(loadAtlas))
+        const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+        if (failed) throw failed.reason
+      }
       checkAborted()
+    } catch (error) {
+      gd.dispose()
+      throw error
     }
   }
   return gd

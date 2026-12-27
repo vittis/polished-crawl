@@ -18,6 +18,9 @@
  * message in, rows out, so a recorded session pins it.
  */
 import { hasStatus, indexToLetter, type PlayerState, type ServerOptions } from '@orbrun/webtiles'
+import { isZh, t, tItem, translatePlaceValue } from '../i18n'
+import { translatePlayerTitle } from '../i18n/char-overview'
+import { translateStatusLight, translateStatusTooltip, translateXomLight } from '../i18n/status'
 import { STAT_WIDTH } from './console'
 import { blank, cutRow, fromFormatted, joinRows, padRow, rowLength, wrapRow, type Row, type Span } from './rows'
 
@@ -236,17 +239,30 @@ function stat(p: PlayerState, opts: ServerOptions, name: 'str' | 'int' | 'dex'):
 function wieldedWeapon(p: PlayerState, offhand: boolean): Span {
   const index = offhand ? p.offhand_index : p.weapon_index
   const colour = offhand ? p.offhand_weapon_colour : p.weapon_colour
-  if (index === -1) return { text: p.unarmed_attack, fg: colour !== -1 && colour != null ? colour : 7 }
+  if (index === -1) return { text: t(p.unarmed_attack), fg: colour !== -1 && colour != null ? colour : 7 }
   const item = p.inv[index]
   const col = colour !== -1 && colour != null ? colour : item?.col != null && item.col !== -1 ? item.col : undefined
-  const s: Span = { text: item?.name || '' }
+  const s: Span = { text: tItem(item?.name || '') }
   if (col !== undefined) s.fg = col
   return s
 }
 
+const statCaptions: Record<string, [full: string, short: string]> = {
+  'AC:': ['护甲', '甲'], 'EV:': ['闪避', '闪'], 'SH:': ['格挡', '挡'],
+  'Str:': ['力量', '力'], 'Int:': ['智力', '智'], 'Dex:': ['敏捷', '敏'],
+  'XL:': ['等级', '级'], 'Next:': ['下级', '进'], 'Place:': ['位置', '址'],
+  'Time:': ['时间', '时'], 'Turn:': ['回合', '轮'], 'Noise:': ['噪音', '声'],
+  'Doom:': ['末日', '劫'], 'Contam:': ['污染', '污'],
+  ' Gold: ': [' 金币', ' $'],
+}
 const cap = (text: string): Span => ({ text, fg: CAPTION })
 /** a caption and, on a compact pane, the shorter one that stands for it; the long one is its tooltip there */
-const capShort = (compact: boolean, text: string, short: string): Span => (compact ? { text: short, fg: CAPTION, title: text.replace(/:$/, '') } : { text, fg: CAPTION })
+function capShort(compact: boolean, text: string, short: string): Span {
+  const zh = isZh() ? statCaptions[text] : undefined
+  const suffix = text.endsWith(': ') ? ': ' : ':'
+  return compact ? { text: zh ? zh[1] + ':' : short, fg: CAPTION, title: zh?.[0].trim() ?? text.replace(/:$/, '') }
+    : { text: zh ? zh[0] + suffix : text, fg: CAPTION }
+}
 const rep = (ch: string, n: number) => ch.repeat(Math.max(0, n))
 
 /**
@@ -279,18 +295,19 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   }
 
   // title line, the wizmode marker floated right
-  const wiz = p.wizard ? '*WIZARD*' : p.explore ? '*EXPLORE*' : ''
-  const title: Row = [{ text: p.name + ((p.title || '')[0] === ',' ? '' : ' ') + (p.title || ''), fg: TITLE }]
+  const wiz = p.wizard ? (isZh() ? '*巫师模式*' : '*WIZARD*') : p.explore ? (isZh() ? '*探索模式*' : '*EXPLORE*') : ''
+  const rawTitle = p.title || ''
+  const title: Row = [{ text: p.name + (rawTitle[0] === ',' ? '' : ' ') + (isZh() ? translatePlayerTitle(rawTitle) : rawTitle), fg: TITLE }]
   const titleIn = (room: number): Row => {
     if (!wiz) return mobile ? title : cutRow(title, room)
-    const markerStart = mobile ? Math.max(rowLength(title) + 1, room - wiz.length) : room - wiz.length
+    const markerStart = mobile ? Math.max(rowLength(title) + 1, room - rowLength([{ text: wiz }])) : room - rowLength([{ text: wiz }])
     return joinRows(title, markerStart, [{ text: wiz, fg: WIZMODE }])
   }
 
   // species of god, piety pips, Gozag's gold. Trunk's player.js prints `species_display_name`; a 0.34
   // server (the recorded CDI session) sends only `species`, which its own client printed.
-  let speciesGod = p.species_display_name || p.species || ''
-  if (p.god) speciesGod += ' of ' + p.god
+  let speciesGod = t(p.species_display_name || p.species || '')
+  if (p.god) speciesGod += (isZh() ? ' · ' : ' of ') + t(p.god)
   const pietyColour = p.penance ? PENANCE : p.god ? TITLE : MONK
   const piety: Row = []
   const rank = p.piety_rank
@@ -308,7 +325,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     const full: Row = [{ text: speciesGod, fg: TITLE }, ...tail]
     if (mobile) return full
     if (!p.god || rowLength(full) <= room) return cutRow(full, room)
-    const head = cutRow([{ text: p.god, fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
+    const head = cutRow([{ text: t(p.god), fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
     return cutRow([...head, ...tail], room)
   }
 
@@ -319,24 +336,36 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   const showTime = opts.show_game_time === true
   const clock = showTime ? (p.time / 10).toFixed(1) : String(p.turn)
   const time = clock + (p.time_delta ? ` (${(p.time_delta / 10).toFixed(1)})` : '')
+  const level: Row = [capShort(compact, 'XL:', 'XL:'), { text: ` ${p.xl} ` }]
+  const progress: Span = { text: `${p.progress}%`, title: isZh() ? '升级进度' : 'Next' }
+  const detailedLevel = [...level, capShort(false, 'Next:', 'Next:'), { ...progress, text: ' ' + progress.text }]
   const left: Row[] = [
-    [cap('AC:'), { text: ' ' }, defense(p, 'ac')],
-    [cap('EV:'), { text: ' ' }, defense(p, 'ev')],
-    [cap('SH:'), { text: ' ' }, defense(p, 'sh')],
-    // compact: the percentage follows the level with no caption between them, as `XL: 27 44%`
-    compact ? [cap('XL:'), { text: ` ${p.xl} ` }, { text: `${p.progress}%`, title: 'Next' }] : [cap('XL:'), { text: ` ${p.xl} ` }, cap('Next:'), { text: ` ${p.progress}%` }],
+    [capShort(compact, 'AC:', 'AC:'), { text: ' ' }, defense(p, 'ac')],
+    [capShort(compact, 'EV:', 'EV:'), { text: ' ' }, defense(p, 'ev')],
+    [capShort(compact, 'SH:', 'SH:'), { text: ' ' }, defense(p, 'sh')],
+    !compact && rowLength(detailedLevel) <= split ? detailedLevel : [...level, progress],
     noiseRow(p, prev, next, split, compact),
   ]
+  const rawPlace = p.place + (p.depth ? ':' + p.depth : '')
+  const placeName = isZh() ? translatePlaceValue(rawPlace) : rawPlace
   const right: Row[] = [
     [capShort(compact, 'Str:', 'St:'), { text: ' ' }, stat(p, opts, 'str')],
     [capShort(compact, 'Int:', 'In:'), { text: ' ' }, stat(p, opts, 'int')],
     [capShort(compact, 'Dex:', 'Dx:'), { text: ' ' }, stat(p, opts, 'dex')],
-    [capShort(compact, 'Place:', '@:'), { text: ' ' + p.place + (p.depth ? ':' + p.depth : '') }],
+    [capShort(compact, 'Place:', '@:'), { text: ' ' + placeName }],
     [capShort(compact, showTime ? 'Time:' : 'Turn:', 'T:'), { text: ' ' + time }],
   ]
   // game.html: Doom sits 2.2em after Str, Contam 1.1em after Int
-  if (showDoomContam(p.doom)) right[0].push({ text: compact ? ' ' : '  ' }, capShort(compact, 'Doom:', 'Dm:'), { text: ` ${p.doom}%`, fg: doomColour, title: p.doom_desc || undefined })
-  if (showDoomContam(p.contam)) right[1].push({ text: ' ' }, capShort(compact, 'Contam:', 'Cn:'), { text: ` ${p.contam}%`, fg: contamColour })
+  const extra: Row[] = []
+  const append = (row: Row, gap: string, caption: string, short: string, value: Span) => {
+    const label = capShort(compact, caption, short)
+    const fits = (span: Span) => rowLength([...row, { text: gap }, span, value]) <= width - split
+    const chosen = isZh() && !compact && !fits(label) ? capShort(true, caption, short) : label
+    if (isZh() && !compact && !fits(chosen)) extra.push([label, value])
+    else row.push({ text: gap }, chosen, value)
+  }
+  if (showDoomContam(p.doom)) append(right[0], compact ? ' ' : '  ', 'Doom:', 'Dm:', { text: ` ${p.doom}%`, fg: doomColour, title: p.doom_desc ? (isZh() ? t(p.doom_desc) : p.doom_desc) : undefined })
+  if (showDoomContam(p.contam)) append(right[1], ' ', 'Contam:', 'Cn:', { text: ` ${p.contam}%`, fg: contamColour })
   // Health and Magic: the bar over the row, one cell, then the value/max left-aligned in one column at the
   // pane's right edge (as wide as the longer of the two, so the bars end together). WebTiles prints
   // `Health:` / `Magic:` (and `HP:` when drained) before the number; here the bar's colour names it and the
@@ -346,13 +375,15 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // nothing, or the first message would paint the whole bar as an increase
   const realHp = p.real_hp_max !== p.hp_max
   if (p.hp_max) next.hp = Math.max(0, p.hp)
-  const hpValue: Row = [{ text: String(p.hp), title: realHp ? 'HP' : 'Health', ...percentageColour(p, opts, 'hp') }, { text: '/' + p.hp_max, title: realHp ? 'HP' : 'Health' }]
-  if (realHp) hpValue.push({ text: ` (${p.real_hp_max})`, title: 'HP' })
+  const hpTitle = isZh() ? '生命' : realHp ? 'HP' : 'Health'
+  const mpTitle = isZh() ? '法力' : 'Magic'
+  const hpValue: Row = [{ text: String(p.hp), title: hpTitle, ...percentageColour(p, opts, 'hp') }, { text: '/' + p.hp_max, title: hpTitle }]
+  if (realHp) hpValue.push({ text: ` (${p.real_hp_max})`, title: hpTitle })
   let mpValue: Row | undefined
   if (p.species !== 'Djinni') {
     if (p.mp_max) next.mp = Math.max(0, p.mp)
-    mpValue = [{ text: String(p.mp), title: 'Magic', ...percentageColour(p, opts, 'mp') }, { text: '/' + p.mp_max, title: 'Magic' }]
-    if (p.species === 'Deep Dwarf' && p.dd_real_mp_max !== p.mp_max) mpValue.push({ text: ` (${p.dd_real_mp_max})`, title: 'Magic' })
+    mpValue = [{ text: String(p.mp), title: mpTitle, ...percentageColour(p, opts, 'mp') }, { text: '/' + p.mp_max, title: mpTitle }]
+    if (p.species === 'Deep Dwarf' && p.dd_real_mp_max !== p.mp_max) mpValue.push({ text: ` (${p.dd_real_mp_max})`, title: mpTitle })
   } else next.mp = prev.mp
   // the column is as wide as the value at its maximum (`hp_max/hp_max`), not as the digits it shows now, so
   // health ticking past ten or a hundred moves nothing: the bar only changes length when a maximum does
@@ -368,6 +399,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   const weapon: Row = [cap(indexToLetter(p.weapon_index) + ')'), { text: ' ' }, wieldedWeapon(p, false)]
   const offhand: Row | null = p.offhand_weapon ? [cap(indexToLetter(p.offhand_index) + ')'), { text: ' ' }, wieldedWeapon(p, true)] : null
   const quiver = fromFormatted(quiverLine(p.quiver_desc))
+  if (isZh()) localizeQuiver(quiver)
 
   // status lights: only entries with a light, in the server's colour and order, wrapped
   const lightFields: Row[] = []
@@ -377,7 +409,9 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     const light = st.use_html ? fromFormatted(st.light, fg) : [{ text: st.light, fg }]
     if (!light.length) continue
     const statusDescription = st.desc || st.text || undefined
-    lightFields.push(light.map(span => ({ ...span, statusDescription })))
+    const localized = translateXomLight(light)
+    const tooltip = statusDescription ? translateStatusTooltip(statusDescription) : undefined
+    lightFields.push(localized.map(span => ({ ...span, text: localized === light ? translateStatusLight(span.text) : span.text, statusDescription: tooltip })))
   }
   const lights: Row = lightFields.flatMap((field, i) => i ? [blank(1), ...field] : field)
 
@@ -421,9 +455,9 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     const combatRows = [join(defences), join(attributes)]
     const combat = join(combatRows, '  ')
     rows.push(...(rowLength(combat) <= width ? [combat] : combatRows))
-    const place = join([left[3], [{ text: '@', fg: CAPTION }, { text: p.place + (p.depth ? ':' + p.depth : '') }]])
+    const place = join([left[3], [isZh() ? capShort(true, 'Place:', '@:') : cap('@'), { text: placeName }]])
     const indicators = join([
-      [cap('T:'), { text: clock }],
+      [capShort(true, showTime ? 'Time:' : 'Turn:', 'T:'), { text: clock }],
       noiseRow(p, prev, next, CORNER_NOISE, true),
       ...right.slice(0, 2).filter(r => r.length > 3).map(r => r.slice(4)),
     ])
@@ -455,6 +489,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   place(mpValue ? mpBar : () => [])
 
   for (let i = 0; i < left.length; i++) place((_, cols) => joinRows(left[i], cols.split, right[i]))
+  for (const row of extra) place(() => row)
 
   rows.push(cutRow(weapon, width, true))
   if (offhand) rows.push(cutRow(offhand, width, true))
@@ -472,14 +507,49 @@ export function quiverLine(desc: string | undefined): string {
   return (desc ?? '').replace(/ \(\d+%\)(?=(?:<[^>]*>)*\s*$)/, '')
 }
 
+const quiverVerbs = new Map([
+  ['Fire', '射击'], ['Throw', '投掷'], ['Attack', '攻击'], ['Hit', '击打'], ['Reach', '伸击'], ['Cleave', '横扫'],
+  ['Zap', '发射'], ['Evoke', '启动'], ['Cast', '施法'], ['Continue', '继续施法'], ['Abil', '能力'],
+])
+
+function localizeQuiver(row: Row): void {
+  let action: 'item' | 'name' | undefined
+  for (const span of row) {
+    if (span.text.trim() === 'Nothing quivered') {
+      span.text = span.text.replace('Nothing quivered', '未准备动作')
+      continue
+    }
+    const prefix = /^(Confused )?(\w+): (?:([A-Za-z-]\) ))?(.*)$/.exec(span.text)
+    const verb = prefix && quiverVerbs.get(prefix[2][0].toUpperCase() + prefix[2].slice(1))
+    if (prefix && verb) {
+      const [, confused, key, slot, tail] = prefix
+      action = /^(?:Cast|Continue|Abil)$/i.test(key) ? 'name' : 'item'
+      span.text = `${confused ? '混乱中' : ''}${verb}：${slot ?? ''}${action === 'item' ? localizeQuiverItem(tail) : localizeActionName(tail)}`
+    } else if (action && /[A-Za-z]/.test(span.text)) {
+      const text = span.text.trim()
+      span.text = span.text.replace(text, () => action === 'item' ? localizeQuiverItem(text) : localizeActionName(text))
+    }
+  }
+}
+
+function localizeQuiverItem(text: string): string {
+  const nets = /^(\d+) throwing nets$/.exec(text)
+  return nets ? `投网×${nets[1]}` : tItem(text)
+}
+
+function localizeActionName(text: string): string {
+  const charges = /^(.*?)( \(\d+\/\d+\))$/.exec(text)
+  return charges ? t(charges[1]) + charges[2] : t(text)
+}
+
 /** Label both bars. Djinni use health for casting, so their health takes the whole row. */
 function mobileBars(hp: (room: number) => Row, mp: ((room: number) => Row) | null, width: number, minimum?: { hp: number; mp: number }): Row {
   const gap = minimum ? 1 : 2
   const available = minimum ? Math.max(width - gap, minimum.hp + minimum.mp) : width - gap
   const preferred = Math.floor(available * 0.55)
   const left = !mp ? width : minimum ? Math.max(minimum.hp, Math.min(available - minimum.mp, preferred)) : preferred
-  const hpRow: Row = [{ text: 'HP ', fg: HP_BAR.full }, ...hp(left - 3)]
-  return mp ? [...hpRow, blank(gap), { text: 'MP ', fg: MP_BAR.full }, ...mp(available - left - 3)] : hpRow
+  const hpRow: Row = [{ text: isZh() ? '? ' : 'HP ', fg: HP_BAR.full }, ...hp(left - 3)]
+  return mp ? [...hpRow, blank(gap), { text: isZh() ? '? ' : 'MP ', fg: MP_BAR.full }, ...mp(available - left - 3)] : hpRow
 }
 
 /** the noise bar's room in the corner, as `noiseRow`'s split: a short bar after the caption */
@@ -543,15 +613,19 @@ function noiseRow(p: PlayerState, prev: BarMemory, next: BarMemory, split: numbe
   const changeC = Math.min(barW - fullC, Math.round((barW * change) / 10000))
   const row: Row = [capShort(compact, 'Noise:', 'N:')]
   if (showNum) row.push({ text: ' ' + p.noise, fg: 7 })
-  const lead = noiseW - interW
   if (silenced) {
     // style.css #stats_noise_status: magenta, at the right end of the row
-    const status = 'Silenced'
-    return [...padRow(row, Math.max(rowLength(row), noiseW - status.length)), { text: status, fg: 5 }]
+    const status: Span = { text: isZh() ? '静默' : 'Silenced', fg: 5 }
+    const padTo = isZh() ? Math.min(Math.max(rowLength(row), noiseW - rowLength([status])), Math.max(0, split - rowLength([status]))) : Math.max(rowLength(row), noiseW - rowLength([status]))
+    return [...padRow(cutRow(row, padTo), padTo), status]
   }
+  const lead = isZh() ? Math.min(Math.max(rowLength(row), noiseW - interW), Math.max(0, split - 1)) : noiseW - interW
+  const availBarW = isZh() ? Math.max(1, Math.min(barW, split - lead)) : barW
+  const fullCells = isZh() ? Math.min(availBarW, Math.round((availBarW * full) / 10000)) : fullC
+  const changeCells = isZh() ? Math.min(availBarW - fullCells, Math.round((availBarW * change) / 10000)) : changeC
   const bar: Row = []
-  if (fullC) bar.push({ text: ' '.repeat(fullC), bg: NOISE_FULL[cat], cls: 'noise_' + cat })
-  if (changeC) bar.push(blank(changeC, NOISE_DECREASE))
-  if (barW - fullC - changeC > 0) bar.push(blank(barW - fullC - changeC, NOISE_TRACK))
+  if (fullCells) bar.push({ text: ' '.repeat(fullCells), bg: NOISE_FULL[cat], cls: 'noise_' + cat })
+  if (changeCells) bar.push(blank(changeCells, NOISE_DECREASE))
+  if (availBarW - fullCells - changeCells > 0) bar.push(blank(availBarW - fullCells - changeCells, NOISE_TRACK))
   return [...padRow(cutRow(row, lead), lead), ...bar]
 }

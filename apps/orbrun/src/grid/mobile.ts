@@ -1,3 +1,4 @@
+import { isZh } from '../i18n'
 import { chatCaptionHeight, TOUCH_BUTTON_H, type GameLayout } from './console'
 import type { GridHost } from './host'
 import { portraitLayout, tabletLayout, type TouchLayout } from './layout'
@@ -129,6 +130,13 @@ export function touchRowHeight({ portrait, availableHeight }: TouchControlSpace,
   return Math.min(maxRowHeight, TOUCH_BUTTON_H * (scale || defaultScale))
 }
 
+/** The width settings allocate space; the height setting limits the side of each square. */
+export function touchCellSize(space: TouchControlSpace, banks: ReturnType<typeof touchBankWidths>, scale: number) {
+  return Math.max(1, Math.min(touchRowHeight(space, scale),
+    (banks.movement - 2 * MOBILE_GAP) / 3,
+    (banks.actions - 3 * MOBILE_GAP) / 4))
+}
+
 export function mobileControlSpace(layout: TouchLayout, width: number, height: number, insets: GridHost['insets']) {
   const portrait = portraitLayout(layout)
   const tablet = tabletLayout(layout)
@@ -173,19 +181,23 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const sheetLeft = splitBand?.right.includes('character') ? rightColumnLeft : statLeft
   const messageLeft = splitBand?.right.includes('messages') ? rightColumnLeft : left
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
-  const rowHeight = touchRowHeight(controlSpace, options.controlScale)
+  const banks = touchBankWidths(controlSpace, options.movementWidth, options.actionsWidth)
+  const rowHeight = touchCellSize(controlSpace, banks, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
   const barTop = touch ? bottom - barHeight : bottom
-  const banks = touchBankWidths(controlSpace, options.movementWidth, options.actionsWidth)
-  const leftBankWidth = options.swapControls ? banks.actions : banks.movement
-  const rightBankWidth = options.swapControls ? banks.movement : banks.actions
+  const movementWidth = 3 * rowHeight + 2 * MOBILE_GAP
+  const actionWidth = 4 * rowHeight + 3 * MOBILE_GAP
+  const leftBankWidth = options.swapControls ? actionWidth : movementWidth
+  const rightBankWidth = options.swapControls ? movementWidth : actionWidth
   const rightBankLeft = right - rightBankWidth
   const bankGap = usableWidth - leftBankWidth - rightBankWidth
   const gapButton = TOUCH_BUTTON_H + MOBILE_GAP
   const drawerLeft = options.swapControls ? rightBankLeft - gapButton : left + leftBankWidth + MOBILE_GAP
-  // In short landscapes the spell rail uses the top of the gap, above any floor action.
-  const gapLeft = left + leftBankWidth + GUTTER
-  const gapWidth = bankGap - 2 * GUTTER
+  // In short landscapes the spell rail uses the top of the gap. The editor sits at its foot.
+  // Keep the short-screen rail near the action bank and within the width budget
+  // used before fitting the square controls, so it does not become a full-width strip.
+  const gapWidth = Math.min(bankGap, usableWidth - banks.movement - banks.actions) - 2 * GUTTER
+  const gapLeft = rightBankLeft - GUTTER - gapWidth
   const gapSpellHeight = !portrait && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
     ? barHeight - (options.floatingInteract ? gapButton : 0) : 0
   // A large two-row bar can outgrow the short landscape space above the controls.
@@ -205,12 +217,18 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const interactRoom = dockInteract ? TOUCH_BUTTON_H + MOBILE_GAP : 0
   const contentBottom = portrait ? barTop : landscapeSpellTop - interactRoom
   const text = host.textMetrics((portrait ? 11 : 10.5) + (tablet ? 1 : 0))
-  const statsFont = text.fs * characterScale
-  const statsRow = text.ch * characterScale
+  // Use the menu copy scale for Chinese, measuring each face before wrapping.
+  // Keep dense character columns one step smaller than flowing messages.
+  const zh = isZh()
+  const copyPx = Math.min(13, Math.max(12, host.width * 0.0325))
+  const logText = zh ? host.textMetrics(copyPx) : text
+  const statText = zh ? host.textMetrics(copyPx - 1) : text
+  const statsFont = statText.fs * characterScale
+  const statsRow = statText.ch * characterScale
   const statsWidth = widthFor('character') * options.characterWidthPercent / 100
-  const statsCols = Math.floor(statsWidth / (text.cw * characterScale))
-  const messageFont = text.fs * messageScale
-  const messageRow = text.ch * messageScale
+  const statsCols = Math.floor(statsWidth / (statText.cw * characterScale))
+  const messageFont = logText.fs * messageScale
+  const messageRow = logText.ch * messageScale
   const portraitAutoLines = portraitMessageRows(usableHeight)
   // Keep room for attached spells and the log's automatic height or its first requested row.
   const reservedLogRows = Math.min(msgRows, options.autoMessageLines ? portraitAutoLines : 1)
@@ -238,7 +256,7 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const messageWidth = messageColumnWidth * options.messageWidthPercent / 100
   // In portrait, hang the message prefix in the safe-area gutter beside the character sheet.
   const messageGutter = portrait ? GUTTER : 0
-  const messageCols = Math.floor(messageWidth / (text.cw * messageScale)) + Number(portrait)
+  const messageCols = Math.floor(messageWidth / (logText.cw * messageScale)) + Number(portrait)
   const landscapeLogRoom = aboveCompass - (panelBesideLog ? 0 : minimumPanelHeight)
   const landscapeLines = Math.floor(landscapeLogRoom / messageRow)
   // Leave room for the dungeon and any panels stacked with the log, measured at the chosen text scale.
@@ -246,7 +264,7 @@ export function mobileDungeonLayout(host: MobileLayoutHost, layout: TouchLayout,
   const autoLines = portrait ? portraitAutoLines
     : minimumPanelHeight > 0 && !panelBesideLog ? Math.min(3, landscapeLines) : 3
   const availableLines = portrait ? portraitMessageCapacity(usableHeight, barTop - top, reserved, messageRow) : landscapeLines
-  const lines = Math.max(1, Math.min(msgRows, options.autoMessageLines ? autoLines : availableLines))
+  const lines = Math.max(1, Math.min(msgRows, availableLines, options.autoMessageLines ? autoLines : Infinity))
   const messageHeight = stats ? lines * messageRow : 0
   // Reserve the log's lines before wrapping a vertical panel above them.
   const panelCapacity = Math.max(landscapeCell, barTop - top - 2 * MOBILE_GAP - messageHeight - PANEL_FRAME)

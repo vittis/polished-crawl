@@ -113,7 +113,7 @@ async function keptPage() {
 /** `req` as deployed now, unless there is no connection. */
 async function deployed(req) {
   if (self.navigator?.onLine === false) return undefined
-  const res = await fetch(req).catch(() => undefined)
+  const res = await fetch(req, { cache: 'no-cache' }).catch(() => undefined)
   return res?.ok ? res : undefined
 }
 

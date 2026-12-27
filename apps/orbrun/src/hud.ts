@@ -34,6 +34,13 @@ import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, mobile
 import type { Spell } from './spell-bar'
 import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
+import { getLang, isZh, LANG_CHANGED_EVENT, t, tItem, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
+import { formattedLabel } from './i18n/game-display'
+import { monsterGroupLabel, monsterInspectLabel, monsterPickerLabel } from './i18n/monster-detail'
+import { MonsterPicker } from './monster-picker'
+import { shellText } from './i18n/shell'
+import { rowLength } from './grid/rows'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
@@ -88,8 +95,6 @@ type TouchPress = {
 const MONSTER_LIST_MAX_ROWS = 5
 const MONSTER_LIST_CELL = 32
 const MINIMAP_LIST_GAP = 12
-/** monster_list.js: at most this many sprites in one grouped row. */
-const MONSTER_LIST_MAX_SPRITES = 6
 /**
  * action_panel.js reserves two cells before the first item: the X that folds
  * the panel away (a right click on it opens the panel's settings; Polished Crawl
@@ -171,13 +176,12 @@ const MENU_RIGHT: readonly Button[] = ['START', 'Y', 'X']
 const MENU_BUTTONS: readonly Button[] = [...MENU_LEFT, ...MENU_RIGHT]
 
 /**
- * One row of the WebTiles monster list (`monster_list.js`): a strip of sprites
- * drawn with the cell renderer, the glyph-mode health box, the name.
+ * One row of the monster list: a cell-renderer portrait, a glyph-mode health box and the name.
  */
 interface MonsterRow {
   node: HTMLElement
   canvas: HTMLCanvasElement
-  portraitActions: HTMLElement
+  button: HTMLButtonElement
   r2d: Render2d
   health: HTMLElement
   name: HTMLElement
@@ -235,7 +239,11 @@ export class Hud {
   private portraitPre: unknown[] | undefined
   /** consumables action panel (action_panel.js): inventory items with action_panel_order >= 0, in the strip along the top between the stats pane and the minimap (grid/panel.ts) */
   private actionPanel = h('div', { class: 'action-panel' })
-  private minimapButton = h('button', { class: 'minimap-button', type: 'button', 'aria-label': 'Dungeon minimap, open level map', title: 'Open level map (X). Hold the right mouse button to look around.' })
+  private minimapButton = h('button', {
+    class: 'minimap-button', type: 'button',
+    'aria-label': isZh() ? '地牢小地图，打开楼层地图' : 'Dungeon minimap, open level map',
+    title: isZh() ? '打开楼层地图（X）。按住鼠标右键可查看周围。' : 'Open level map (X). Hold the right mouse button to look around.',
+  })
   private minimapWindow = h('span', { class: 'minimap-window' })
   private inspectPointer: number | null = null
   private minimapCanvas = h('canvas', { class: 'minimap' })
@@ -279,6 +287,7 @@ export class Hud {
   /** the WebTiles `#monster_list` */
   private monsters = h('div', { class: 'monsters' })
   private monsterRows: MonsterRow[] = []
+  readonly monsterPicker = new MonsterPicker()
   private monsterTargets = new WeakMap<HTMLElement, Billboard>()
   private monsterHover: { anchor: HTMLElement; target: Billboard; x: number; y: number } | null = null
   private monsterTooltip = h('div', { class: 'tooltip monster-tooltip', role: 'tooltip', hidden: true })
@@ -325,15 +334,15 @@ export class Hud {
   private drawerKey = ''
   private drawerEditable = false
   private drawerToggle = h('button', {
-    type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
-    'aria-description': 'Hold or press Shift+Enter to edit the shortcut drawer. Drag to move it.',
+    type: 'button', class: 'shortcut-drawer-toggle', title: shellText('Shortcuts'), 'aria-label': shellText('Shortcuts'),
+    'aria-description': shellText('Hold or press Shift+Enter to edit the shortcut drawer. Drag to move it.'),
     'aria-keyshortcuts': 'Shift+Enter',
     'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = shortcutDrawerAddButton(true)
   private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
   private drawerPanel = h('div', {
-    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
+    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': shellText('Canvas shortcuts'),
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
@@ -375,6 +384,8 @@ export class Hud {
   private statusEl = h('div', { class: 'status-line', style: { display: 'none' } })
   private hooks: HudHooks
   private lastMsgKey = ''
+  private messageRows = 0
+  private messageCols = 0
   private lastPlayerRev = -1
   /** A stats row is painted again only when its key changes. */
   private statsKeys: string[] = []
@@ -413,6 +424,7 @@ export class Hud {
     gd: Gamedata | null
   }, returnFocus?: () => HTMLElement | undefined) {
     if (this.editingLayout) return
+    this.monsterPicker.close()
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
     const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) =>
@@ -583,19 +595,40 @@ export class Hud {
       const disabled = !editable && !(shortcut && ctx.mode === 'targeting' && shortcutAvailableWhileTargeting(shortcut, ctx.examining))
       if (disabled && !button.disabled) this.releaseTouchButton(button, true)
       button.disabled = disabled
-      const slot = 'Shortcut ' + (index + 1)
+      const slot = isZh() ? `快捷栏 ${index + 1}` : 'Shortcut ' + (index + 1)
       preview(button, id, SLOT_CELLS[0], null)
       button.classList.add('drawer-shortcut')
-      button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
-      if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
+      button.setAttribute('aria-label', slot + (isZh() ? '：' : ': ') + controlText(SHORTCUTS.get(id)!.label))
+      if (editable) button.setAttribute('aria-description', shellText('Hold or press Shift+Enter to change or remove the action.'))
       else button.removeAttribute('aria-description')
     })
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
   }
 
+  private onLangChange = () => {
+    this.monsterPicker.close()
+    this.refreshLocale()
+  }
+
+  private refreshLocale() {
+    this.minimapButton.setAttribute('aria-label', isZh() ? '地牢小地图，打开楼层地图' : 'Dungeon minimap, open level map')
+    this.minimapButton.title = isZh() ? '打开楼层地图（X）。按住鼠标右键可查看周围。' : 'Open level map (X). Hold the right mouse button to look around.'
+    const shortcutsTitle = shellText('Shortcuts')
+    this.drawerToggle.title = shortcutsTitle
+    this.drawerToggle.setAttribute('aria-label', shortcutsTitle)
+    this.drawerToggle.setAttribute('aria-description', shellText('Drag to move the shortcut drawer.'))
+    this.drawerAdd.setAttribute('aria-label', shellText('Add shortcut'))
+    const addLabel = this.drawerAdd.querySelector('.label')
+    if (addLabel) addLabel.textContent = shellText('Add')
+    this.drawerPanel.setAttribute('aria-label', shellText('Canvas shortcuts'))
+    const placeholder = this.actionPanel.querySelector<HTMLButtonElement>('.placeholder')
+    if (placeholder) placeholder.title = isZh() ? '显示动作面板' : 'Show the action panel'
+  }
+
   constructor(private gameRoot: HTMLElement, hooks: HudHooks) {
     this.hooks = hooks
     this.root = h('div', { class: 'hud' })
+    window.addEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
     this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer, this.spellLayout.drawer)
     this.minimapButton.append(this.minimapCanvas, this.minimapWindow)
@@ -605,7 +638,7 @@ export class Hud {
     this.monsters.addEventListener('pointermove', (ev) => this.showMonsterHover(ev))
     this.statuses.append(this.statusCanvas)
     this.statusR2d.mount(this.statusCanvas)
-    gameRoot.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip)
+    gameRoot.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip, this.monsterPicker.root)
     this.minimap.mount(this.minimapCanvas)
     this.portrait.mount(this.portraitCanvas)
     this.panelTrack.append(this.panelCanvas)
@@ -646,10 +679,13 @@ export class Hud {
       if (anchor && ev.target instanceof Node && anchor.contains(ev.target) &&
         !(ev.relatedTarget instanceof Node && anchor.contains(ev.relatedTarget))) this.dismissStatusTooltip()
     })
-    // The log handles a pending --more-- where it takes clicks. Taps through to
-    // the canvas use dismissesMoreAt instead.
+    // The live log's text opens Crawl's own history; empty space still lets
+    // clicks reach the dungeon. A pending --more-- takes precedence.
     this.messages.addEventListener('click', () => {
       if (this.messages.classList.contains('dismissable')) hooks.onBarAction(CONTINUE)
+      else if (this.messages.classList.contains('history-available')) {
+        hooks.onBarAction({ kind: 'keys', seq: [{ key: 16 }], label: 'Message history' })
+      }
     })
   }
 
@@ -672,9 +708,10 @@ export class Hud {
    */
   layout(host: GridHost, cells: GameLayout, free: CellRect, hidden: {
     stats: boolean; sidebar: boolean; messages: boolean; levelMap?: boolean; portrait?: boolean; monsters?: boolean; actionPanel?: boolean; desktopMenu?: boolean
-  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview) {
+  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview, textScale = 1) {
     this.dismissStatusTooltip()
     this.cancelMonsterHover()
+    this.monsterPicker.close()
     this.host = host
     this.mobile = mobile
     this.panelPreview = panelPreview
@@ -702,10 +739,15 @@ export class Hud {
     this.stats.style.setProperty('--ch', this.statsRowPx + 'px')
     this.stats.style.fontSize = mobile ? mobile.statsFont + 'px' : ''
     this.messages.style.setProperty('--message-gutter', mobile?.portrait ? mobile.messageGutter + 'px' : '')
-    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : ''
-    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : '')
+    const baseLogSize = !mobile && isZh() ? host.messageMetrics(1).fs : 0
+    const logScale = baseLogSize > 0 ? Math.max(1, 14 / baseLogSize) * textScale : textScale
+    const messageMetrics = !mobile && logScale !== 1 ? host.messageMetrics(logScale) : null
+    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : messageMetrics ? messageMetrics.fs + 'px' : ''
+    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : messageMetrics ? messageMetrics.ch + 'px' : '')
+    this.messageRows = mobile?.lines ?? (messageMetrics ? Math.floor(cells.messages.h * host.grid.ch / messageMetrics.ch) : cells.messages.h)
+    this.messageCols = mobile?.messageCols ?? (messageMetrics ? Math.floor(cells.messages.w * host.grid.cw / messageMetrics.cw) : cells.messages.w)
     const touchPortrait = mobile?.portrait ?? false
-    this.monsters.style.fontSize = mobile ? (touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
+    this.monsters.style.fontSize = mobile ? (isZh() ? mobile.statsFont / characterPanelScale : touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
     this.stats.style.setProperty('--character-panel-scale', String(characterPanelScale))
     // the pane grows with its rows (the status lights wrap); the cells give it its width and where it starts
     this.root.classList.toggle('stacked-desktop', !!cells.stackedDesktop)
@@ -818,7 +860,7 @@ export class Hud {
       css.setProperty('--map-action-bottom', (mobile.portrait ? mobile.barTop - viewPx.top - viewPx.height + MOBILE_GAP : MOBILE_GAP) + 'px')
       css.setProperty('--map-action-right', Math.max(0, mobile.right - viewPx.left - viewPx.width + MOBILE_GAP) + 'px')
       css.setProperty('--mobile-row-height', mobile.rowHeight + 'px')
-      css.setProperty('--mobile-dpad', mobile.dpadWidth + 'px')
+      css.setProperty('--mobile-width', mobile.controlSpace.availableWidth + 'px')
       css.setProperty('--mobile-actions', mobile.actionWidth + 'px')
       css.setProperty('--mobile-separator', mobile.bankGap + 'px')
       css.setProperty('--mobile-right-bank', mobile.rightBankWidth + 'px')
@@ -904,14 +946,17 @@ export class Hud {
 
   /** Stop the timers still pending, so nothing of a screen that is gone fires into the next. */
   destroy() {
+    window.removeEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     this.cancelTouchPresses()
     this.closeLayoutEditor()
+    this.spellLayout.destroy()
     window.removeEventListener('blur', this.endMapInspection)
     this.endMapInspection()
     this.minimap.destroy()
     clearTimeout(this.statusTimer)
     clearTimeout(this.panelTooltipTimer)
     this.cancelMonsterHover()
+    this.monsterPicker.close()
   }
 
   /** Read back through the log in the pane's own rows: the Info layer's stick, a spectator's d-pad. */
@@ -949,6 +994,8 @@ export class Hud {
       this.renderMessages(state, spectating, typed)
       this.editor?.refreshPanels()
     }
+    this.messages.classList.toggle('history-available', !spectating && !panel && ctx.mode === 'command' && !state.messages.more && !state.messages.textCursor && !state.textInput)
+    this.messages.title = this.messages.classList.contains('history-available') ? (isZh() ? '查看消息历史（Ctrl+P）' : 'Message history (Ctrl+P)') : ''
     this.renderMenus(ctx, padKind, menus && device === 'pad' && !spectating)
     // what takes a finger differs from what takes a mouse (styles.css .hud.touch)
     this.root.classList.toggle('touch', device === 'touch')
@@ -1168,8 +1215,12 @@ export class Hud {
     if (disabled) return
     if (minimized) {
       // action_panel.js hide_panel: only the placeholder button that brings it back
-      if (!this.actionPanel.querySelector('.placeholder')) {
-        this.actionPanel.append(h('button', { class: 'placeholder', title: 'Show the action panel', onclick: () => this.hooks.onPanelShow() }, '+'))
+      const title = isZh() ? '显示动作面板' : 'Show the action panel'
+      const placeholder = this.actionPanel.querySelector<HTMLButtonElement>('.placeholder')
+      if (!placeholder) {
+        this.actionPanel.append(h('button', { class: 'placeholder', title, onclick: () => this.hooks.onPanelShow() }, '+'))
+      } else if (placeholder.title !== title) {
+        placeholder.title = title
       }
       return
     }
@@ -1372,15 +1423,17 @@ export class Hud {
    * names the left one in `action_verb`).
    */
   private panelTip(i: number): string {
-    if (i === 0) return 'Left click: minimize<br>Right click: open settings'
-    if (i === 1) return 'Left click: show main menu'
+    if (i === 0) return isZh() ? '左键：最小化<br>右键：打开设置' : 'Left click: minimize<br>Right click: open settings'
+    if (i === 1) return isZh() ? '左键：显示主菜单' : 'Left click: show main menu'
     const item = this.panelItems[i - NUM_RESERVED_BUTTONS]
     if (!item) return ''
-    const verb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
+    const rawVerb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
+    const verb = isZh() && rawVerb ? (ACTION_VERB_ZH[rawVerb] ?? tLabel(rawVerb)) : rawVerb
+    const name = isZh() ? tItem(item.name || '') : (item.name || '')
     return (
-      escapeHtml(item.letter + ' - ' + (item.name || '')) +
-      (verb ? '<br>Left click: ' + escapeHtml(verb) : '') +
-      '<br>Right click: describe'
+      escapeHtml(item.letter + ' - ' + name) +
+      (verb ? (isZh() ? '<br>左键：' : '<br>Left click: ') + escapeHtml(verb) : '') +
+      (isZh() ? '<br>右键：查看详情' : '<br>Right click: describe')
     )
   }
 
@@ -1399,19 +1452,14 @@ export class Hud {
 
   private showMonsterHover(ev: PointerEvent) {
     const element = ev.target
-    if (ev.pointerType === 'touch' || ev.buttons || !(element instanceof HTMLElement)) return
-    const row = element.closest<HTMLElement>('.group')
-    const first = row && this.monsterTargets.get(row)
-    if (!row || !first) return
-    const hoverInRow = this.monsterHover && row.contains(this.monsterHover.anchor) ? this.monsterHover : null
-    // Keep the selected monster while crossing the gap. Entering a row
-    // through its padding selects the same monster as its name does.
-    const anchor = element !== row && this.monsterTargets.has(element) ? element : hoverInRow?.anchor ?? row
-    const target = this.monsterTargets.get(anchor) ?? first
-    if (hoverInRow && sameMonster(hoverInRow.target, target)) {
-      hoverInRow.anchor = anchor
-      hoverInRow.x = ev.clientX
-      hoverInRow.y = ev.clientY
+    if (this.monsterPicker.open || ev.pointerType === 'touch' || ev.buttons || !(element instanceof HTMLElement)) return
+    const anchor = element.closest<HTMLElement>('.group')
+    const target = anchor && this.monsterTargets.get(anchor)
+    if (!anchor || !target) return
+    const current = this.monsterHover
+    if (current?.anchor === anchor && sameMonster(current.target, target)) {
+      current.x = ev.clientX
+      current.y = ev.clientY
       this.placeMonsterTooltip(ev.clientX, ev.clientY)
       return
     }
@@ -1439,7 +1487,7 @@ export class Hud {
       return
     }
     if (active()) {
-      this.monsterTooltip.textContent = 'Loading description…'
+      this.monsterTooltip.textContent = isZh() ? '正在加载描述…' : 'Loading description…'
       this.monsterTooltip.hidden = false
       this.placeMonsterTooltip(hover.x, hover.y)
     }
@@ -1482,17 +1530,17 @@ export class Hud {
    * The WebTiles monster list, as monster_list.js `update` draws it: the
    * visible monsters sorted and grouped (`monsterGroups`), at most five rows,
    * the "something invisible" description first when the server sent one,
-   * each row a strip of up to six sprites drawn with the cell renderer (so
-   * every badge the map cell carries is on the thumbnail too), the glyph-mode
-   * health box, then the name (or "3 jackals") in its attitude and threat
-   * colours; an ellipsis on the last row when rows were cut.
+   * one representative portrait per row and a picker for repeated monsters,
+   * with an ellipsis on the final row when there are more groups.
    */
   private renderMonsters(scene: Scene, state: GameState, gd: Gamedata | null, canInspect: boolean) {
+    if (this.monsters.hidden || !canInspect) this.monsterPicker.close()
     if (this.monsters.hidden) return
     if (!canInspect) this.cancelMonsterHover()
     const compact = this.mobile?.portrait ?? false
     const { minibarStyle, minibarPosition } = this.minibarAppearance
-    const pre = [scene.revision, state.rev.any, gd, canInspect, compact, minibarStyle, minibarPosition]
+    const lang = getLang()
+    const pre = [scene.revision, state.rev.any, gd, canInspect, compact, minibarStyle, minibarPosition, lang]
     if (!changed(this.monstersPre, pre)) return
     this.monstersPre = pre
     const groups = monsterGroups(scene)
@@ -1503,6 +1551,7 @@ export class Hud {
     const vs = typeof o.tile_viewport_scale === 'number' && o.tile_viewport_scale > 0 ? o.tile_viewport_scale : 100
     const w = Math.max(16, Math.min(compact ? PORTRAIT_MONSTER_CELL : 64, Math.round((px * vs) / 100)))
     const key = JSON.stringify([
+      lang,
       invis,
       canInspect,
       mode,
@@ -1514,10 +1563,12 @@ export class Hud {
       o.tile_filter_scaling,
       gd?.version,
       state.rev.map,
-      groups.map((g) => g.map((m) => [m.x, m.y, (m.ref as Monster).id, m.name, m.damage, m.attitude, m.threat])),
+      groups.map((g) => g.map((m) => [m.x, m.y, (m.ref as Monster).id, m.name, (m.ref as Monster).plural, m.damage, m.attitude, m.threat])),
     ])
     if (key === this.monstersKey) return
     this.monstersKey = key
+    this.monsterPicker.close()
+    const mapRevision = state.rev.map
     let rows = Math.min(groups.length, MONSTER_LIST_MAX_ROWS)
     if (invis) rows++
     let i = 0
@@ -1527,81 +1578,72 @@ export class Hud {
       if (!row) {
         // monster_list.js: <span class='group'><canvas class='picture'><span class='health'><span class='name'>
         const canvas = h('canvas', { class: 'picture' })
-        const controls = h('div', { class: 'portrait-actions', hidden: true })
+        const button = h('button', { class: 'monster-inspect', type: 'button', hidden: true })
         const health = h('span', { class: 'health' })
         const name = h('span', { class: 'name' })
-        const node = h('div', { class: 'group' }, h('div', { class: 'monster-portraits' }, canvas, controls), health, name)
+        const node = h('div', { class: 'group' }, canvas, health, name, button)
         node.addEventListener('pointerleave', () => {
           if (this.monsterHover && node.contains(this.monsterHover.anchor)) this.cancelMonsterHover()
         })
         const r2d = new Render2d({ mode: 'tiles', cellSize: w })
         r2d.mount(canvas)
-        row = { node, canvas, portraitActions: controls, r2d, health, name, ellipsis: null }
+        row = { node, canvas, button, r2d, health, name, ellipsis: null }
         this.monsterRows.push(row)
         this.monsters.append(node)
       }
       row.name.className = 'name'
       this.monsterTargets.delete(row.node)
-      this.monsterTargets.delete(row.name)
+      row.button.hidden = true
+      row.button.onclick = null
+      row.button.removeAttribute('aria-expanded')
       row.health.style.display = 'none'
       if (invis && i === 0) {
         // monster_list.js: the unseen-invisible tile and the description in magenta
-        this.sizeRow(row, w, 1)
+        this.sizeRow(row, w)
         row.r2d.clear()
         if (gd) {
           row.r2d.setTiles(gd)
           const id = gd.main.id('UNSEEN_INVISIBLE')
           if (id !== undefined) row.r2d.drawTiles([id], 0, 0, w)
         }
-        row.name.innerHTML = formattedStringToHtml('<magenta>' + invis + '</magenta>')
+        row.name.innerHTML = formattedStringToHtml('<magenta>' + formattedLabel(invis, t) + '</magenta>')
         row.name.classList.add('invisible-desc')
-        row.portraitActions.hidden = true
         row.ellipsis?.remove()
         row.ellipsis = null
         continue
       }
-      const shown = Math.min(group.length, MONSTER_LIST_MAX_SPRITES)
-      this.sizeRow(row, w, shown)
+      const first = group[0]
+      const mon = first.ref as Monster
+      const label = monsterGroupLabel(mon.name, mon.plural, group.length)
+      this.sizeRow(row, w)
       row.r2d.setOptions({ cellSize: w, mode, filterScaling: o.tile_filter_scaling === true, glyphFont: rcFont(o.glyph_mode_font), minibarStyle, minibarPosition })
       if (gd) row.r2d.setTiles(gd)
       row.r2d.setScene(scene)
       row.r2d.clear()
-      row.portraitActions.hidden = !canInspect
-      for (let j = 0; j < shown; j++) {
-        const { x, y, ref } = group[j]
-        row.r2d.renderCell(x, y, j * w, 0, w)
-        if (!canInspect) continue
-        const monster = ref as Monster
-        let button = row.portraitActions.children[j] as HTMLButtonElement | undefined
-        if (!button) {
-          button = h('button', { class: 'monster-inspect', type: 'button' })
-          row.portraitActions.append(button)
-        }
-        const label = 'Inspect ' + monster.name + (group.length > 1 ? ` (${j + 1} of ${group.length})` : '')
-        button.setAttribute('aria-label', label)
-        this.monsterTargets.set(button, group[j])
-        button.onclick = () => {
-          this.cancelMonsterHover()
-          this.hooks.onInspectMonster(x, y, monster)
-        }
-      }
-      while (row.portraitActions.children.length > shown) row.portraitActions.lastElementChild!.remove()
-      const first = group[0]
-      const mon = first.ref as Monster
+      row.r2d.renderCell(first.x, first.y, 0, 0, w)
       if (canInspect) {
+        const button = row.button
+        const multiple = group.length > 1
+        const inspect = (item: Billboard) => this.hooks.onInspectMonster(item.x, item.y, item.ref as Monster)
+        button.hidden = false
+        button.setAttribute('aria-label', multiple ? monsterPickerLabel(label) : monsterInspectLabel(mon.name, 0, 1))
+        if (multiple) button.setAttribute('aria-expanded', 'false')
         this.monsterTargets.set(row.node, first)
-        this.monsterTargets.set(row.name, first)
-      }
-      if (group.length === 1) {
-        row.name.textContent = mon.name
-        if (mode === 'glyphs') {
-          // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
-          row.health.className = (first.damage || 'uninjured') + ' health'
-          row.health.style.width = w + 'px'
-          row.health.style.height = w + 'px'
-          row.health.style.display = ''
+        button.onclick = () => {
+          if (state.rev.map !== mapRevision) return
+          this.cancelMonsterHover()
+          if (multiple) this.monsterPicker.toggle(button, label, group, tile => gd?.icons.name(tile), inspect, this.host?.insets)
+          else inspect(first)
         }
-      } else row.name.textContent = group.length + ' ' + (mon.plural || mon.name)
+      }
+      row.name.textContent = label
+      if (group.length === 1 && mode === 'glyphs') {
+        // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
+        row.health.className = (first.damage || 'uninjured') + ' health'
+        row.health.style.width = w + 'px'
+        row.health.style.height = w + 'px'
+        row.health.style.display = ''
+      }
       row.name.classList.add(first.attitude || 'hostile')
       row.name.classList.add(first.threat || 'easy')
       if (i === rows - 1 && rows < groups.length + (invis ? 1 : 0)) {
@@ -1620,14 +1662,10 @@ export class Hud {
     if (hover && (!hover.anchor.isConnected || !sameMonster(hover.target, this.monsterTargets.get(hover.anchor)))) this.cancelMonsterHover()
   }
 
-  private sizeRow(row: MonsterRow, w: number, sprites: number) {
+  private sizeRow(row: MonsterRow, w: number) {
     const dpr = window.devicePixelRatio || 1
-    const width = w * Math.max(1, sprites)
-    if (row.canvas.width !== Math.floor(width * dpr) || row.canvas.height !== Math.floor(w * dpr)) {
-      row.r2d.resize(width, w, dpr)
-      row.canvas.style.width = width + 'px'
-      row.canvas.style.height = w + 'px'
-    }
+    if (row.canvas.width !== Math.floor(w * dpr) || row.canvas.height !== Math.floor(w * dpr)) row.r2d.resize(w, w, dpr)
+    row.canvas.style.width = row.canvas.style.height = w + 'px'
   }
 
   private renderMinimap(scene: Scene, state: GameState) {
@@ -1702,11 +1740,10 @@ export class Hud {
    * cannot dismiss it, so its pane takes no click.
    */
   private renderMessages(state: GameState, spectating: boolean, typed?: string) {
-    if (!this.cells) return
-    const area = this.cells.messages
     const mobile = this.mobile
-    const rows = mobile ? mobile.lines - Number(state.messages.more) : area.h - 1
-    const pane = paneRows(state.messages, rows, mobile?.messageCols ?? area.w, this.logOffset, typed)
+    const reserveMore = state.messages.more || (!mobile && this.messageRows > 1)
+    const rows = Math.max(0, this.messageRows - Number(reserveMore))
+    const pane = paneRows(state.messages, rows, this.messageCols, this.logOffset, typed)
     this.logOffset = pane.offset
     const lines = mobile && !mobile.portrait ? pane.lines.filter(row => row.length) : pane.lines
     replace(this.messages, ...lines.map(r => paintRow(r)), paintRow(pane.more, 'line more'))
@@ -1907,6 +1944,10 @@ export class Hud {
     const wasSplit = this.touchbar.classList.contains('split')
     const changedRunDirections = this.touchRunDirections !== deck
     this.touchRunDirections = deck
+    const battlemage = deck && this.shortcuts.arrangement === 'pair' &&
+      slots.slice(0, 6).join(',') === 'gear,CMD_WAIT,CMD_LOOK_AROUND,interact,CMD_EXPLORE,CMD_AUTOFIGHT'
+    this.touchbar.classList.toggle('battle-mage', battlemage)
+    this.spellbar.classList.toggle('battle-mage', battlemage)
     this.touchbar.classList.toggle('command-deck', deck || !!fireHome)
     this.touchbar.classList.toggle('split', !!split)
     this.touchbar.classList.toggle('context-controls', !split)
@@ -1948,6 +1989,8 @@ export class Hud {
         column = col <= 3 ? col + actionColumns + 1 : col - 4
       }
       el.style.gridArea = `${row} / ${column} / span ${rows} / span ${cols}`
+      // A map or targeting button may reuse the previous shortcut's node.
+      if (!deck && el.hasAttribute('data-command')) delete el.dataset.command
       el.classList.toggle('movement', hasCompass && col <= 3)
       el.classList.toggle('primary-slot', rows > 1)
       last = el
@@ -1968,7 +2011,7 @@ export class Hud {
         positions.forEach(({ index, row, col, size }) => {
           const cell = SLOT_CELLS[index]
           byCell.set(cell, shortcutLabel(slots[index], cell, byCell, this.shortcuts.holds?.[index]))
-          place([cell], row, 4 + col, size, size)
+          place([cell], row, 4 + col, size, size).dataset.command = slots[index]
         })
       } else if (fire) {
         // Grow around the configured Fire shortcut so its original tile stays under the finger.
@@ -2017,7 +2060,7 @@ export class Hud {
       const layout = touchMenuLayout(actions, columns, menuCompass, more)
       this.touchbar.style.setProperty('--menu-columns', String(columns))
       this.touchbar.style.setProperty('--menu-rows', String(layout.rows))
-      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--tb-h) '.repeat(Math.max(0, layout.rows - 3)))
+      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--control-cell) '.repeat(Math.max(0, layout.rows - 3)))
       const cellRows: readonly (readonly TouchCell[])[] = TOUCH_CELLS
       for (const { label, row, col, width, height } of layout.places) {
         const cells = label.span ? cellRows.find(cells => cells.includes(label.cell)) : undefined
@@ -2057,7 +2100,7 @@ export class Hud {
     const press = this.touchPointers.get(btn)
     if (!press) return
     this.touchPointers.delete(btn)
-    btn.classList.remove('down', 'hold-pending')
+    btn.classList.remove('down', 'hold-pending', 'hold-complete')
     if (btn.hasPointerCapture(press.pointer)) btn.releasePointerCapture(press.pointer)
     if (!press.hold) {
       this.pressTouch(btn.dataset.b!, false, cancelled)
@@ -2085,15 +2128,30 @@ export class Hud {
     const timer = setTimeout(() => {
       if (!press.hold) return
       press.hold.fired = true
+      btn.classList.add('hold-complete')
       run()
     }, HOLD_MS)
     press.hold = { tap, run, deadline, timer, fired: false }
   }
 
   private listenForTouchRelease(btn: HTMLElement) {
+    // Keep the original direction through thumb jitter. Cancel a deliberate
+    // slide before the timer can turn a missed tap into a run.
+    const slidOff = (ev: PointerEvent) => {
+      const press = this.touchPointers.get(btn)
+      if (ev.pointerType !== 'touch' || !press || press.pointer !== ev.pointerId || !press.hold || press.hold.fired) return false
+      const r = btn.getBoundingClientRect()
+      if (!r.width || !r.height) return false
+      const tolerance = 7
+      return ev.clientX < r.left - tolerance || ev.clientX > r.right + tolerance ||
+        ev.clientY < r.top - tolerance || ev.clientY > r.bottom + tolerance
+    }
+    btn.addEventListener('pointermove', ev => {
+      if (slidOff(ev)) this.releaseTouchButton(btn, true)
+    })
     const up = (ev: PointerEvent) => {
       if (this.touchPointers.get(btn)?.pointer !== ev.pointerId) return
-      this.releaseTouchButton(btn, ev.type !== 'pointerup')
+      this.releaseTouchButton(btn, ev.type !== 'pointerup' || slidOff(ev))
     }
     btn.addEventListener('pointerup', up)
     btn.addEventListener('pointercancel', up)
@@ -2196,7 +2254,7 @@ export class Hud {
       const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
       const ring = h('div', { class: 'touch-ring' })
       const caption = h('div', { class: map ? 'touch-caption' : 'touch-caption over-stats' }, icon,
-        h('span', null, map ? 'Tap for the level map' : 'Tap for innate abilities'))
+        h('span', null, map ? (isZh() ? '点击打开楼层地图' : 'Tap for the level map') : (isZh() ? '点击查看固有能力' : 'Tap for innate abilities')))
       this.root.append(ring, caption)
       tip = this.touchTips[lesson] = { ring, caption, key }
     }
@@ -2241,11 +2299,13 @@ export class Hud {
 
   /** One prompt: the button's glyph, the label, and the hold's label under it when there is one. Inert to a press: the view answers, not the prompt. */
   private chip(l: BindingLabel, key: string, padKind: PadKind): HTMLElement {
+    const caption = controlText(l.label)
+    const hold = l.hold && controlText(l.hold)
     const chip = h(
       'span',
-      { class: 'chip ' + l.button + (l.hold ? ' has-hold' : '') + (l.teaching ? ' teaching' : '') + (l.fresh ? ' fresh' : ''), title: glyphName(l.button, padKind) + (l.hold ? ': ' + formattedStringToText(l.label) + ', hold for ' + formattedStringToText(l.hold) : ''), onclick: l.teaching ? undefined : () => this.hooks.onBarAction(l.action) },
+      { class: 'chip ' + l.button + (l.hold ? ' has-hold' : '') + (l.teaching ? ' teaching' : '') + (l.fresh ? ' fresh' : ''), title: glyphName(l.button, padKind) + (hold ? ': ' + formattedStringToText(caption) + (isZh() ? '，长按以' : ', hold for ') + formattedStringToText(hold) : ''), onclick: l.teaching ? undefined : () => this.hooks.onBarAction(l.action) },
       h('span', { class: 'key' }, glyph(l.button, padKind)),
-      h('span', { class: 'text' }, label(l.label), l.hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), h('span', { html: formattedStringToHtml(l.hold) })) : null),
+      h('span', { class: 'text' }, label(caption), hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), h('span', { html: formattedStringToHtml(hold) })) : null),
     )
     chip.dataset.k = key
     return chip
@@ -2359,18 +2419,49 @@ const TOUCH_ART = 26
 const TOUCH_CAPTION_PX = 18
 /** where that inside starts in the art's 32px cell: the art's offset 2 and the frame's 1 */
 const TOUCH_ART_INSET = 3
+const ACTION_VERB_ZH: Record<string, string> = {
+  quaff: '饮用', read: '阅读', evoke: '启动', throw: '投掷', wield: '装备', wear: '穿戴',
+  'put on': '佩戴', remove: '卸下', 'take off': '脱下', drop: '丢弃', use: '使用',
+  zap: '发射', invoke: '祈唤', cast: '施放', fire: '射击', equip: '装备', unequip: '卸下',
+}
+
 /**
- * the longest caption kept to one line under its picture, shrunk to fit (Leave dungeon, Wait [Rest]); a longer one
- * with a space in it takes two lines (hud.ts fillTouchButton)
+ * Display width of a touch caption in Latin `ch` units: wide CJK glyphs take
+ * ~1.7× a Latin character in the proportional UI font, rounded up.
+ */
+function touchTextCols(text: string): number {
+  let narrow = 0
+  let wide = 0
+  for (const ch of text) {
+    if (rowLength([{ text: ch }]) === 2) wide++
+    else narrow++
+  }
+  return narrow + Math.ceil(wide * 1.7)
+}
+
+/** the longest caption kept to one line under its picture, shrunk to fit (Leave dungeon, Wait [Rest]); a longer one
+ * with a space in it (or a long CJK label) takes two lines (hud.ts fillTouchButton)
  */
 const TOUCH_CAPTION_CHARS = 13
 
-/** the longer line of `text` broken at the space that splits it most evenly, as `text-wrap: balance` breaks it */
+/** the longer line of `text` broken at the space (or CJK midpoint) that splits it most evenly, as `text-wrap: balance` breaks it */
 function longerHalf(text: string, at = ' '): number {
-  let best = text.length
+  let best = touchTextCols(text)
   // a line broken at a space loses the space; one broken after a `|` keeps it
   const kept = at === ' ' ? 0 : 1
-  for (let i = text.indexOf(at); i >= 0; i = text.indexOf(at, i + 1)) best = Math.min(best, Math.max(i + kept, text.length - i - 1))
+  let found = false
+  for (let i = text.indexOf(at); i >= 0; i = text.indexOf(at, i + 1)) {
+    found = true
+    best = Math.min(best, Math.max(touchTextCols(text.slice(0, i + kept)), touchTextCols(text.slice(i + 1))))
+  }
+  if (!found && at === ' ') {
+    const chars = Array.from(text)
+    if (chars.some(ch => rowLength([{ text: ch }]) === 2)) {
+      for (let i = 1; i < chars.length; i++) {
+        best = Math.min(best, Math.max(touchTextCols(chars.slice(0, i).join('')), touchTextCols(chars.slice(i).join(''))))
+      }
+    }
+  }
   return best
 }
 
@@ -2410,14 +2501,27 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
       ? h('span', { class: 'keycap', html: l.keycapHtml })
       : h('span', { class: 'keycap' }, h('span', { class: 'bracket' }, '['), l.keycap!, h('span', { class: 'bracket' }, ']'))
   // a tap-or-hold one names both on the one line, the hold in brackets: Wait [Rest]
-  const caption = split ? l.label : TOUCH_MENU_NAVIGATION[covers[0]] ?? l.label
-  const words = l.hold && !split ? caption + ' [' + l.hold + ']' : caption
+  const rawCaption = split ? l.label : TOUCH_MENU_NAVIGATION[covers[0]] ?? l.label
+  const localizeTouchPart = (part: string) => {
+    const ui = tLabel(part)
+    if (ui !== part) return ui
+    const control = controlText(part)
+    if (control !== part) return control
+    const lower = part.toLowerCase()
+    const translated = t(lower)
+    return translated === lower ? part : translated
+  }
+  const caption = isZh() ? rawCaption.split('|').map(localizeTouchPart).join('|') : rawCaption
+  const hold = isZh() && l.hold ? localizeTouchPart(l.hold) : l.hold
+  const words = hold && !split ? caption + ' [' + hold + ']' : caption
   const text = formattedStringToText(words)
+  const textCols = touchTextCols(text)
+  const hasCjk = textCols !== text.length
   // Contextual labels may use the icon's space for a second line. Shortcuts
   // and travel actions keep their sprite.
-  const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
+  const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && textCols > TOUCH_CAPTION_CHARS && (text.includes(' ') || hasCjk || (!!l.choices && text.includes('|')))
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
-  const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
+  const pressed = ['down', 'hold-pending', 'hold-complete'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
   btn.classList.toggle('has-choices', !!l.selectedChoice)
   btn.setAttribute('aria-label', formattedStringToText(caption))
@@ -2427,24 +2531,38 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   btn.classList.toggle('item-interaction', pickupArt && !!icon)
   if (l.holdShortcut) btn.dataset.holdShortcut = l.holdShortcut
   else delete btn.dataset.holdShortcut
-  const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]
+  const shownHtml = isZh() && l.labelHtml ? l.labelHtml.split('|').map(part => {
+    const wordBreak = part.startsWith('<wbr>') ? '<wbr>' : ''
+    // labelHtml can include a presentation <span> around the active word.
+    // Strip that wrapper before reading the source text so formatting markup
+    // is not mistaken for visible caption text by the colour-tag helper.
+    const rendered = formattedStringToText(part.slice(wordBreak.length).replace(/<\/?span\b[^>]*>/gi, ''))
+    const localized = localizeTouchPart(rendered)
+    if (localized === rendered) return part
+    const colour = /class="([^"]+)"/.exec(part)?.[1]
+    return wordBreak + (colour ? `<span class="${colour}">${escapeHtml(localized)}</span>` : escapeHtml(localized))
+  }).join('|') : l.labelHtml
+  const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : shownHtml ? h('span', { class: 'label', html: shownHtml }) : label(words)]
   if (split && l.hold) {
-    btn.setAttribute('aria-description', 'Hold for ' + l.hold)
-    const holdText = examine ? 'Hold' : l.holdShortcut === 'level-items' ? 'Hold for level items' : 'Hold ' + l.hold
+    btn.setAttribute('aria-description', (isZh() ? '长按以' : 'Hold for ') + hold)
+    const holdText = isZh() ? (examine ? '长按' : '长按' + hold) : examine ? 'Hold' : l.holdShortcut === 'level-items' ? 'Hold for level items' : 'Hold ' + l.hold
     const holdIcon = examine ? (touchArt(gd, 'CMD_LOOKUP_HELP', undefined) ?? touchShortcutIcon('CMD_LOOK_AROUND')) : null
     if (holdIcon) {
       holdIcon.classList.remove('tile')
       holdIcon.classList.add('hold-icon')
       holdIcon.setAttribute('aria-hidden', 'true')
     }
-    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText, holdIcon))
-  } else if (l.selectedChoice) btn.setAttribute('aria-description', 'Selected: ' + l.selectedChoice)
+    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(touchTextCols(holdText)) } }, holdText, holdIcon))
+  } else if (l.selectedChoice) btn.setAttribute('aria-description', (isZh() ? '已选：' : 'Selected: ') + controlText(l.selectedChoice))
   else btn.removeAttribute('aria-description')
   btn.replaceChildren(...parts.filter((n): n is Element => n !== null))
   // sized by its length to keep to its one line, or by its longer line of two (styles.css .tb.has-icon .label, .tb.long .label)
-  btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : text.length))
+  btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : textCols))
   if (!split) {
-    const longestWord = text.split(/[\s|/]+/).reduce((longest, word) => Math.max(longest, word.length), 1)
+    const longestWord = text.split(/[\s|/]+/).reduce((longest, word) => {
+      const cols = touchTextCols(word)
+      return Math.max(longest, cols > word.length ? Math.min(cols, longerHalf(word)) : cols)
+    }, 1)
     btn.style.setProperty('--word-chars', String(longestWord))
   }
 }
@@ -2471,8 +2589,9 @@ function fillIdleTouchButton(el: HTMLElement, cell: TouchCell, idle: TouchIcon &
   const icon = arrow !== undefined ? touchArrow(arrow) : keyed ? h('span', { class: 'keycap' }, idle.keycap!) : touchPicture(gd, idle)
   el.className = 'tb idle at-' + cell + (icon ? ' has-icon' : '') + (keyed ? ' has-keycap' : '')
   el.removeAttribute('aria-description')
-  replace(el, icon, arrow !== undefined ? null : label(idle.label))
-  el.style.setProperty('--chars', String(idle.label.length))
+  const caption = controlText(idle.label)
+  replace(el, icon, arrow !== undefined ? null : label(caption))
+  el.style.setProperty('--chars', String(touchTextCols(caption)))
 }
 
 /**

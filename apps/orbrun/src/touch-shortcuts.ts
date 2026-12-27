@@ -118,6 +118,11 @@ export const BUILTIN_PRESETS: readonly TouchPreset[] = [
     holds: { 2: 'CMD_MEMORISE_SPELL' },
   },
   {
+    name: 'Battlemage',
+    ...pairedLayout(['gear', 'CMD_WAIT', 'CMD_LOOK_AROUND', 'interact', 'CMD_EXPLORE', 'CMD_AUTOFIGHT']),
+    holds: { 1: 'CMD_REST' },
+  },
+  {
     name: 'Ranged',
     ...pairedLayout(['CMD_DISPLAY_SKILLS', 'gear', 'quiver', 'CMD_FIRE', 'CMD_EXPLORE', 'CMD_AUTOFIRE']),
     holds: { 3: 'CMD_FIRE_ITEM_NO_QUIVER' },

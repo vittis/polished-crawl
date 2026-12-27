@@ -55,7 +55,7 @@ export type Feature =
    */
   | { type: 'stairs'; dir: 'up' | 'down'; branch?: boolean; exit?: boolean }
   | { type: 'hatch'; dir: 'up' | 'down' }
-  | { type: 'door'; state: 'open' | 'closed' | 'runed' | 'sealed' }
+  | { type: 'door'; state: 'open' | 'closed' | 'runed' | 'sealed'; broken?: true }
   | { type: 'altar'; god?: string }
   | { type: 'shop' }
   | { type: 'fountain'; kind: string }

@@ -1,5 +1,7 @@
 import { h } from './dom'
 import type { PadEvent } from './gamepad'
+import { isZh } from './i18n'
+import { shellText as tr } from './i18n/shell'
 
 /** Shared document dialog. The home DOM survives; native inert isolates all background input. */
 export class MenuModal {
@@ -10,9 +12,10 @@ export class MenuModal {
   private disposed = false
 
   constructor(host: HTMLElement, title: string, content: HTMLElement, private close: () => void) {
-    const heading = h('h2', { id: 'menu-modal-title' }, title)
-    const button = h('button', { type: 'button', 'aria-label': 'Close ' + title, onclick: close }, '×')
-    this.body = h('div', { class: 'menu-modal-body', tabindex: 0, 'aria-label': title + ' content' }, content)
+    const label = tr(title)
+    const heading = h('h2', { id: 'menu-modal-title' }, label)
+    const button = h('button', { type: 'button', 'aria-label': isZh() ? `关闭${label}` : 'Close ' + title, onclick: close }, '×')
+    this.body = h('div', { class: 'menu-modal-body', tabindex: 0, 'aria-label': isZh() ? `${label}正文` : title + ' content' }, content)
     this.el = h('dialog', { class: 'menu-modal', 'aria-labelledby': heading.id }, h('header', null, heading, button), this.body)
     this.background = Array.from(host.children) as HTMLElement[]
     this.background.forEach(el => { el.inert = true })

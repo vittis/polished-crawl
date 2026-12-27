@@ -62,6 +62,8 @@ for (const { name, viewport, swapped } of [
       await expectMenuArrows()
       const bounds = (await button('Close').boundingBox())!
       const select = (await button('Select').boundingBox())!
+      expect(bounds.width).toBeCloseTo(bounds.height, 1)
+      expect(select.width).toBeCloseTo(select.height, 1)
       expect(select.width).toBeGreaterThan(2 * bounds.width)
       expect(select.height).toBeGreaterThan(2 * bounds.height)
       if (swapped) expect(bounds.x + bounds.width).toBeLessThan(playCompass.left.left)
@@ -361,11 +363,18 @@ test.describe('dungeon view on touch screens', () => {
         const { projectCell } = window.__orbrunMapLifecycle
         return [projectCell(11 - 8.5, 5 - 8.5)!, projectCell(11 + 8.5, 5 + 8.5)!]
       })
-      expect(northwest.x).toBeGreaterThanOrEqual(-projectionTolerance)
-      expect(northwest.y).toBeGreaterThanOrEqual(-projectionTolerance)
-      expect(southeast.x).toBeLessThanOrEqual(width + projectionTolerance)
-      expect(southeast.y).toBeLessThanOrEqual(height + projectionTolerance)
+      // Top-down rendering snaps the grid origin to the nearest backing pixel.
+      const edgeTolerance = flat ? Math.max(width, height) / 2 / Math.min(
+        await canvas.evaluate(el => (el as HTMLCanvasElement).width),
+        await canvas.evaluate(el => (el as HTMLCanvasElement).height),
+      ) + projectionTolerance : projectionTolerance
+      expect(northwest.x).toBeGreaterThanOrEqual(-edgeTolerance)
+      expect(northwest.y).toBeGreaterThanOrEqual(-edgeTolerance)
+      expect(southeast.x).toBeLessThanOrEqual(width + edgeTolerance)
+      expect(southeast.y).toBeLessThanOrEqual(height + edgeTolerance)
       const xSpan = southeast.x - northwest.x, ySpan = southeast.y - northwest.y
+      expect(xSpan).toBeLessThanOrEqual(width + projectionTolerance)
+      expect(ySpan).toBeLessThanOrEqual(height + projectionTolerance)
       if (flat) expect(xSpan).toBeCloseTo(ySpan, 6)
       else expect(ySpan).toBeLessThan(xSpan)
     }
@@ -1608,30 +1617,35 @@ test.describe('touch layout editor', () => {
     expect(await sent()).toEqual([rest])
   })
 
-  test('defaults to taller controls only when portrait has room and preserves a saved height', smoke, async ({ page }) => {
+  test('fits square controls by default and preserves a saved height limit', smoke, async ({ page }) => {
     await page.goto('/testbed/map-lifecycle.html?preview-touch')
     const compass = page.locator('.touchbar.split').getByRole('button', { name: 'Northwest', exact: true })
-    const rowHeight = () => compass.boundingBox().then(box => box?.height)
     const tall = { width: 390, height: 735 }
-    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+    const size = async () => {
+      const box = (await compass.boundingBox())!
+      expect(box.width).toBeCloseTo(box.height, 1)
+      return box.height
+    }
+    const auto = await size()
+    expect(auto).toBeGreaterThan(44)
     for (const viewport of [{ width: 320, height: 560 }, { width: 944, height: 735 }]) {
       await page.setViewportSize(viewport)
-      await expect.poll(rowHeight).toBe(44)
+      await expect.poll(size).toBeLessThanOrEqual(44)
     }
     await page.setViewportSize(tall)
-    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+    await expect.poll(size).toBeCloseTo(auto, 1)
     await openHudSettings(page)
     const height = page.getByRole('slider', { name: 'Button height', exact: true })
     await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
     await height.press('ArrowRight')
     await expect(height).toHaveAttribute('aria-valuetext', '100%')
     await page.reload()
-    await expect.poll(rowHeight).toBe(44)
+    await expect.poll(size).toBe(44)
     await openHudSettings(page)
     await page.getByRole('button', { name: 'Reset Button height to default' }).click()
     await expect(height).toHaveAttribute('aria-valuetext', 'Auto')
     await page.reload()
-    await expect.poll(rowHeight).toBeCloseTo(44 * 1.4, 1)
+    await expect.poll(size).toBeCloseTo(auto, 1)
   })
 
   test('maximum control height persists and the size preview matches the deck in both orientations', async ({ page }) => {
@@ -1648,10 +1662,14 @@ test.describe('touch layout editor', () => {
       await page.setViewportSize(viewport)
       if (viewport.width > viewport.height) await expect(controls).toHaveClass(/landscape/)
       const short = viewport.height === 240
-      await expect.poll(async () => (await button('Northwest').boundingBox())?.height).toBe(short ? 44 : 88)
+      await expect(button('Northwest')).toBeVisible()
       const compass = (await button('Northwest').boundingBox())!
       const skills = (await button('Skills').boundingBox())!
       const fight = (await button('Fight').boundingBox())!
+      expect(compass.height).toBeLessThanOrEqual(short ? 44 : 88)
+      expect(compass.width).toBeCloseTo(compass.height, 1)
+      expect(skills.width).toBeCloseTo(skills.height, 1)
+      expect(fight.width).toBeCloseTo(fight.height, 1)
       expect(skills.height).toBe(compass.height)
       expect(skills.y).toBe(compass.y)
       expect(fight.height).toBe(2 * skills.height + 4)
@@ -1732,10 +1750,11 @@ test.describe('touch layout editor', () => {
     const slider = (name: string) => dialog.getByRole('slider', { name, exact: true })
     const openSize = async () => { await edit.tap(); await size.tap() }
     const close = () => dialog.getByRole('button', { name: 'Close layout editor' }).tap()
-    const widths = async () => {
-      const rect = async (name: string) => (await controls.getByRole('button', { name, exact: true }).boundingBox())!
-      const nw = await rect('Northwest'), ne = await rect('Northeast'), skills = await rect('Skills'), examine = await rect('Examine')
-      return { movement: ne.x + ne.width - nw.x, actions: examine.x + examine.width - skills.x }
+    const checkSquares = async () => {
+      for (const name of ['Northwest', 'Skills', 'Fight']) {
+        const box = (await controls.getByRole('button', { name, exact: true }).boundingBox())!
+        expect(box.width).toBeCloseTo(box.height, 1)
+      }
     }
     await openSize()
     for (const name of [movement, actions]) await expect(slider(name)).toHaveAttribute('aria-valuetext', 'Auto')
@@ -1746,16 +1765,13 @@ test.describe('touch layout editor', () => {
     await slider(height).fill('27')
     await expect(dialog.getByText('Movement · 60%', { exact: true })).toBeVisible()
     await close()
-    await expect.poll(async () => { const w = await widths(); return w.movement / w.actions }).toBeCloseTo(1.5, 2)
+    await checkSquares()
     await page.setViewportSize({ width: 844, height: 390 })
     await expect(controls).toHaveClass(/landscape/)
-    const before = await widths()
     await openSize()
     await slider(movement).fill('52')
     await close()
-    const moved = await widths()
-    expect(moved.movement).toBeGreaterThan(before.movement)
-    expect(moved.actions).toBeCloseTo(before.actions, 2)
+    await checkSquares()
     await openTouchHudSettings(page)
     const settings = page.getByRole('dialog', { name: 'Interface settings' })
     const actionWidth = settings.getByRole('slider', { name: actions, exact: true })
@@ -1767,9 +1783,7 @@ test.describe('touch layout editor', () => {
     await settings.getByRole('button', { name: height + ' next', exact: true }).tap()
     await expect(buttonHeight).toHaveAttribute('aria-valuetext', '127%')
     await page.reload()
-    const resized = await widths()
-    expect(resized.movement).toBeCloseTo(moved.movement, 2)
-    expect(resized.actions).toBeGreaterThan(moved.actions)
+    await checkSquares()
     await openSize()
     await expect(slider(movement)).toHaveAttribute('aria-valuetext', '52%')
     await expect(slider(actions)).toHaveAttribute('aria-valuetext', '35%')
@@ -2449,7 +2463,7 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
         for (const name of [...commands, 'Wait', 'Northwest', 'Northeast', 'Southwest', 'Southeast']) {
           const target = (await button(name).boundingBox())!
           expect(target.width, name).toBeGreaterThanOrEqual(width < 350 ? 38 : 44)
-          expect(target.height, name).toBeGreaterThanOrEqual(44)
+          expect(target.height, name).toBeGreaterThanOrEqual(width < 350 ? 38 : 44)
           expect(target.x, name).toBeGreaterThanOrEqual(insets.left)
           expect(target.x + target.width, name).toBeLessThanOrEqual(width - insets.right)
           expect(target.y + target.height, name).toBeLessThanOrEqual(height - insets.bottom)
@@ -2470,7 +2484,9 @@ for (const orientation of ['portrait', 'landscape', 'wide-landscape'] as const) 
       const primary = await Promise.all(['Explore', 'Fight'].map(name => button(name).boundingBox()))
       expect(upper.every(box => box && box.y === upper[0]?.y)).toBe(true)
       expect(primary.every(box => box && box.y > upper[0]!.y && box.height >= 2 * upper[0]!.height && box.width >= 2 * upper[0]!.width)).toBe(true)
-      expect((await button('Wait').boundingBox())!.height).toBeCloseTo(portrait ? 44 * 1.4 : 44, 1)
+      const wait = (await button('Wait').boundingBox())!
+      expect(wait.width).toBeCloseTo(wait.height, 1)
+      expect(wait.height).toBeLessThanOrEqual(portrait ? 44 * 1.4 : 44)
       if (wide) {
         const expand = page.getByTitle('Show the action panel')
         await expand.tap()

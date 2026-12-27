@@ -15,7 +15,9 @@ export class AudioController {
   private generation = 0
   private playback = 0
   private operation?: AbortController
+  private downloadSignal?: AbortSignal
   private loaded?: StoredPack
+  private installed?: AudioStatus
   private restored = false
   private matching = false
   private messages: { message: FreshMessage; at: number }[] = []
@@ -48,7 +50,7 @@ export class AudioController {
   private error(error: unknown) {
     this.publish({ ...this.status, busy: false, message: error instanceof Error ? error.message : 'Audio unavailable' })
   }
-  private unlock() { void this.mixer.unlock().catch(error => this.error(error)) }
+  private unlock() { void this.mixer.unlock().catch(error => { if (!this.status.busy) this.error(error) }) }
 
   configure(settings: Settings, gesture = false) {
     const wasEnabled = this.settings.audioEnabled
@@ -56,7 +58,7 @@ export class AudioController {
     this.mixer.configure(settings.masterVolume, settings.effectsVolume, settings.singleSoundChannel)
     if (!settings.audioEnabled) {
       this.resetPlayback(); this.mixer.suspend()
-      if (wasEnabled && this.status.busy) this.cancel()
+      if (wasEnabled && this.status.busy) this.cancelLoading()
     } else {
       if (gesture && !document.hidden) this.unlock()
       if (!this.restored && !this.status.busy) void this.restore()
@@ -66,11 +68,16 @@ export class AudioController {
   prepare() { if (!this.restored && !this.status.busy) void this.restore() }
 
   private resetPlayback() { this.playback++; this.messages = []; this.mixer.stop() }
-  private cancel() {
+  private abortLoading() {
     this.generation++
     this.operation?.abort(); this.operation = undefined
+    this.downloadSignal = undefined
+  }
+  private cancel() {
+    this.abortLoading()
     this.worker?.close(); this.worker = undefined
     this.loaded = undefined
+    this.installed = undefined
     this.resetPlayback(); this.mixer.clear()
     this.publish({ busy: false, message: 'Sound loading cancelled. Download or import a pack to try again.' })
   }
@@ -87,43 +94,65 @@ export class AudioController {
   }
 
   async download() {
+    if (this.operation && this.downloadSignal === this.operation.signal) return
     await this.load(async signal => {
-      const blob = await downloadOSP(signal, bytes => { if (!signal.aborted) this.publish({ busy: true, message: `Downloading OSP… ${(bytes / 1_000_000).toFixed(1)} MB` }) })
+      this.downloadSignal = signal
+      this.publish({ busy: true, message: 'Connecting to CNC for the OSP download…' })
+      let last = ''
+      const blob = await downloadOSP(signal, (bytes, size) => {
+        const message = `Downloading OSP… ${(bytes / 1_000_000).toFixed(1)}${size ? ` / ${(size / 1_000_000).toFixed(1)}` : ''} MB`
+        if (!signal.aborted && message !== last) this.publish({ busy: true, message: last = message })
+      })
       return { blob, source: 'osp', name: 'CNC Open Sound Pack', hash: await packHash(blob) }
     }, true)
   }
+
+  cancelLoading() {
+    if (!this.status.busy) return
+    this.abortLoading()
+    this.publish({ ...this.installed, busy: false, message: 'Sound loading cancelled. Download or import a pack to try again.' })
+  }
+  cancelDownload() { if (this.operation && this.downloadSignal === this.operation.signal) this.cancelLoading() }
 
   async importZip(file: File) {
     await this.load(async () => ({ blob: file, source: 'file', name: file.name, hash: await packHash(file) }), true)
   }
 
   private async load(obtain: (signal: AbortSignal) => Promise<StoredPack | undefined>, persist: boolean) {
-    this.cancel()
+    this.abortLoading()
+    this.resetPlayback()
     this.restored = true
     const generation = this.generation
     const operation = this.operation = new AbortController()
     const current = () => generation === this.generation && !operation.signal.aborted
-    const timer = setTimeout(() => { if (current()) { this.cancel(); this.error(new Error('Sound loading timed out; try again')) } }, 120_000)
     this.publish({ busy: true, message: 'Loading sound pack…' })
+    let candidate: PackWorker | undefined
+    const closeCandidate = () => { candidate?.close(); candidate = undefined }
+    operation.signal.addEventListener('abort', closeCandidate, { once: true })
     try {
       const pack = await obtain(operation.signal)
       if (!current()) return
       if (!pack) { this.publish({ busy: false, message: 'Download CNC Open Sound Pack or import an OSP ZIP.' }); return }
-      const worker = this.worker = this.makeWorker()
-      const info = await worker.load(await pack.blob.arrayBuffer())
+      this.publish({ busy: true, message: 'Checking sound pack…' })
+      const bytes = await pack.blob.arrayBuffer()
       if (!current()) return
-      this.loaded = pack
+      candidate = this.makeWorker()
+      const info = await candidate.load(bytes)
+      if (!current()) return
       let cached = true
       if (persist) {
         try { await this.store.write(pack) } catch { cached = false }
       }
       if (!current()) return
-      this.publish({ busy: false, info, hash: pack.hash,
+      this.worker?.close(); this.worker = candidate; candidate = undefined
+      this.mixer.clear(); this.loaded = pack
+      this.publish(this.installed = { busy: false, info, hash: pack.hash,
         message: `${info.rules} sound rules ready${info.warnings ? `; ${info.warnings} invalid or missing rules skipped` : ''}.${cached ? '' : ' Cache unavailable; this pack will need loading again next visit.'}` })
     } catch (error) {
-      if (current()) { this.worker?.close(); this.worker = undefined; this.error(error) }
+      if (current()) this.publish({ ...this.installed, busy: false, message: error instanceof Error ? error.message : 'Audio unavailable' })
     } finally {
-      clearTimeout(timer)
+      operation.signal.removeEventListener('abort', closeCandidate)
+      closeCandidate()
       if (current()) this.operation = undefined
     }
   }
@@ -136,6 +165,7 @@ export class AudioController {
   }
 
   testSound() {
+    if (this.status.busy) return
     if (!this.settings.audioEnabled) { this.error(new Error('Enable sound effects first.')); return }
     if (!this.worker || !this.status.info) { this.error(new Error('Load a sound pack first.')); return }
     const epoch = this.playback

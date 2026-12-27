@@ -1,9 +1,10 @@
 import { MouseMode, UiState, MSGCH, floorItemsLabel, formattedStringToSpans, formattedStringToText, isStationaryItemName, topMenu, topPopup, type GameState, type InvItem, type MenuState, type Monster, type PlayerState } from '@orbrun/webtiles'
-import { cellAhead, cellUnder, billboardsAt, getCell, isThreat, monstersInView, type Dir8, type Feature, type Scene, type SceneCell } from '@orbrun/scene'
+import { cellAhead, cellUnder, billboardsAt, DIR8_DX, getCell, isThreat, monstersInView, type Dir8, type Feature, type Scene, type SceneCell } from '@orbrun/scene'
 import type { FocusInfo } from './focus'
 import { quiverLine } from './grid/stats'
 import { neighbour, packStrip } from './pack-tabs'
 import { actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
+import { travelChoices } from './i18n/branches'
 
 export type Mode =
   | 'command'
@@ -148,6 +149,11 @@ export interface ShopContext {
   sortOrder?: string
 }
 
+export interface DoorInteraction {
+  dir: Dir8
+  action: 'open' | 'close'
+}
+
 export interface Context {
   mode: Mode
   layer: Layer
@@ -157,6 +163,7 @@ export interface Context {
   readiedTile?: InvItem['tile']
   ahead: Target
   under: Target
+  doors?: DoorInteraction[]
   prompt?: ParsedPrompt
   menu?: MenuContext
   popupType?: string
@@ -491,6 +498,17 @@ function listedPrompt(lines: { text: string; channel?: number }[]): ParsedPrompt
   }
   const listed = (line: string): boolean => {
     const t = formattedStringToText(line)
+    if (/^Where to\?/.test(text.trimStart())) {
+      // Unlike inline prompts such as "(a) Trog, (b) Okawaru", travel
+      // columns contain complete multi-word labels, padded before the next key.
+      if (!/^\s*\([A-Za-z0-9!]\)\s/.test(t)) return false
+      let any = false
+      for (const choice of travelChoices(t)) {
+        add(choice[1], choice[2], logColourAt(line, choice.indices![2][0]))
+        any = true
+      }
+      return any
+    }
     let m: RegExpExecArray | null
     let any = false
     LISTED_RE.lastIndex = 0
@@ -502,7 +520,11 @@ function listedPrompt(lines: { text: string; channel?: number }[]): ParsedPrompt
   }
   // a menu in the message pane: its rows are the prompt-channel lines just before the prompt, in their order
   let first = at
-  while (first > 0 && lines[first - 1].channel === CH_PROMPT && listsChoices(formattedStringToText(lines[first - 1].text))) first--
+  while (first > 0 && lines[first - 1].channel === CH_PROMPT) {
+    const row = formattedStringToText(lines[first - 1].text)
+    if (/^Where to\?/.test(text.trimStart()) ? !/^\s*\([A-Za-z0-9!]\)\s/.test(row) : !listsChoices(row)) break
+    first--
+  }
   for (let i = first; i < at; i++) listed(lines[i].text)
   for (let i = rows; i <= at; i++) {
     const m = ROW_RE.exec(formattedStringToText(lines[i].text))!
@@ -845,6 +867,17 @@ export function deriveContext(state: GameState, scene: Scene, facing: Dir8, laye
   const hostiles = inView.filter(isThreat).length
   const p = state.player
   const ctx: Context = { mode, layer, ahead, under, hostilesInView: hostiles, monstersInView: inView.length, readiedAction: readiedAction(p.quiver_desc) }
+  if (mode === 'command' && scene.playerOnLevel) {
+    const doors: DoorInteraction[] = []
+    DIR8_DX.forEach((_, i) => {
+      const dir = i as Dir8
+      const cell = cellAhead(scene, dir)
+      const feature = cell?.feature
+      if (cell?.visibility !== 'visible' || feature?.type !== 'door' || feature.broken || feature.state === 'sealed') return
+      doors.push({ dir, action: feature.state === 'open' ? 'close' : 'open' })
+    })
+    if (doors.length) ctx.doors = doors
+  }
   const quivered = p.quiver_item >= 0 ? p.inv[p.quiver_item]?.tile : undefined
   if (ctx.readiedAction && quivered !== undefined) ctx.readiedTile = quivered
   if (p.hp < p.hp_max || p.mp < p.mp_max) ctx.injured = true

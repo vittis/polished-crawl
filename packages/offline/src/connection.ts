@@ -158,6 +158,7 @@ export function workerLauncher(engineBase: (channel: OfflineChannel) => string):
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data
       if (m.type === 'output') events.output(m.text)
+      else if (m.type === 'memory') events.memory?.(m.bytes)
       else if (m.type === 'exit') {
         worker.terminate()
         events.exit(m.code)
@@ -169,6 +170,10 @@ export function workerLauncher(engineBase: (channel: OfflineChannel) => string):
     worker.onerror = (e) => {
       worker.terminate()
       events.error(e.message || 'the offline engine failed to load')
+    }
+    worker.onmessageerror = () => {
+      worker.terminate()
+      events.error('the offline engine reply could not be read')
     }
     post({ type: 'start', variant: channel.variant, base: new URL(engineBase(channel), location.href).href, saveDir: channel.saveDir, args, files })
     return {

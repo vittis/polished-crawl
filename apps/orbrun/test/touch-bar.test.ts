@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { Hud } from '../src/hud'
 import { CONTINUE, type TouchLabel } from '../src/bindings'
 import { mountGame } from './fixtures/game-screen'
+import { setLang } from '../src/i18n'
 
 /**
  * The touch bar's buttons under a finger (hud.ts renderTouchBar): a press
@@ -15,13 +16,14 @@ function bar() {
   const host = document.createElement('div')
   document.body.append(host)
   const onTouchButton = vi.fn()
+  const onTouchSwitch = vi.fn()
   const onBarAction = vi.fn()
-  const hud = new Hud(host, { onSelectMonster() {}, onBarAction, onMinimapClick() {}, onPanelItem() {}, onPanelShow() {}, onTouchButton } as never)
+  const hud = new Hud(host, { onSelectMonster() {}, onBarAction, onMinimapClick() {}, onPanelItem() {}, onPanelShow() {}, onTouchButton, onTouchSwitch } as never)
   const inner = hud as unknown as { renderTouchBar(l: TouchLabel[] | null, gd: null, split?: 'command'): void; touchbar: HTMLElement; messages: HTMLElement }
   const cell = (c: string) => inner.touchbar.querySelector<HTMLElement>(`[data-cell="${c}"]`)!
   const finger = (el: HTMLElement, type: 'pointerdown' | 'pointerup' | 'lostpointercapture', pointerId = 1) =>
     el.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch' }))
-  return { render: (l: TouchLabel[] | null, split?: 'command') => inner.renderTouchBar(l, null, split), cell, finger, onTouchButton, onBarAction, messages: inner.messages }
+  return { render: (l: TouchLabel[] | null, split?: 'command') => inner.renderTouchBar(l, null, split), cell, finger, onTouchButton, onTouchSwitch, onBarAction, messages: inner.messages }
 }
 
 afterEach(() => document.body.replaceChildren())
@@ -79,6 +81,21 @@ describe('a finger held on the touch bar', () => {
 })
 
 describe('the menu touch controls', () => {
+  it('localizes styled switch captions without changing their touch dispatch', async () => {
+    await setLang('zh')
+    try {
+      const b = bar()
+      b.render([{ ...lab('key:!', 'examine', 'Read|Quaff'), keycap: '!', labelHtml: '<span class="fg15">Read</span>|Quaff' }])
+      const button = b.cell('examine')
+      expect(button.getAttribute('aria-label')).toBe('阅读|饮用')
+      expect(button.querySelector('.label .fg15')?.textContent).toBe('阅读')
+      b.finger(button, 'pointerdown')
+      expect(b.onTouchSwitch).toHaveBeenLastCalledWith('!')
+    } finally {
+      await setLang('en')
+    }
+  })
+
   it('releases a held menu direction before that same button can move the player', () => {
     const b = bar()
     const arrows = [lab('DU', 'up', 'Up'), lab('DD', 'down', 'Down')]

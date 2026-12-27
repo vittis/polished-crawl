@@ -30,6 +30,26 @@ function renderer() {
 }
 
 describe('the north-up projection', () => {
+  it('bounds the backing store even during orientation changes and keeps CSS picking centered', () => {
+    const { r, canvas } = renderer()
+    let w = canvas.width, h = canvas.height
+    const allocations: number[] = []
+    Object.defineProperties(canvas, {
+      width: { get: () => w, set: (n: number) => { w = n; allocations.push(w * h) } },
+      height: { get: () => h, set: (n: number) => { h = n; allocations.push(w * h) } },
+    })
+    r.resize(900, 700, 2)
+    expect(allocations).toEqual([])
+    r.resize(2160, 3840, 3)
+    r.resize(3840, 2160, 3)
+    expect(Math.max(...allocations)).toBeLessThanOrEqual(4096 * 2048)
+    expect(w).toBeGreaterThanOrEqual(3840)
+    expect(w / h).toBeCloseTo(16 / 9, 2)
+    r.setScene(sceneOf(cell(0, 0)))
+    r.render(0)
+    expect(r.pick(1920, 1080)).toBe(cellKey(0, 0))
+  })
+
   it('places native player and wounded creature bars on the exact flat cell edges', () => {
     const { r, ctx } = renderer()
     const dpr = 1.25
@@ -110,6 +130,17 @@ describe('the north-up projection', () => {
       drawFace.mockRestore()
       r.destroy()
     }
+  })
+
+  it('applies each 5% zoom step to top-down touch tiles without smoothing', () => {
+    const { r } = renderer()
+    r.resize(390, 350, 2)
+    r.setOptions({ tilt: null, fitSpan: 15, filterScaling: false })
+    for (const zoom of [0.95, 1, 1.05, 1.1]) {
+      r.setOptions({ zoom })
+      expect(r.project(1, 0).x - r.project(0, 0).x).toBeCloseTo(350 / 15 * zoom, 8)
+    }
+    r.destroy()
   })
 
   it('keeps the fitted scale through movement, visibility and targeting at the chosen zoom', () => {
@@ -372,6 +403,40 @@ describe('picking and visibility', () => {
     r.setScene(scene, 1.14)
     r.render(end === 'settle' ? 1.33 : 1.14)
     expect(r.animating).toBe(false)
+  })
+
+  it('sleeps on an idle floor with static temple features and static light animation', () => {
+    const { r } = renderer()
+    const altar = cell(0, 0, { featureTile: 3, stance: 'upright', feature: { type: 'altar', god: 'zin' }, life: { motion: 'altar' } })
+    const stairs = cell(1, 0, { life: { motion: 'down' } })
+    const scene = sceneOf(altar, stairs)
+    scene.levelKey = 'Temple:1'
+    scene.billboards = [{ kind: 'player', tile: 2, height: 1, x: 0, y: 0 }]
+    r.setOptions({ dynamicLighting: false, quietTemple: true })
+    r.setScene(scene, 0)
+    r.render(0)
+    expect(r.animating).toBe(false)
+    r.spell({ x: 1, y: 0, kind: 'cold' }, 1)
+    r.render(1.1)
+    expect(r.animating).toBe(true)
+    r.render(2)
+    expect(r.animating).toBe(false)
+    r.setOptions({ quietTemple: false })
+    r.render(3)
+    expect(r.animating).toBe(true)
+    r.destroy()
+  })
+
+  it('keeps visible creatures and liquids animated after quiet terrain stops waking frames', () => {
+    const { r } = renderer()
+    const water = cell(0, 0, { flags: { water: true, lava: false, excluded: false, travelTrail: false, newStair: false, cursor: false, outOfRange: false, magicMapped: false } })
+    const scene = sceneOf(water)
+    scene.billboards = [{ kind: 'monster', tile: 2, height: 1, x: 0, y: 0, life: { motion: 'breath' } }]
+    r.setOptions({ dynamicLighting: false, idleIntensity: 1, foliageSway: 0, liquidMotion: 1 })
+    r.setScene(scene, 0)
+    r.render(0)
+    expect(r.animating).toBe(true)
+    r.destroy()
   })
 
   it.each([-1, 1])('places the dust closer to the moving foot in direction %i', direction => {
@@ -1203,5 +1268,83 @@ describe('atlas composition', () => {
     expect(drawImage).toHaveBeenLastCalledWith(image, 10, 20, 20, 12, 110, 218, 40, 24)
     drawTile(ctx, source, { tile: 1, at: 'top' }, 100, 200, 32)
     expect(drawImage).toHaveBeenLastCalledWith(image, 10, 20, 20, 24, 103, 200, 20, 24)
+  })
+})
+
+describe('render performance invariants', () => {
+  it('skips canvas backing writes when resize produces identical pixel dimensions', () => {
+    const r = new Render25d()
+    let widthWrites = 0, heightWrites = 0
+    let w = 0, h = 0
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), fillRect: vi.fn(), setTransform: vi.fn(),
+    } as unknown as CanvasRenderingContext2D
+    const canvas = {
+      getContext: () => ctx,
+      get width() { return w },
+      set width(v: number) { w = v; widthWrites++ },
+      get height() { return h },
+      set height(v: number) { h = v; heightWrites++ },
+    } as unknown as HTMLCanvasElement
+    r.mount(canvas)
+    r.resize(400, 700, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+    r.resize(400, 700, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+    r.resize(401, 700, 2)
+    expect(widthWrites).toBe(2)
+    expect(heightWrites).toBe(1)
+  })
+
+  it('distinguishes ambient-only idle animation from transient movement and combat', () => {
+    const { r } = renderer()
+    const base = sceneOf(cell(0, 0), cell(1, 0))
+    base.billboards = [{ kind: 'player', x: 0, y: 0, tile: 2 }]
+    r.setScene(base, 0)
+    r.render(0)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(true)
+
+    r.setOptions({ ambientAnimation: false, dynamicLighting: false })
+    r.render(0.1)
+    expect(r.animating).toBe(false)
+
+    const moved = sceneOf(cell(0, 0), cell(1, 0))
+    moved.revision = 2
+    moved.player = { x: 1, y: 0 }
+    moved.billboards = [{ kind: 'player', x: 1, y: 0, tile: 2 }]
+    r.setScene(moved, 1)
+    r.render(1.02)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(false)
+
+    // With the idle scene static, the render loop can park after a move.
+    r.render(2)
+    expect(r.animating).toBe(false)
+
+    // A combat impact switches back to transient animation.
+    r.impact(1, 0, 0.7, 2)
+    r.render(2.05)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(false)
+  })
+
+  it('does not keep animating for an off-screen water ripple', () => {
+    const { r } = renderer()
+    r.setOptions({ idleIntensity: 0, liquidMotion: 0, lightAnimation: false })
+    const farWater = cell(40, 40)
+    farWater.flags.water = true
+    const scene = sceneOf(cell(0, 0), farWater)
+    scene.billboards = [{ kind: 'monster', x: 40, y: 40, tile: 3, life: { motion: 'still' } }]
+    r.setScene(scene, 0)
+    r.render(0)
+    const stepped = sceneOf(cell(0, 0), farWater, cell(41, 40))
+    stepped.revision = 2
+    stepped.billboards = [{ kind: 'monster', x: 41, y: 40, tile: 3, life: { motion: 'still' } }]
+    r.setScene(stepped, 1)
+    r.render(1.1)
+    expect(r.animating).toBe(false)
   })
 })

@@ -2,7 +2,8 @@ import { cellKey, type Scene } from '@orbrun/scene'
 import { DEATH_ART, DEATH_TEXELS, deathDither, deathPixelColour } from './death-art.js'
 import type { DeathParticle } from './death.js'
 import { groundDepth, planeRect, project, type Projection, type SurfaceRect } from './projection.js'
-import type { Context2d } from './tiles.js'
+import { StampAtlas } from './stamp-atlas.js'
+import { releaseRaster, type Context2d } from './tiles.js'
 import type { WallSplat } from './wall-splatter.js'
 
 type Stamp = Pick<DeathParticle, 'angle' | 'alpha' | 'colour' | 'sprite'>
@@ -13,19 +14,18 @@ const REFERENCE_TILE_PIXELS = 48
 /** Cache small shaded stamps, then enlarge whole texels just like the tile art. */
 export class DeathArt {
   private cache = new Map<string, HTMLCanvasElement | OffscreenCanvas>()
+  private atlas = new StampAtlas(DEATH_TEXELS, 8, 16)
+  compact = false
+
+  beginFrame() { this.atlas.beginFrame() }
 
   private stamp(art: Stamp) {
     const turn = ((Math.round(art.angle / (Math.PI / 2)) % 4) + 4) % 4
     const fade = Math.ceil(art.alpha * 16)
     const key = `${art.sprite}:${art.colour.join(',')}:${turn}:${fade}`
-    let stamp = this.cache.get(key)
-    if (!stamp) {
+    const paint = (ink: Context2d) => {
       const luminous = ['lightning', 'lightningFork', 'cinder', 'glint', 'frost'].includes(art.sprite)
       const n = DEATH_TEXELS
-      stamp = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n)
-        : Object.assign(document.createElement('canvas'), { width: n, height: n })
-      const ink = stamp.getContext('2d') as Context2d | null
-      if (!ink) return
       DEATH_ART[art.sprite].forEach((row, y) => {
         for (let x = 0; x < n; x++) {
           const shade = Number(row[x])
@@ -36,10 +36,20 @@ export class DeathArt {
           ink.fillRect(rx, ry, 1, 1)
         }
       })
+    }
+    if (this.compact) return this.atlas.get(key, paint)
+    let stamp = this.cache.get(key)
+    if (!stamp) {
+      const n = DEATH_TEXELS
+      stamp = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n)
+        : Object.assign(document.createElement('canvas'), { width: n, height: n })
+      const ink = stamp.getContext('2d') as Context2d | null
+      if (!ink) return
+      paint(ink)
       if (this.cache.size >= 512) this.cache.delete(this.cache.keys().next().value!)
       this.cache.set(key, stamp)
     }
-    return stamp
+    return { canvas: stamp, x: 0, y: 0, edge: DEATH_TEXELS }
   }
 
   draw(ctx: Context2d, p: Projection, scene: Scene, particle: DeathParticle, dpr: number) {
@@ -62,7 +72,7 @@ export class DeathArt {
       ctx.clip()
     }
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(stamp, Math.round((q.x - width / 2) * dpr) / dpr, Math.round((q.y - height / 2) * dpr) / dpr, width, height)
+    ctx.drawImage(stamp.canvas, stamp.x, stamp.y, stamp.edge, stamp.edge, Math.round((q.x - width / 2) * dpr) / dpr, Math.round((q.y - height / 2) * dpr) / dpr, width, height)
     ctx.restore()
   }
 
@@ -80,10 +90,14 @@ export class DeathArt {
       const width = Math.max(1, Math.round(rect.width * mark.size * dpr)) / dpr
       const height = Math.max(1, Math.round(Math.min(width * depth, rect.height) * dpr)) / dpr
       const x = rect.x + mark.x * rect.width - width / 2, y = rect.y + mark.y * rect.height - height / 2
-      ctx.drawImage(stamp, Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, width, height)
+      ctx.drawImage(stamp.canvas, stamp.x, stamp.y, stamp.edge, stamp.edge, Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, width, height)
     }
     ctx.restore()
   }
 
-  clear() { this.cache.clear() }
+  clear() {
+    this.atlas.clear()
+    for (const canvas of this.cache.values()) releaseRaster(canvas)
+    this.cache.clear()
+  }
 }

@@ -1,5 +1,7 @@
 import type { GameLink } from '@orbrun/webtiles'
 import bundled from '../data/servers.json'
+import { isZh } from './i18n'
+import { shellText as tr } from './i18n/shell'
 import { ownWindow } from './quit'
 import { decodeRoutePart, HOME, MENU_PATH, OFFLINE_SERVER_ID, pageAt, parsePlayMenuPath, parseServerPath, routeSegments, titleAt } from './site'
 import { DEFAULT_PROFILE, profileName } from '@orbrun/offline'
@@ -91,20 +93,20 @@ export function setLoginServer(id: string) {
  */
 export function addServer(url: string): ServerInfo {
   const text = url.trim()
-  if (!text) throw new Error('Enter a host or an address.')
+  if (!text) throw new Error(tr('Enter a host or an address.'))
   let u: URL
   try {
     u = new URL(text.includes('://') ? text : 'https://' + text)
   } catch {
-    throw new Error(`${text} is not an address.`)
+    throw new Error(tr(`${text} is not an address.`))
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('A server is reached over http or https.')
-  if (!customServersAllowed() && u.protocol !== 'https:') throw new Error('Use HTTPS for a listed public server.')
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error(tr('A server is reached over http or https.'))
+  if (!customServersAllowed() && u.protocol !== 'https:') throw new Error(tr('Use HTTPS for a listed public server.'))
   const host = u.host.toLowerCase()
-  if (!host || /\s/.test(text) || !/[a-z0-9]/.test(host)) throw new Error(`${text} is not an address.`)
+  if (!host || /\s/.test(text) || !/[a-z0-9]/.test(host)) throw new Error(tr(`${text} is not an address.`))
   const had = listServers().find((s) => !s.offline && s.host.toLowerCase() === host)
   if (had) return had
-  if (!customServersAllowed()) throw new Error('Choose a server from the public server list.')
+  if (!customServersAllowed()) throw new Error(tr('Choose a server from the public server list.'))
   const ws = (u.protocol === 'http:' ? 'ws://' : 'wss://') + host + '/socket'
   const info: ServerInfo = { id: host, name: host, ws, http: u.origin, host, custom: true }
   const custom = load<ServerInfo[]>(KEY, []).filter((s) => s.id !== info.id)
@@ -628,5 +630,5 @@ export function setRoute(r: Route) {
  * tab it is the page's search headline (site.ts).
  */
 export function screenTitle(pathname: string): string {
-  return ownWindow() && !pageAt(pathname) ? HOME.name : titleAt(pathname)
+  return ownWindow() && !pageAt(pathname) ? HOME.name : titleAt(pathname, isZh())
 }

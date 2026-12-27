@@ -5,6 +5,18 @@ import { MEMORY_DARKNESS } from './visibility.js'
 export type Context2d = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Raster = HTMLCanvasElement | OffscreenCanvas
 
+export function releaseRaster(raster: Raster) {
+  raster.width = raster.height = 0
+}
+
+function cacheKey(layers: Layer[], shade: number, cachedMemory: boolean, flat: boolean,
+  flash: { r: number; g: number; b: number; a: number } | undefined, rasterScale: number,
+  planeSize?: { width: number; height: number }) {
+  let key = `${shade}|${+cachedMemory}|${+flat}|${rasterScale}|${planeSize ? `${planeSize.width},${planeSize.height}` : '-'}`
+  for (const layer of layers) key += `|${layer.tile},${layer.ox ?? ''},${layer.oy ?? ''},${layer.ymax ?? ''},${layer.at ?? ''}`
+  return key + (flash ? `|${flash.r},${flash.g},${flash.b},${flash.a}` : '|-')
+}
+
 function createRaster(width: number, height: number): Raster {
   return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height)
     : Object.assign(document.createElement('canvas'), { width, height })
@@ -54,22 +66,28 @@ export function drawTile(ctx: Context2d, source: TileSource | null, layer: Layer
 export class TileCache {
   private entries = new Map<string, Raster>()
   private pixels = 0
-  private fading = new Map<string, Raster>()
+  private retired = new Set<Raster>()
+  compact = false
   private fadeRasters = new Map<string, { canvases: Raster[]; used: number }>()
   private fadePixels = 0
   private frameFades = new Map<string, Raster>()
-  private fadeCursor = 0
+  private fadeCount = 0
   source: TileSource | null = null
   pixelRatio = 1
 
   beginFrame() {
-    this.frameFades.clear(); this.fadeCursor = 0
+    for (const raster of this.retired) releaseRaster(raster)
+    this.retired.clear()
+    this.frameFades.clear()
     for (const pool of this.fadeRasters.values()) pool.used = 0
   }
 
   clear() {
-    this.entries.clear(); this.pixels = 0; this.fading.clear()
-    this.fadeRasters.clear(); this.fadePixels = 0; this.beginFrame()
+    this.beginFrame()
+    for (const raster of this.entries.values()) releaseRaster(raster)
+    for (const pool of this.fadeRasters.values()) for (const raster of pool.canvases) releaseRaster(raster)
+    this.entries.clear(); this.pixels = 0
+    this.fadeRasters.clear(); this.fadePixels = 0; this.fadeCount = 0
   }
 
   draw(ctx: Context2d, layers: Layer[], x: number, y: number, size: number, light: number, memory: boolean | number, flash?: { r: number; g: number; b: number; a: number }, lighting?: SurfaceLighting, sample?: SurfaceRect, rasterScale = 1): boolean {
@@ -87,7 +105,17 @@ export class TileCache {
 
   /** Terrain has no transparent padding to bleed into its edges when filtered. */
   drawPlane(ctx: Context2d, layers: Layer[], rect: SurfaceRect, light: number, memory: boolean | number, flash?: { r: number; g: number; b: number; a: number }, lighting?: SurfaceLighting, sample?: SurfaceRect, reduce = true): boolean {
-    const surface = this.composite(layers, light, memory, true, flash, 1, reduce ? this.planeSize(rect) : undefined)
+    const planeSize = reduce && !this.compact ? this.planeSize(rect) : undefined
+    if (!planeSize && !ctx.imageSmoothingEnabled && !lighting && !memory && !flash && light === 1 && layers.length === 1) {
+      const layer = layers[0], tile = this.source?.tile(layer.tile)
+      // With no filtering pass, shading or clipping needed, use the atlas
+      // directly instead of allocating a copy on the first visible frame.
+      if (tile && tile.ox === 0 && tile.oy === 0 && tile.w === tile.cell && tile.h === tile.cell
+        && !layer.ox && !layer.oy && layer.ymax === undefined) {
+        return drawTile(ctx, this.source, layer, rect.x, rect.y, rect.width, rect.height)
+      }
+    }
+    const surface = this.composite(layers, light, memory, true, flash, 1, planeSize)
     if (!surface) return false
     ctx.drawImage(surface, rect.x, rect.y, rect.width, rect.height)
     lighting?.draw(ctx, rect, surface, sample)
@@ -96,7 +124,8 @@ export class TileCache {
 
   /** Refract just the native floor. Decals, shoreline foam and actors keep their anchors. */
   drawLiquidFloor(ctx: Context2d, material: LiquidMaterial, cell: SceneCell, rect: SurfaceRect, memory: number, time: number, dpr: number, intensity: number) {
-    const floor = this.composite([{ tile: cell.floorTile }], 1, false, true, undefined, 1, this.planeSize(rect))
+    const planeSize = this.compact ? undefined : this.planeSize(rect)
+    const floor = this.composite([{ tile: cell.floorTile }], 1, false, true, undefined, 1, planeSize)
     if (floor) {
       ctx.drawImage(floor, rect.x, rect.y, rect.width, rect.height)
       refractLiquid(ctx, floor, { sx: 0, sy: 0, w: floor.width, h: floor.height }, rect, material, cell, time, dpr, intensity)
@@ -139,96 +168,56 @@ export class TileCache {
   }
 
   /** Numeric memory is continuous black opacity; booleans retain static shading. */
-  private composite(layers: Layer[], light: number, memory: boolean | number, flat: boolean, flash?: { r: number; g: number; b: number; a: number }, rasterScale = 1, planeSize?: { width: number; height: number }) {
-    if (!layers.some(l => this.source?.tile(l.tile))) return null
-    if (layers.some(l => { const r = this.source?.tile(l.tile); return r && !this.source?.atlas(r.atlas) })) return null
+  private composite(layers: Layer[], light: number, memory: boolean | number, flat: boolean, flash?: { r: number; g: number; b: number; a: number }, rasterScale = 1, planeSize?: { width: number; height: number }): Raster | null {
     const shade = Math.round(Math.max(0.2, Math.min(1, light)) * 16) / 16
     const darkness = typeof memory === 'number' ? Math.max(0, Math.min(1, memory)) : memory ? MEMORY_DARKNESS : 0
     const cachedMemory = darkness === MEMORY_DARKNESS
     const fading = darkness !== 0 && !cachedMemory
     const cachedFlash = fading ? undefined : flash
-    const key = JSON.stringify([layers, shade, cachedMemory, flat, cachedFlash, rasterScale, planeSize])
+    const key = cacheKey(layers, shade, cachedMemory, flat, cachedFlash, rasterScale, planeSize)
     let surface = this.entries.get(key)
+    if (surface) { this.entries.delete(key); this.entries.set(key, surface) }
     if (!surface) {
-      // Most sprites (especially dense spell clouds) fit their own cell.
-      // Keep a filtering gutter for them and retain the full three-cell
-      // footprint for overhanging art and offset equipment.
-      const fits = !flat && layers.every(layer => {
-        const tile = this.source?.tile(layer.tile)
-        if (!tile) return true
-        const left = tile.ox + (layer.ox ?? 0), top = layer.at === 'top' ? 0 : tile.oy + (layer.oy ?? 0)
-        return left >= 0 && top >= 0 && left + tile.w <= tile.cell && top + tile.h <= tile.cell
-      })
-      const origin = flat ? 0 : fits ? 2 : 32, size = 32 + origin * 2
-      const sourceScale = Math.max(1, rasterScale)
-      surface = createRaster(size * sourceScale, size * sourceScale)
-      const c = surface.getContext('2d') as Context2d | null
-      if (!c) return null
-      // Enlarge whole source pixels first. Filtering this surface then softens
-      // only a narrow pixel edge instead of blurring entire atlas texels.
-      c.imageSmoothingEnabled = false
-      c.scale(sourceScale, sourceScale)
-      let painted = false
-      for (const layer of layers) painted = drawTile(c, this.source, layer, origin, origin, 32) || painted
-      // Atlases may still be loading: a missing image must never poison the cache.
-      if (!painted) return null
-      c.globalCompositeOperation = 'source-atop'
-      c.fillStyle = `rgba(0,0,0,${1 - shade})`
-      c.fillRect(0, 0, size, size)
-      if (cachedMemory) {
-        c.fillStyle = `rgba(0,0,0,${MEMORY_DARKNESS})`
-        c.fillRect(0, 0, size, size)
-      }
-      if (cachedFlash) {
-        c.fillStyle = `rgba(${cachedFlash.r},${cachedFlash.g},${cachedFlash.b},${cachedFlash.a / 255})`
-        c.fillRect(0, 0, size, size)
-      }
-      if (rasterScale < 1) {
-        // Reduce the unposed sprite once, then animate that raster. Keep its
-        // original tile origin aligned within the padding.
-        const margin = Math.ceil(origin * rasterScale)
-        const offset = margin - origin * rasterScale
-        const extent = size * rasterScale
-        const edge = Math.round(32 * rasterScale) + margin * 2
-        const reduced = reducedRaster(surface, edge, edge, { x: offset, y: offset, width: extent, height: extent })
-        if (!reduced) return null
+      if (planeSize) {
+        // The same floor or roof can need several projected sizes. Share its
+        // native composite with the other sizes (and with the wall face).
+        const native = this.composite(layers, shade, cachedMemory, flat, cachedFlash)
+        if (!native) return null
+        const reduced = reducedRaster(native, planeSize.width, planeSize.height)
+        if (!reduced) return native
         surface = reduced
-      } else if (planeSize) {
-        // Average only on axes compressed by the projection. The final draw
-        // can still use nearest-neighbour to enlarge the other axis.
-        surface = reducedRaster(surface, planeSize.width, planeSize.height) ?? surface
+      } else {
+        const painted = this.paint(layers, shade, cachedMemory, flat, cachedFlash, rasterScale)
+        if (!painted) return null
+        surface = painted
       }
-      // Keep the same pixel budget for resized and enlarged artwork.
-      const pixels = surface.width * surface.height
-      while (this.entries.size && (this.entries.size >= 1024 || this.pixels + pixels > 1024 * 96 * 96)) {
-        const oldest = this.entries.keys().next().value!
-        const previous = this.entries.get(oldest)!
-        this.pixels -= previous.width * previous.height
-        this.entries.delete(oldest)
-      }
-      this.entries.set(key, surface)
-      this.pixels += pixels
+      this.store(key, surface)
     }
     if (fading) {
       // Shade a reusable scratch surface, preserving sprite alpha and flash
       // ordering without quantized cache entries for every animation frame.
-      const fadeKey = JSON.stringify([key, darkness, flash])
+      const fadeKey = `${key}|${darkness}|${flash ? `${flash.r},${flash.g},${flash.b},${flash.a}` : '-'}`
       const cached = this.frameFades.get(fadeKey)
       if (cached) return cached
       // Keep rasters immutable after submission. Pool by size so mixed padded
       // sprites and floor tiles never resize or clip each other's rasters.
       const sizeKey = surface.width + 'x' + surface.height
       let pool = this.fadeRasters.get(sizeKey)
-      if (!pool) this.fadeRasters.set(sizeKey, pool = { canvases: [], used: 0 })
       const pixels = surface.width * surface.height
-      const pooled = this.fadeCursor < 512 && (pool.used < pool.canvases.length || this.fadePixels + pixels <= 2 * 1024 * 1024)
-      let fadingSurface = pooled ? pool.canvases[pool.used] : this.fading.get(sizeKey)
+      const pixelLimit = (this.compact ? 1 : 2) * 1024 * 1024
+      const countLimit = this.compact ? 128 : 512
+      const existing = pool?.canvases[pool.used]
+      if (!existing && (this.fadeCount >= countLimit || this.fadePixels + pixels > pixelLimit)) {
+        // Preserve the memory shade even when the smooth fade pool is full.
+        return this.composite(layers, light, darkness >= MEMORY_DARKNESS / 2, flat, flash, rasterScale, planeSize)
+      }
+      if (!pool) this.fadeRasters.set(sizeKey, pool = { canvases: [], used: 0 })
+      let fadingSurface = existing
       if (!fadingSurface) {
         fadingSurface = createRaster(surface.width, surface.height)
-        if (pooled) { pool.canvases.push(fadingSurface); this.fadePixels += pixels }
-        else this.fading.set(sizeKey, fadingSurface)
+        pool.canvases.push(fadingSurface); this.fadePixels += pixels; this.fadeCount++
       }
-      if (pooled) { pool.used++; this.fadeCursor++ }
+      pool.used++
       const c = fadingSurface.getContext('2d') as Context2d | null
       if (!c) return surface
       c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, surface.width, surface.height)
@@ -239,9 +228,68 @@ export class TileCache {
         c.fillStyle = `rgba(${flash.r},${flash.g},${flash.b},${flash.a / 255})`
         c.fillRect(0, 0, surface.width, surface.height)
       }
-      if (pooled) this.frameFades.set(fadeKey, fadingSurface)
+      this.frameFades.set(fadeKey, fadingSurface)
       return fadingSurface
     }
     return surface
+  }
+
+  private paint(layers: Layer[], shade: number, memory: boolean, flat: boolean, flash: { r: number; g: number; b: number; a: number } | undefined, rasterScale: number) {
+    // Atlases may still be loading: never cache a partial composite.
+    if (!layers.some(l => this.source?.tile(l.tile))) return null
+    if (layers.some(l => { const r = this.source?.tile(l.tile); return r && !this.source?.atlas(r.atlas) })) return null
+    // Keep a filtering gutter for sprites and a full three-cell footprint
+    // for overhanging art and offset equipment.
+    const fits = !flat && layers.every(layer => {
+      const tile = this.source?.tile(layer.tile)
+      if (!tile) return true
+      const left = tile.ox + (layer.ox ?? 0), top = layer.at === 'top' ? 0 : tile.oy + (layer.oy ?? 0)
+      return left >= 0 && top >= 0 && left + tile.w <= tile.cell && top + tile.h <= tile.cell
+    })
+    const origin = flat ? 0 : fits ? 2 : 32, size = 32 + origin * 2
+    const sourceScale = Math.max(1, rasterScale)
+    const surface = createRaster(size * sourceScale, size * sourceScale)
+    const c = surface.getContext('2d') as Context2d | null
+    if (!c) return null
+    // Enlarge whole source pixels before filtering so the atlas texels stay crisp.
+    c.imageSmoothingEnabled = false
+    c.scale(sourceScale, sourceScale)
+    let painted = false
+    for (const layer of layers) painted = drawTile(c, this.source, layer, origin, origin, 32) || painted
+    if (!painted) return null
+    c.globalCompositeOperation = 'source-atop'
+    if (shade < 1) {
+      c.fillStyle = `rgba(0,0,0,${1 - shade})`
+      c.fillRect(0, 0, size, size)
+    }
+    if (memory) {
+      c.fillStyle = `rgba(0,0,0,${MEMORY_DARKNESS})`
+      c.fillRect(0, 0, size, size)
+    }
+    if (flash) {
+      c.fillStyle = `rgba(${flash.r},${flash.g},${flash.b},${flash.a / 255})`
+      c.fillRect(0, 0, size, size)
+    }
+    if (rasterScale >= 1) return surface
+    // Reduce the unposed sprite once, keeping its tile origin aligned.
+    const margin = Math.ceil(origin * rasterScale)
+    const offset = margin - origin * rasterScale
+    const extent = size * rasterScale
+    const edge = Math.round(32 * rasterScale) + margin * 2
+    return reducedRaster(surface, edge, edge, { x: offset, y: offset, width: extent, height: extent })
+  }
+
+  private store(key: string, surface: Raster) {
+    const pixels = surface.width * surface.height
+    while (this.entries.size && (this.entries.size >= (this.compact ? 512 : 1024)
+      || this.pixels + pixels > (this.compact ? 4 * 1024 * 1024 : 1024 * 96 * 96))) {
+      const oldest = this.entries.keys().next().value!
+      const previous = this.entries.get(oldest)!
+      this.pixels -= previous.width * previous.height
+      this.entries.delete(oldest)
+      this.retired.add(previous)
+    }
+    this.entries.set(key, surface)
+    this.pixels += pixels
   }
 }

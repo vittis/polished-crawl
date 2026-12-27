@@ -45,26 +45,53 @@ export async function packHash(blob: Blob): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())), b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** No proxy, credentials or redirects; enforce limits even without Content-Length. */
-export async function downloadOSP(signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
-  const response = await fetch(OSP_URL, { signal, credentials: 'omit', redirect: 'error', cache: 'no-cache' })
-  if (!response.ok || !response.body) throw new Error(`OSP download failed (${response.status})`)
-  if (Number(response.headers.get('content-length')) > MAX_PACK_BYTES) {
-    await response.body.cancel()
-    throw new Error('Sound pack exceeds 64 MB')
+const DOWNLOAD_IDLE_MS = 30_000
+
+/** Download directly from CNC, with an inactivity timeout rather than a total time limit. */
+export async function downloadOSP(signal: AbortSignal, progress: (bytes: number, size: number) => void): Promise<Blob> {
+  const transfer = new AbortController()
+  signal.throwIfAborted()
+  const abort = () => transfer.abort(signal.reason)
+  signal.addEventListener('abort', abort, { once: true })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const refreshDeadline = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => transfer.abort(new Error('OSP download timed out. Try again or import the ZIP.')), DOWNLOAD_IDLE_MS)
   }
-  const reader = response.body.getReader()
-  const chunks: ArrayBuffer[] = []
-  let total = 0
+  refreshDeadline()
   try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > MAX_PACK_BYTES) throw new Error('Sound pack exceeds 64 MB')
-      chunks.push(Uint8Array.from(value).buffer)
-      progress(total)
+    const response = await fetch(OSP_URL, { signal: transfer.signal, credentials: 'omit', redirect: 'error', cache: 'no-cache' })
+    const size = !response.headers.get('content-encoding') ? Number(response.headers.get('content-length')) : 0
+    const reader = response.body?.getReader()
+    try {
+      if (response.status !== 200 || !reader) throw new Error(`OSP download failed (${response.status})`)
+      if (/text\/html/i.test(response.headers.get('content-type') ?? '')) throw new Error('Could not download OSP. Check your connection or import the ZIP.')
+      if (size > MAX_PACK_BYTES) throw new Error('Sound pack exceeds 64 MB')
+      progress(0, size)
+      const chunks: Uint8Array<ArrayBuffer>[] = []
+      let total = 0
+      refreshDeadline()
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value.byteLength) continue
+        refreshDeadline()
+        total += value.byteLength
+        if (total > MAX_PACK_BYTES) throw new Error('Sound pack exceeds 64 MB')
+        chunks.push(Uint8Array.from(value))
+        progress(total, size)
+      }
+      if (!total || (size && total !== size)) throw new Error('OSP download was incomplete. Try again or import the ZIP.')
+      return new Blob(chunks, { type: 'application/zip' })
+    } finally {
+      if (reader) { void reader.cancel().catch(() => {}); reader.releaseLock() }
     }
-  } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
-  return new Blob(chunks, { type: 'application/zip' })
+  } catch (error) {
+    transfer.signal.throwIfAborted()
+    if (error instanceof TypeError) throw new Error('Could not download OSP. Check your connection or import the ZIP.')
+    throw error
+  } finally {
+    signal.removeEventListener('abort', abort)
+    clearTimeout(timer)
+  }
 }

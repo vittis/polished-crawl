@@ -2,6 +2,8 @@ import { controlSheet, type SheetCell } from './bindings'
 import { h } from './dom'
 import type { PadKind } from './gamepad'
 import { glyph, glyphName, type GlyphName } from './glyphs'
+import { controlText } from './i18n/controls'
+import { shellText as tr } from './i18n/shell'
 
 /**
  * The gamepad reference: what every button does, in the front end and the
@@ -10,9 +12,9 @@ import { glyph, glyphName, type GlyphName } from './glyphs'
  */
 export function controlsSheet(padKind: PadKind = 'generic'): HTMLElement {
   const sticks: Partial<Record<GlyphName, [string, string]>> = {
-    LSTICK: ['Left stick', 'Move one step in a compass direction'],
-    DPAD: ['D-pad', 'Move one step in a compass direction'],
-    RSTICK: ['Right stick', 'Pan the level map; scroll documents'],
+    LSTICK: [tr('Left stick'), tr('Move one step in a compass direction')],
+    DPAD: [tr('D-pad'), tr('Move one step in a compass direction')],
+    RSTICK: [tr('Right stick'), tr('Pan the level map; scroll documents')],
   }
   const buttons = new Map<GlyphName, SheetCell>(controlSheet().map((r) => [r.button, r.action]))
   const side = (order: readonly GlyphName[]) => {
@@ -24,7 +26,7 @@ export function controlsSheet(padKind: PadKind = 'generic'): HTMLElement {
       else if (action)
         table.append(h('tr', null,
           h('td', { class: 'key', title: glyphName(g, padKind) }, glyph(g, padKind)),
-          h('td', null, h('span', { class: 'tap' }, action.tap), action.hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), action.hold) : null)))
+          h('td', null, h('span', { class: 'tap' }, controlText(action.tap)), action.hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), controlText(action.hold)) : null)))
     }
     return table
   }
@@ -32,5 +34,5 @@ export function controlsSheet(padKind: PadKind = 'generic'): HTMLElement {
     side(['LT', 'LB', 'LSTICK', 'L3', 'DPAD', 'SELECT']),
     side(['RT', 'RB', 'RSTICK', 'R3', 'A', 'B', 'X', 'Y', 'START']))
   return h('div', { class: 'body' }, sides,
-    h('p', { class: 'hint' }, 'X opens actions as tabs (Spells, Abilities, Evocables, Quiver); LB / RB turn them. Select opens the level map, where LB / RB find stairs, Y travels to a branch, L3 offers Items on this level or Search items, and R3 opens the overview, where X travels to a branch, Y to an altar and LT to a shop; Y opens the pack; LB / RB turn its pages (Gear, Potions, Scrolls), and Y there swaps weapons. Start opens the Polished Crawl menu, with your character (and Shout) on one tab and the game options on the other; LB / RB or left / right switches its tabs. Commands already on gamepad buttons are omitted. Up / down chooses a command; Page Up / Down pages. A / Start selects, B backs out, Select closes the menu outright. Browsing sends no game commands.'))
+    h('p', { class: 'hint' }, tr('X opens actions as tabs (Spells, Abilities, Evocables, Quiver); LB / RB turn them. Select opens the level map, where LB / RB find stairs, Y travels to a branch, L3 offers Items on this level or Search items, and R3 opens the overview, where X travels to a branch, Y to an altar and LT to a shop; Y opens the pack; LB / RB turn its pages (Gear, Potions, Scrolls), and Y there swaps weapons. Start opens the Polished Crawl menu, with your character (and Shout) on one tab and the game options on the other; LB / RB or left / right switches its tabs. Commands already on gamepad buttons are omitted. Up / down chooses a command; Page Up / Down pages. A / Start selects, B backs out, Select closes the menu outright. Browsing sends no game commands.')))
 }

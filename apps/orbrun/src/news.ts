@@ -1,4 +1,5 @@
 import { h } from './dom'
+import { shellText as tr } from './i18n/shell'
 import { renderMarkdown } from './markdown'
 import { RELEASE_ID } from './release'
 
@@ -75,7 +76,7 @@ export function newsDoc(md: string, seen: string | null): HTMLElement {
     const m = RELEASE.exec(h2.textContent ?? '')
     if (m) {
       const fresh = !!seen && newer(m[1], seen)
-      const tag = first ? h('span', { class: 'tag' }, 'Latest') : fresh ? h('span', { class: 'tag new' }, 'New') : null
+      const tag = first ? h('span', { class: 'tag' }, tr('Latest')) : fresh ? h('span', { class: 'tag new' }, tr('New')) : null
       h2.replaceChildren(h('span', { class: 'ver' }, m[1]), h('span', { class: 'sep' }, ' — '), h('span', { class: 'when' }, m[2]), ...(tag ? [tag] : []))
       if (fresh) part.classList.add('fresh')
     }

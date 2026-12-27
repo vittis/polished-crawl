@@ -11,7 +11,7 @@ export interface EngineSource {
   /** The engine's ES module factory (dist/<channel>/crawl.js). */
   factory(): Promise<EngineFactory>
   read(file: EngineFile): Promise<ArrayBuffer>
-  /** Start compilation alongside the data download; browsers can reuse streaming compilation caches. */
+  /** Browsers can reuse streaming compilation caches. */
   compile?(): Promise<WebAssembly.Module>
 }
 
@@ -29,6 +29,7 @@ export interface EngineOptions {
   onExit(code: number): void
   /** The engine has drained its input queue and is suspended waiting for input. */
   onIdle?(): void
+  onMemory?(bytes: number): void
   onLog?(line: string): void
 }
 
@@ -56,7 +57,7 @@ interface EngineModule {
   onAbort(what: unknown): void
   print(line: string): void
   printErr(line: string): void
-  bridge?: { pushControl(json: string): void; pushKeys(text: string): void }
+  bridge?: { pushControl(json: string): void; pushKeys(text: string): void; heapBytes?(): number }
   FS?: EngineFS
 }
 
@@ -81,13 +82,19 @@ const SEEDED = '.prewarm-stamp'
  */
 export async function startEngine(o: EngineOptions): Promise<RunningEngine> {
   const persistent = o.persistent !== false && typeof indexedDB !== 'undefined'
-  const [factory, wasm, data, manifest, early] = await Promise.all([
+  // The installed engine reads locally. Finish compilation before asking for
+  // the preload buffer so a cold start doesn't hold the data pack throughout
+  // the compiler's memory peak. Disposable demos still overlap network I/O.
+  const wasm = o.source.compile ? o.source.compile() : o.source.read('crawl.wasm')
+  const data = persistent ? wasm.then(() => o.source.read('crawl.data')) : o.source.read('crawl.data')
+  const [factory, manifest, buffers] = await Promise.all([
     o.source.factory(),
-    o.source.compile ? o.source.compile() : o.source.read('crawl.wasm'),
-    o.source.read('crawl.data'),
     o.source.read('prewarm/manifest.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as Prewarm),
-    // Disposable/node engines seed MEMFS synchronously before main(), so load the pack up front.
-    persistent ? null : o.source.read('prewarm/prewarm.bin'),
+    Promise.all([
+      wasm,
+      data,
+      persistent ? null : o.source.read('prewarm/prewarm.bin'),
+    ]).then(([wasm, data, early]) => ({ wasm: wasm as typeof wasm | null, data: data as ArrayBuffer | null, early })),
   ])
   const log = o.onLog ?? (() => {})
 
@@ -120,7 +127,10 @@ export async function startEngine(o: EngineOptions): Promise<RunningEngine> {
     // This build of Emscripten ignores Module.wasmBinary. Its supported hook
     // prevents an extra, uncached Wasm download inside the generated loader.
     instantiateWasm(imports, receive) {
+      const wasm = buffers.wasm
+      buffers.wasm = null
       void (async () => {
+        if (!wasm) throw new Error('engine instantiation requested twice')
         const instance = wasm instanceof WebAssembly.Module
           ? await WebAssembly.instantiate(wasm, imports)
           : (await WebAssembly.instantiate(wasm, imports)).instance
@@ -128,7 +138,12 @@ export async function startEngine(o: EngineOptions): Promise<RunningEngine> {
       })().catch(error => { log(`engine instantiation failed: ${String(error)}`); exit(-1) })
       return {}
     },
-    getPreloadedPackage: () => data,
+    getPreloadedPackage: () => {
+      const data = buffers.data
+      buffers.data = null
+      if (!data) throw new Error('engine data requested twice')
+      return data
+    },
     // after the save dir is hydrated from IndexedDB, before main()
     seedCaches: async (fs, dir) => {
       if (seeded(fs, dir)) return
@@ -136,6 +151,8 @@ export async function startEngine(o: EngineOptions): Promise<RunningEngine> {
     },
     preRun: [
       (m) => {
+        const early = buffers.early
+        buffers.early = null
         for (const [path, text] of Object.entries(o.files ?? {})) {
           m.FS?.mkdirTree(path.slice(0, path.lastIndexOf('/')) || '/')
           m.FS?.writeFile(path, text)
@@ -147,7 +164,11 @@ export async function startEngine(o: EngineOptions): Promise<RunningEngine> {
       },
     ],
     onBridgeOutput: (text) => o.onOutput(text),
-    onBridgeIdle: () => o.onIdle?.(),
+    onBridgeIdle: () => {
+      o.onIdle?.()
+      const bytes = mod.bridge?.heapBytes?.()
+      if (bytes) o.onMemory?.(bytes)
+    },
     onExit: exit,
     onAbort: (what) => {
       log(`engine aborted: ${String(what)}`)

@@ -31,7 +31,8 @@ export function saveDesc(f: Record<string, unknown>): string | null {
   return `${str('name')}, a level ${str('xl')} ${[str('race'), str('cls')].filter(Boolean).join(' ')}` + (str('god') ? ` of ${str('god')}` : '')
 }
 
-const KEY = 'orbrun.offline.save:'
+export const SAVE_NOTE_KEY = 'orbrun.offline.save:'
+const KEY = SAVE_NOTE_KEY
 export const CHARACTER_BUILD = 'orbrun.engine.character.'
 
 /** The SaveBook of a browser: notes in `storage`, saves in `idb`. */

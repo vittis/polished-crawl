@@ -55,7 +55,8 @@ export function shellFiles(built: string[]): string[] {
 export function networkPaths(built: string[]): string[] {
   const pages = [...PAGES.filter((p) => p.path !== '/' && !p.modal).map((p) => p.path), ...Object.keys(MOVED)]
   const files = built.filter((f) => !f.endsWith('.map') && !KEPT.some((re) => re.test(f))).map((f) => '/' + f)
-  return [...new Set([...pages, ...files])].sort()
+  const extra = files.includes('/crash-report.html') ? ['/crash-report'] : []
+  return [...new Set([...pages, ...files, ...extra])].sort()
 }
 
 /** sw.js with the shell written in, in place of its `const SHELL = null`. */

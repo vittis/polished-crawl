@@ -22,7 +22,15 @@ function idbfs(dbs: Record<string, Record<string, Uint8Array | Int8Array | null>
         getAllKeys: () => request(Object.keys(files)),
         get: (k: string) => request(k in files ? (files[k] ? { timestamp: new Date(), mode: 33206, contents: files[k] } : { timestamp: new Date(), mode: 16877 }) : undefined),
       }
-      return request({ objectStoreNames: { contains: (n: string) => n === 'FILE_DATA' }, transaction: () => ({ objectStore: () => store }), close() {} })
+      return request({
+        objectStoreNames: { contains: (n: string) => n === 'FILE_DATA' },
+        transaction: () => {
+          const tx: { objectStore: () => typeof store; oncomplete?: () => void } = { objectStore: () => store }
+          queueMicrotask(() => queueMicrotask(() => tx.oncomplete?.()))
+          return tx
+        },
+        close() {},
+      })
     },
   } as unknown as IDBFactory
   return { idb, opened }

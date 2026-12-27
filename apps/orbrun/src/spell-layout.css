@@ -322,4 +322,15 @@
     grid-row: 1 / span 3;
     min-width: 0;
   }
+  :lang(zh) .spell-layout-body { grid-template-columns: 210px minmax(0, 1fr); }
+  :lang(zh) .spell-row-choices label {
+    gap: 5px;
+    padding: 4px 5px;
+    line-height: 1.25;
+    white-space: normal;
+    min-width: 0;
+  }
+}
+:lang(zh) :is(.spell-position span, .spell-order-help, .spell-hold-help) {
+  line-height: 1.4;
 }

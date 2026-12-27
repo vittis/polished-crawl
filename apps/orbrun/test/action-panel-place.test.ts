@@ -13,7 +13,8 @@ function place(opts: { minimapSize?: 'Small' | 'Medium' | 'Large'; hideStats?: b
   Object.defineProperty(host, 'clientWidth', { value: opts.width ?? 1600 })
   Object.defineProperty(host, 'clientHeight', { value: 900 })
   document.body.append(host)
-  const hud = new Hud(host, { onSelectMonster() {}, onBarAction() {}, onMinimapClick() {}, onPanelItem() {}, onPanelShow() {} })
+  const actions: unknown[] = []
+  const hud = new Hud(host, { onSelectMonster() {}, onBarAction(action) { actions.push(action) }, onMinimapClick() {}, onPanelItem() {}, onPanelShow() {} })
   if (opts.minimapSize) hud.setMinimapAppearance({ ...defaultSettings, minimapSize: opts.minimapSize })
   if (opts.dungeon) hud.setMinimapEnabled(false)
   const grid = new GridHost(host, 16)
@@ -27,7 +28,7 @@ function place(opts: { minimapSize?: 'Small' | 'Medium' | 'Large'; hideStats?: b
   const side = grid.px(cells.sidebar)
   const minimapW = Number.parseFloat((hud as unknown as { minimapCanvas: HTMLCanvasElement }).minimapCanvas.style.width) || 0
   return {
-    hud, host, grid, cells,
+    hud, host, grid, cells, actions,
     left: Number.parseFloat(panel.style.left),
     top: Number.parseFloat(panel.style.top),
     statsRight: stats.left + stats.width,
@@ -41,6 +42,26 @@ function place(opts: { minimapSize?: 'Small' | 'Medium' | 'Large'; hideStats?: b
     width: (hud as unknown as { panelBox: { width: number } }).panelBox.width,
   }
 }
+
+it('opens message history from a click on the live log without interrupting targeting', () => {
+  const { hud, host, grid, actions } = place({ dungeon: true })
+  const st = initialState()
+  const scene = emptyScene()
+  st.messages.lines.push({ text: 'You hit the rat.', turn: 1, channel: 0 })
+  const update = (mode: string, spectating = false) => hud.update(st, scene, { mode, layer: 'macro', hostilesInView: 0 } as never, 'xbox', null, spectating, 'mouse', false)
+  const log = host.querySelector<HTMLElement>('.messages')!
+  update('command')
+  expect(log.classList.contains('history-available')).toBe(true)
+  Array.from(log.querySelectorAll<HTMLElement>('.line span')).find(el => el.textContent?.includes('You hit the rat.'))!.click()
+  expect(actions).toEqual([{ kind: 'keys', seq: [{ key: 16 }], label: 'Message history' }])
+  for (const [mode, spectating] of [['targeting', false], ['command', true]] as const) {
+    update(mode, spectating)
+    expect(log.classList.contains('history-available')).toBe(false)
+    log.click()
+  }
+  expect(actions).toHaveLength(1)
+  hud.destroy(); grid.destroy(); host.remove()
+})
 
 describe('the action panel stands in the strip between the stats pane and the minimap', () => {
   it('keeps the list below wrapped character statuses and restores its position', () => {

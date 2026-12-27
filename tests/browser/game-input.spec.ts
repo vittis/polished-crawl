@@ -355,6 +355,29 @@ for (const { tag, command, value, width, enter } of [
   }
 }
 
+test.describe('Chinese stash search', () => {
+  test.use({ appLanguage: 'zh' })
+  test('IME confirmation does not submit; only whole translated names are converted', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html')
+    await expect(page.locator('.hud .stats')).toBeVisible()
+    await page.keyboard.press('Control+f')
+    await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', maxlen: 99 }))
+    const field = page.locator('.tag-stash_search input')
+    await expect(field).toBeFocused()
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const before = await sent()
+    await field.fill('shan')
+    await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })
+    await field.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true })
+    expect(await sent()).toEqual(before)
+    for (const [input, term] of [['闪烁卷轴', 'scroll of blinking'], ['治愈药水', 'potion of curing'], ['卷轴|ring', '卷轴|ring']]) {
+      await field.fill(input)
+      await field.press('Enter')
+      expect((await sent()).at(-1)).toEqual(cm.textInput(term + '\r'))
+    }
+  })
+})
+
 test('held online commands keep their original repeat delivery during a late reply', smoke, async ({ page }) => {
   const account = { serverId: 'cdi', username: 'pacing-test' }
   await page.addInitScript(account => {
@@ -654,21 +677,46 @@ for (const touch of [false, true]) {
     const viewport = touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }
     test.use({ viewport, screen: viewport, hasTouch: touch })
 
-    test('each portrait in a group opens that monster’s inspection', touch ? smoke : {}, async ({ page }) => {
+    test('one group portrait opens a picker for individual inspections', smoke, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ showNearbyMonsters: true })))
       await page.goto('/testbed/map-lifecycle.html?nearby-monsters')
       await page.addStyleTag({ content: '#controls { display: none }' })
       const group = page.locator('.monsters .group').filter({ hasText: '2 goblins' })
-      const portraits = group.getByRole('button', { name: /^Inspect goblin/ })
+      const portrait = group.getByRole('button', { name: 'Choose a monster to inspect: 2 goblins' })
+      const picker = page.getByRole('region', { name: 'Choose a monster to inspect: 2 goblins' })
+      const open = async () => {
+        if (touch) await portrait.tap()
+        else await portrait.press('Enter')
+        await expect(picker.getByRole('button')).toHaveCount(2)
+      }
       const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
       const body = page.locator('.popup .body')
       const expected: unknown[] = []
-      await expect(portraits).toHaveCount(2)
+      await expect(group.locator('canvas.picture')).toHaveCount(1)
+      await expect(group.getByRole('button')).toHaveCount(1)
+
+      await open()
+      await expect(picker.getByRole('button').first()).toBeFocused()
+      const bounds = (await picker.boundingBox())!
+      expect(bounds.x).toBeGreaterThanOrEqual(0)
+      expect(bounds.y).toBeGreaterThanOrEqual(0)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width)
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height)
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await expect(portrait).toBeFocused()
+      await open()
+      await page.mouse.click(4, 4)
+      await expect(picker).toBeHidden()
+      expect(await sent()).toEqual([])
 
       for (const [i, x] of [11, 12].entries()) {
-        const portrait = portraits.nth(i)
-        if (touch) await portrait.tap()
-        else await portrait.click()
+        await open()
+        const member = picker.getByRole('button', { name: new RegExp(`^Inspect goblin \\(${i + 1} of 2\\)`) })
+        await expect(member).toContainText('Uninjured · Hostile · No status effects')
+        if (touch) await member.tap()
+        else await member.press('Enter')
+        await expect(picker).toBeHidden()
         expected.push({ msg: 'click_cell', x, y: 3, button: 3 })
         await expect.poll(sent).toEqual(expected)
         const description = i === 0 ? 'This goblin is sleeping.' : 'This goblin is poisoned.'
@@ -676,38 +724,42 @@ for (const touch of [false, true]) {
           msg: 'ui-push', type: 'describe-monster', title: 'a goblin', body,
         }), description)
         await expect(body).toHaveText(description)
-        await expect(portraits).toHaveCount(0)
         await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-pop' }))
         await expect(body).toBeHidden()
       }
 
-      // A same-species replacement can arrive while the old portrait is still drawn.
-      await portraits.first().evaluate(button => {
+      await open()
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-monster', title: 'A monster', body: 'Another overlay.',
+      }))
+      await expect(picker).toBeHidden()
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-pop' }))
+      await expect(body).toBeHidden()
+      await open()
+      // A same-species replacement can arrive while the old target is still drawn.
+      await picker.getByRole('button').first().evaluate(button => {
         const game = window.__orbrunMapLifecycle
         game.receive({ msg: 'map', cells: [{ x: 11, y: 3, mon: { id: 3, name: 'goblin', att: 0 } }] })
         ;(button as HTMLButtonElement).click()
       })
+      await expect(picker).toBeHidden()
       expect(await sent()).toEqual(expected)
     })
   })
 }
 
-test('nearby hover opens its cursor tooltip immediately and loads each monster once', smoke, async ({ page }) => {
+test('nearby hover previews the group representative and reuses its description', smoke, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ showNearbyMonsters: true })))
   await page.goto('/testbed/map-lifecycle.html?nearby-monsters')
   await page.addStyleTag({ content: '#controls { display: none }' })
   const group = page.locator('.monsters .group').filter({ hasText: '2 goblins' })
   const name = group.getByText('2 goblins', { exact: true })
-  const portrait = group.getByRole('button', { name: 'Inspect goblin (2 of 2)', exact: true })
+  const portrait = group.getByRole('button', { name: 'Choose a monster to inspect: 2 goblins' })
   const image = group.locator('canvas.picture')
   await expect(portrait).toBeVisible()
   const center = async (el: typeof portrait) => {
     const box = (await el.boundingBox())!
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
-  const imageCenter = async (index: number) => {
-    const box = (await image.boundingBox())!
-    return { x: box.x + (index + 0.5) * box.width / 2, y: box.y + box.height / 2 }
   }
   const gapCenter = async () => {
     const picture = (await image.boundingBox())!
@@ -717,8 +769,7 @@ test('nearby hover opens its cursor tooltip immediately and loads each monster o
     return { x: (pictureRight + label.x) / 2, y: label.y + label.height / 2 }
   }
   const nameAt = await center(name)
-  const firstAt = await imageCenter(0)
-  const portraitAt = await imageCenter(1)
+  const firstAt = await center(image)
   const gapAt = await gapCenter()
   const start = new Date()
   await page.clock.install({ time: start })
@@ -756,39 +807,18 @@ test('nearby hover opens its cursor tooltip immediately and loads each monster o
   await page.keyboard.press('!')
   expect(await sent()).toEqual(opening)
 
-  // A second cold hover appears immediately while the first server window
-  // closes. Its request waits for that close before going out.
-  await page.mouse.move(portraitAt.x, portraitAt.y)
-  await expect(tooltip).toHaveText('Loading description…')
-  expect(await inspections()).toEqual([first])
-  await receive({ msg: 'input_mode', mode: 0 })
   await receive({ msg: 'ui-pop' })
-  expect(await inspections()).toEqual([first])
-  await receive({ msg: 'input_mode', mode: 1 })
-  expect(await inspections()).toEqual([first, { ...first, x: 12 }])
-
-  await page.mouse.move(gapAt.x, gapAt.y)
-  await expect(tooltip).toHaveText('Loading description…')
-  await page.mouse.move(nameAt.x, nameAt.y)
-  expect(await tooltip.isVisible()).toBe(true)
-  await expect(tooltip).toHaveText('This goblin is sleeping. Magic Dart')
-  await expect(tooltip).not.toHaveAttribute('data-loading')
   await page.mouse.move(2, 400)
   await expect(tooltip).toBeHidden()
   await page.mouse.move(firstAt.x, firstAt.y)
   expect(await tooltip.isVisible()).toBe(true)
   await expect(tooltip).not.toHaveAttribute('data-loading')
-  expect(await inspections()).toEqual([first, { ...first, x: 12 }])
+  expect(await inspections()).toEqual([first])
   await page.mouse.move(2, 400)
-  await receive({ msg: 'ui-push', type: 'describe-monster', title: 'a goblin', body: 'It arrived after mouseout.' })
-  await page.clock.runFor(100)
-  await expect(tooltip).toBeHidden()
-  await expect(page.locator('.type-describe-monster')).toHaveCount(0)
-  expect(await closes()).toHaveLength(2)
-  await page.mouse.click(portraitAt.x, portraitAt.y)
-  expect(await inspections()).toHaveLength(2)
-  await receive({ msg: 'ui-pop' })
-  expect(await inspections()).toEqual([first, { ...first, x: 12 }, { ...first, x: 12 }])
+  await page.mouse.click(firstAt.x, firstAt.y)
+  const second = page.getByRole('button', { name: /^Inspect goblin \(2 of 2\)/ })
+  await second.click()
+  expect(await inspections()).toEqual([first, { ...first, x: 12 }])
   await receive({ msg: 'ui-push', type: 'describe-monster', title: 'a goblin', body: 'Manual inspection.' })
   await page.clock.runFor(100)
   await expect(page.locator('.type-describe-monster .body')).toHaveText('Manual inspection.')
@@ -805,13 +835,13 @@ test('nearby hover opens its cursor tooltip immediately and loads each monster o
   await page.mouse.move(narrowGap.x, narrowGap.y)
   expect(await tooltip.isVisible()).toBe(true)
   await expect(tooltip).toHaveText('This goblin is sleeping. Magic Dart')
-  const narrowAt = await imageCenter(0)
+  const narrowAt = await center(image)
   await page.mouse.move(narrowAt.x, narrowAt.y)
   expect(await tooltip.isVisible()).toBe(true)
   await expect(tooltip).not.toHaveAttribute('data-loading')
   await expect(tooltip).toHaveText('This goblin is sleeping. Magic Dart')
   await page.clock.runFor(700)
-  expect(await inspections()).toHaveLength(3)
+  expect(await inspections()).toHaveLength(2)
   const narrowBounds = (await tooltip.boundingBox())!
   expect(narrowBounds.x).toBeGreaterThanOrEqual(0)
   expect(narrowBounds.x + narrowBounds.width).toBeLessThanOrEqual(390)

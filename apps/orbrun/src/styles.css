@@ -18,7 +18,11 @@
 
 :root {
   --ui-scale: 1;
-  --mono: 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+  --ui-text-scale: 1;
+  --cjk-sans: 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', sans-serif;
+  --mono: 'DejaVu Sans Mono', Menlo, Consolas, 'Noto Sans Mono CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', monospace;
+  --sans: 'IBM Plex Sans', var(--cjk-sans);
+  --display: 'Barlow Condensed', var(--cjk-sans);
   /* the weight of every word that is not bold on purpose: the page's, the canvases' labels (hud.ts textWeight) */
   --text-weight: 400;
   /* how far a glyph of grid text hangs out of its cell, top and bottom (below, "Every line of grid text") */
@@ -88,7 +92,19 @@ body {
 /* a phone (grid/host.ts isPhone): a finger for a pointer on a screen under 600px across its short side */
 @media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px) {
   :root {
-    --phone-text: 0.867;
+    --phone-text: 0.933;
+  }
+}
+
+/* CJK strokes need a little more weight on high-density touch screens. Keep grid text
+   on its measured monospace face and reserve proportional sans for UI chrome. */
+@media (pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 599px) {
+  :lang(zh) {
+    --text-weight: 500;
+  }
+
+  :lang(zh) :is(.polished-shell, .menu-modal, .popup, .overlay, .touch-layout-editor, .spell-layout) {
+    font-family: var(--cjk-sans);
   }
 }
 
@@ -359,7 +375,7 @@ select {
 }
 .frame .item.small,
 .popup.ours .row {
-  font-size: 1rem;
+  font-size: calc(1rem * var(--ui-text-scale));
   padding: 0.45rem 1.2rem 0.45rem 2rem;
 }
 .frame .item .label,
@@ -475,13 +491,14 @@ select {
 /* ---- the front end's menus (menu.ts): readable lists over the room, one cursor */
 
 .frame.menu-frame {
-  --menu-action-size: 1.35rem;
+  --menu-action-size: calc(var(--menu-action-base, 1.35rem) * var(--ui-text-scale));
   /* the smallest words a menu says (hints, values, the help line): no smaller than the game's own 16px text,
      since a handheld's 1280x800 packs the same pixels into about half the width of a laptop's */
-  --menu-note-size: 1.1rem;
+  --menu-note-size: calc(var(--menu-note-base, 1.1rem) * var(--ui-text-scale));
   --menu-row-height: 3.4rem;
   --menu-label-inset: 2.5rem;
   --menu-cursor-inset: 0.9rem;
+  font-size: calc(1em * var(--ui-text-scale));
   justify-content: flex-start;
   align-items: start;
   overflow: hidden auto;
@@ -503,7 +520,7 @@ select {
   margin-bottom: 0.6rem;
 }
 .frame.menu-frame .brand .head .place {
-  font: 700 clamp(2.4rem, 6vw, 3.2rem)/1.05 'Barlow Condensed', sans-serif;
+  font: 700 clamp(2.4rem, 6vw, 3.2rem)/1.05 var(--display);
   letter-spacing: 0;
   color: var(--gold-bright);
   text-shadow: 0 2px 18px #000;
@@ -2135,8 +2152,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   display: none;
 }
 
-/* one row of the WebTiles monster list: sprites, glyph-mode health box, name */
+/* one row of the monster list: portrait, glyph-mode health box, name */
 .monsters .group {
+  position: relative;
   display: flex;
   flex: none;
   gap: 0.4em;
@@ -2147,22 +2165,15 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 .monsters .group canvas.picture {
   display: block;
+  flex: none;
   image-rendering: pixelated;
   pointer-events: none;
 }
 
-.monster-portraits {
-  position: relative;
-  flex: none;
-}
-.portrait-actions:not([hidden]) {
+.monster-inspect {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-}
-.monster-inspect {
+  width: 100%;
   appearance: none;
   padding: 0;
   border: 0;
@@ -2173,6 +2184,45 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+.monster-picker:not([hidden]) {
+  position: fixed;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 19rem;
+  padding: 0.4rem;
+  border: 1px solid var(--gold);
+  border-radius: 5px;
+  background: #141318;
+  color: var(--ink);
+  box-shadow: 0 8px 24px #000a;
+  font: calc(0.95rem * var(--ui-text-scale))/1.35 system-ui, var(--cjk-sans);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.monster-picker strong { padding: 0.35rem; color: var(--gold-bright); }
+.monster-picker ol { min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto; overscroll-behavior: contain; }
+.monster-picker button {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.65em;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.monster-picker button:is(:hover, :focus-visible) { background: #343022; outline: 1px solid var(--gold); outline-offset: -1px; }
+.monster-picker small { display: block; color: #c5beb2; }
+.monster-picker-index { color: var(--gold); font-variant-numeric: tabular-nums; }
 
 .monsters .group .health {
   display: inline-block;
@@ -2221,6 +2271,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: auto;
   cursor: pointer;
 }
+.hud > .messages.history-available > .line > span {
+  pointer-events: auto;
+  cursor: pointer;
+}
 .messages input.text {
   background: #111;
   border: 1px solid #666;
@@ -2259,6 +2313,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
  * uses its own dark backing so the dungeon shows between the controls.
  */
 .touchbar {
+  --mobile-left: 8px;
+  --mobile-right: 8px;
+  --mobile-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  --mobile-gap: 4px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -2531,12 +2589,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: none;
 }
 .touchbar.context-controls {
-  --menu-button-width: min(
-    clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w)),
-    (100% - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
+  --control-cell: min(
+    var(--tb-h),
+    (var(--mobile-width, calc(100vw - 16px)) - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
   );
-  grid-template-columns: repeat(var(--menu-columns), var(--menu-button-width));
-  grid-template-rows: repeat(var(--menu-rows), var(--tb-h));
+  grid-template-columns: repeat(var(--menu-columns), var(--control-cell));
+  grid-template-rows: repeat(var(--menu-rows), var(--control-cell));
 }
 .touchbar.context-controls > .tb {
   min-width: 0;
@@ -2545,11 +2603,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   justify-content: start;
 }
 .touchbar:is(.split, .menu-compass) {
-  --compass-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
+  --control-cell: var(--mobile-row-height, min(var(--tb-h), (100vw - 40px) / 7));
+  --compass-rows: repeat(3, var(--control-cell));
   grid-template-rows: var(--compass-rows);
-  --dpad-columns: repeat(3, calc((var(--mobile-dpad) - 2 * var(--mobile-gap)) / 3));
-  --bank-gap: calc(var(--mobile-separator) - 2 * var(--mobile-gap));
-  --command-columns: repeat(var(--action-columns, 3), minmax(0, 1fr));
+  --dpad-columns: repeat(3, var(--control-cell));
+  --bank-gap: minmax(0, 1fr);
+  --command-columns: repeat(var(--action-columns, 3), var(--control-cell));
   grid-template-columns: var(--dpad-columns) var(--bank-gap) var(--command-columns);
 }
 .touchbar:is(.split, .menu-compass).swapped {
@@ -3386,7 +3445,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   border-radius: 6px;
   color: #ddd;
   font-family: var(--mono);
-  font-size: 0.95em;
+  font-size: calc(0.95em * var(--ui-text-scale));
   max-width: min(94vw, 78rem);
   /* the stack's height, not the screen's: it stops short of the touch bar, and of the pad's prompts under it (hud.ts
      placeBar --bar-room) where they need more than the bottom margin */
@@ -3536,12 +3595,103 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   white-space: pre-wrap;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
 }
 
 .popup .body pre {
   margin: 0 0 0.6em;
   font: inherit;
   white-space: pre-wrap;
+}
+
+.popup .describe-paragraph {
+  margin-bottom: 0.6em;
+}
+
+.popup .describe-metrics > span {
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .localized-describe {
+    line-height: 1.4;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .describe-paragraph {
+    margin-bottom: 0.38em;
+    font-weight: 400;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .describe-paragraph:not(:has(.grid, .ctable, .form-scroll)) {
+    font-size: var(--zh-copy);
+  }
+  .popup .localized-describe .describe-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.08em 0.9em;
+    margin-bottom: 0.2em;
+  }
+  .popup .localized-describe .describe-metrics > span {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .popup .localized-describe :is(.describe-metrics, .describe-fields) {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item) .localized-describe .rule {
+    height: 0.5em;
+    overflow: hidden;
+    color: transparent;
+    border-bottom: 1px solid #484848;
+  }
+  .popup .describe-prefixes > summary {
+    padding: 0.65em 0;
+    color: #d3c4a3;
+    cursor: pointer;
+    border-top: 1px solid #484848;
+  }
+  .popup .localized-describe .reading-note span[style*="color"] {
+    color: inherit !important;
+  }
+}
+
+.popup .describe-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15em 1em;
+}
+
+.popup .describe-fields > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.popup .monster-stats {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1em;
+  white-space: normal;
+}
+
+.popup .monster-stats > span {
+  white-space: nowrap;
+}
+
+.popup .monster-attacks {
+  border-spacing: 0;
+  white-space: normal;
+  text-align: start;
+}
+
+.popup .monster-attacks :is(th, td) {
+  padding: 0 0.75em 0 0;
+  text-align: start;
+  vertical-align: top;
+}
+
+.popup .monster-attacks :is(th, td):nth-child(2) {
+  white-space: nowrap;
 }
 
 .popup .body.message-history {
@@ -3639,6 +3789,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   min-height: 1.3em;
 }
 
+.popup.menu li:not(:has(> .cols)) > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .popup li.level0,
 .popup li.level1 {
   color: #fff;
@@ -3723,6 +3878,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   padding: 0.5rem 0.8rem;
   white-space: pre;
   overflow: auto;
+  min-width: 0;
   font-family: var(--mono);
 }
 
@@ -3750,6 +3906,90 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* the skills screen in one column (overlays.ts crtLayout): the prose under its rows wraps, the rows and switches keep their columns */
 .crt .crt-line.wrap {
   white-space: pre-wrap;
+}
+
+/* English console descriptions are laid out in 80 narrow mono columns. CJK glyphs
+   occupy twice that width, so keep their translated lines proportional and let
+   the popup wrap them again at the actual viewport width. */
+.popup .localized-describe {
+  font-family: system-ui, var(--cjk-sans);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body:lang(zh) {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.popup .localized-describe .ctable,
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body:lang(zh) .ctable {
+  column-gap: 1.5ch;
+}
+.popup .localized-describe .ccell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.popup .localized-describe pre {
+  font-family: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.7em;
+}
+.popup .localized-describe .hang {
+  padding-left: 0;
+  text-indent: 0;
+}
+.popup .localized-describe .ccell:empty {
+  display: none;
+}
+.popup .localized-describe .keep {
+  white-space: normal;
+}
+.popup .localized-describe .right {
+  max-width: 100%;
+}
+.popup .localized-describe .grid {
+  max-width: 100%;
+  white-space: pre;
+  overflow-x: auto;
+}
+.popup .localized-describe .form-scroll {
+  display: block;
+  overflow-x: auto;
+}
+.popup .localized-describe .form-table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.popup .localized-describe .form-table th,
+.popup .localized-describe .form-table td {
+  padding: 0.12em 0.45em;
+  text-align: right;
+}
+.popup .localized-describe .form-table thead {
+  border-bottom: 1px solid #555;
+}
+
+@media (max-width: 600px) {
+  .popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) {
+    min-width: 0;
+    width: calc(100vw - 12px);
+    max-width: none;
+  }
+  .popup .body {
+    min-width: 0;
+  }
+  .popup .actions {
+    flex: 0 0 auto;
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+    padding: 0.45rem 0.6rem;
+  }
+}
+.localized-skills .crt-wide-cell {
+  display: inline-block;
+  width: 2ch;
 }
 .crt .crt-hot {
   position: absolute;
@@ -3820,6 +4060,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .prompt-card .text {
   white-space: pre-wrap;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
   color: #fff;
   font-size: 1.05em;
   margin-bottom: 0.8rem;
@@ -3829,6 +4071,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   gap: 0.6em;
   flex-wrap: wrap;
   justify-content: center;
+}
+.prompt-card.kbd .chips {
+  row-gap: 0.55em;
 }
 .prompt-card .chip {
   display: inline-flex;
@@ -3981,6 +4226,16 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   max-width: min(94vw, 82ch);
 }
 
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body {
+  overflow-wrap: anywhere;
+}
+
+/* Keep Crawl's fixed-column layouts at the base popup size. The surrounding
+   description still follows Text size, and wide tables can scroll locally. */
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body :is(.ctable, .grid, .form-scroll, .form-table):not(:is(.ctable, .grid, .form-scroll, .form-table) *) {
+  font-size: calc(1em / var(--ui-text-scale));
+}
+
 .popup .spellset {
   margin: 0.5em 0;
 }
@@ -4008,6 +4263,37 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .popup .spellset li .effect:empty,
 .popup .spellset li .range:empty {
   display: none;
+}
+.popup .spellset .spell-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.popup .spellset .spell-meta:not(:has(:not(:empty))) {
+  display: none;
+}
+.popup .localized-spellset li {
+  flex-wrap: wrap;
+  align-content: start;
+  padding-inline-end: 0.5em;
+}
+.popup .localized-spellset li .title {
+  flex: 1 1 6em;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.popup .localized-spellset .spell-meta {
+  min-width: 0;
+  max-width: 100%;
+}
+.popup .localized-spellset .spell-meta > span {
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* a god's overview: its description, the Title/Favour table, then its powers with their costs */
@@ -4040,6 +4326,11 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 :is(.popup, .morgue) .ctable {
   display: grid;
   grid-template-columns: var(--cols) minmax(0, 1fr);
+}
+.popup :is(.ctable, .form-scroll) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 :is(.popup, .morgue) .ccell, :is(.popup, .morgue) .hang {
   display: block;
@@ -4110,11 +4401,47 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     gap: 0.3em;
     padding: 0.1em 0.2em;
   }
+  .newgame .button:lang(zh) {
+    gap: 0.25em;
+    padding: 0.12em 0.15em;
+    white-space: normal;
+    line-height: 1.3;
+    min-width: 0;
+  }
 }
 
 /* a console table on a phone held upright (overlays.ts splitColumns): crawl's eighty-column rows would wrap
    mid-column, so the first column (the letter and the name) takes a line of its own and the rest stand under it,
    each as wide as its widest cell (--menu-cols), against the right edge so the heads sit over their values */
+.popup.localized-columns .cols {
+  display: grid;
+  /* One track for the name, then one independent track per translated
+     column.  Do not use the original `ch` widths here: a Chinese label is
+     not the same width as the English string that Crawl padded. */
+  grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
+  column-gap: 1ch;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.popup .localized-more {
+  overflow-wrap: anywhere;
+}
+.popup.localized-columns .col { white-space: normal; min-width: 0; }
+.popup.localized-columns > .title,
+.popup.localized-columns li:has(> .cols) {
+  padding-inline: 0.4em;
+}
+.popup.localized-columns > .title {
+  margin-inline: 0.8rem;
+}
+.popup.localized-columns.column-icons > .title,
+.popup.localized-columns.column-icons li:has(> .cols):not(:has(> canvas)) {
+  padding-inline-start: 32px;
+}
+.popup.localized-columns .cols > .col:not(:first-child) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
   .popup .cols {
     display: grid;
@@ -4135,8 +4462,28 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   .popup .cols > .col:nth-child(2) {
     grid-column-start: 2;
   }
+  .popup.localized-columns .cols {
+    grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
+    column-gap: 0.65em;
+    row-gap: 0.1em;
+    align-items: baseline;
+  }
+  .popup.localized-columns .cols > .col:first-child {
+    overflow-wrap: anywhere;
+  }
+  .popup.localized-columns .cols > .col:not(:first-child) {
+    grid-column-start: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .popup.localized-columns > .title {
+    margin-inline: 0.4rem;
+  }
+  .popup.localized-columns > .body {
+    padding-inline: 0.4rem;
+  }
   /* the title's right edge in line with the rows' (.popup li's own padding inside the body's) */
-  .popup .title .cols {
+  .popup:not(.localized-columns) .title .cols {
     padding-right: 0.4em;
   }
 }
@@ -4608,6 +4955,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .monsters .group .name:lang(zh) {
+    max-width: 14em;
+  }
   .frame .item {
     font-size: 1.1rem;
   }
@@ -4710,7 +5060,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .monster-tooltip {
   max-width: min(30rem, calc(100% - 16px));
   max-height: calc(100% - 16px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  font-size: calc(0.85em * var(--ui-text-scale));
 }
 
 /* text cursor while the game reads a line in the message pane (messages.js) */
@@ -4737,7 +5089,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
  */
 .popup.ours {
   font-family: var(--mono);
-  font-size: 1em;
+  font-size: calc(1em * var(--ui-text-scale));
   color: var(--ink);
   background: linear-gradient(180deg, rgba(14, 12, 20, 0.96), rgba(7, 6, 11, 0.97));
   border: 1px solid rgba(216, 180, 95, 0.32);
@@ -4772,7 +5124,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 
 .popup.ours .header {
   font-family: var(--mono);
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--ui-text-scale));
   font-weight: 600;
   letter-spacing: 0.28em;
   text-transform: uppercase;
@@ -4785,7 +5137,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   padding: 0.5rem 1.3rem 0.7rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   color: var(--ink-dim);
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--ui-text-scale));
 }
 
 /* the dim is a layer of the stack's own that runs on under the touch bar, so the whole screen dims while the stack
@@ -4827,6 +5179,44 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .overlay-stack > .popup:not([data-client]):has(~ .popup:not(.hidden)) {
   filter: brightness(0.4) saturate(0.6);
+}
+
+.popup .dungeon-overview {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.dungeon-overview .overview-heading {
+  margin: 0.85em 0 0.22em;
+}
+
+.dungeon-overview .overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
+  gap: 0.15em 0.85em;
+  margin-bottom: 0.4em;
+}
+
+.dungeon-overview .overview-grid.altars {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+}
+
+/* Keep phone overlays legible without blurring the animated dungeon behind them. */
+.game.touch-dungeon .overlay-stack::before {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color var(--ui-panel) ease;
+}
+.game.touch-dungeon .overlay-stack.dim::before,
+.game.touch-dungeon .overlay-stack:has(> .popup.sysmenu)::before {
+  background: rgba(3, 2, 6, 0.72);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.game.touch-dungeon .overlay-stack > .popup {
+  transition: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
 }
 
 /*
@@ -5203,7 +5593,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   padding: 0.8rem var(--setting-inset, 0.65rem) 0.35rem;
   border-bottom: 1px solid rgba(216, 180, 95, 0.22);
   color: var(--gold);
-  font-size: max(10px, 0.83rem);
+  font-size: calc(max(10px, 0.83rem) * var(--ui-text-scale));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5248,7 +5638,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .label {
   grid-area: label;
   min-width: 0;
-  font-size: max(12px, 1.05rem);
+  font-size: calc(max(12px, 1.05rem) * var(--ui-text-scale));
   line-height: 1.2;
   overflow-wrap: normal;
 }
@@ -5320,7 +5710,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   gap: 0;
   margin: 0;
   padding: 0;
-  font-size: max(12px, 0.95rem);
+  font-size: calc(max(12px, 0.95rem) * var(--ui-text-scale));
 }
 :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .value .val {
   min-width: 0;
@@ -5435,7 +5825,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     --arrow-width: clamp(24px, 7cqi, 40px);
     grid-template-columns: var(--arrow-width) var(--setting-value-width, clamp(40px, 14cqi, 72px)) var(--arrow-width);
   }
-  .sectioned-settings .settings-section[aria-label='Health bars'] {
+  .sectioned-settings .settings-section:is([data-section='Health bars'], [aria-label='Health bars']) {
     --setting-value-width: max(72px, 9ch);
   }
   :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control button.arrow {
@@ -5444,7 +5834,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 @media (max-width: 360px) {
   .frame.menu-frame.settings-list:has(.sectioned-settings) .menu-msg {
-    font-size: 0.95rem;
+    font-size: calc(0.95rem * var(--ui-text-scale));
   }
 }
 /* the palette and More rows stand apart from the commands, under a rule; the Polished Crawl menu's runs the same way */
@@ -5754,5 +6144,268 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
 }
 
-.audio-status, .audio-details { padding: .5em 1em; overflow-wrap: anywhere; }
+.audio-download { flex-wrap: wrap; }
+.audio-download > .audio-status { flex: 0 0 100%; font-size: .85em; color: var(--ink); overflow-wrap: anywhere; }
+.audio-details { padding: .5em 1em; overflow-wrap: anywhere; }
 .audio-details p { white-space: pre-wrap; font-size: .85em; }
+
+/* Chinese typography, tracking, line-height, and settings value track refinements */
+:lang(zh) :is(
+  .frame.menu-frame .brand .head .lede,
+  .popup.tag-skill_target > .header .what,
+  .popup.ours .header,
+  .sectioned-settings .settings-section h2,
+  .popup.bindings-sheet th,
+  .popup.palette .chip
+) {
+  letter-spacing: 0.03em;
+}
+:lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .label {
+  line-height: 1.4;
+}
+:lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .value {
+  grid-template-columns: var(--setting-target, 36px) 12ch var(--setting-target, 36px);
+  line-height: 1.35;
+}
+:lang(zh) :where(.popup .body:not(.localized-describe), .popup .footer, .popup .more, .popup .actions, .settings-shortcuts, .frame.menu-frame .menu-msg) {
+  line-height: 1.45;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  :lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .value {
+    grid-template-columns: var(--arrow-width) var(--setting-value-width, clamp(48px, 18cqi, 84px)) var(--arrow-width);
+  }
+  :lang(zh) .sectioned-settings .settings-section:is([data-section='Health bars'], [aria-label='Health bars']) {
+    --setting-value-width: max(84px, 11ch);
+  }
+}
+
+/* Keep the mobile grid's measured footprint and the console's column widths. */
+@media (pointer: coarse), (max-width: 600px) {
+  .touchbar.split .tb.movement.down {
+    box-shadow: inset 0 0 0 2px var(--gold-bright);
+    color: var(--gold-bright);
+  }
+  .touchbar.split .tb.movement svg.arrow {
+    max-height: 24px;
+    max-width: 24px;
+  }
+  .touchbar.split .tb.hold-pending::after { height: 3px; }
+  .touchbar.split .tb:is(.at-explore, .at-fight, .at-actions, .at-select):lang(zh):not(.has-hold) .label {
+    font-size: clamp(10px, calc((100cqi - 2px) / var(--chars, 4)), 12px);
+    font-weight: 600;
+  }
+  .popup.menu.game.short-choices {
+    top: auto;
+    bottom: calc(max(var(--bar-room, 0px), env(safe-area-inset-bottom, 0px)) + 8px);
+    --popup-y: 0%;
+  }
+  .popup.menu.game.short-choices li.row {
+    min-height: 46px;
+    align-items: center;
+  }
+  .popup.menu.game.short-choices li.row .label:lang(zh) {
+    font-size: var(--zh-copy);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Hover text and command hints are independent of the console column grid. */
+@media (hover: hover) and (pointer: fine) {
+  .monster-tooltip:lang(zh) {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    max-width: min(38rem, calc(100vw - 24px));
+  }
+  .command-menu li.row:is(:hover, .focused) .hotkey:lang(zh) {
+    color: var(--gold-bright);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  .popup.type-describe-item .describe-fields:lang(zh) {
+    font-variant-numeric: tabular-nums;
+    row-gap: 0.3em;
+  }
+}
+
+/* Shared type scale for command menus and flowing text. Keep the popup's
+   own em/ch dimensions independent of headings and paragraph sizes. */
+:root:lang(zh), .popup:lang(zh) {
+  --zh-copy: max(1em, clamp(12px, 3.25vw, 13px));
+  --zh-note: max(1em, clamp(11px, 3vw, 12px));
+  --zh-heading: max(1em, clamp(13px, 3.55vw, 14px));
+}
+@media (min-width: 601px) and (pointer: fine) {
+  :root:lang(zh), .popup:lang(zh) {
+    --zh-copy: max(1em, 14px);
+    --zh-heading: max(1em, 15px);
+    --zh-note: max(0.94em, 13px);
+  }
+}
+.popup.menu.game.command-menu:not(.settings):lang(zh) li.row .label,
+.popup.menu.game.command-menu.tabbed:lang(zh) [role=tab] {
+  font-family: system-ui, var(--cjk-sans);
+  font-size: var(--zh-copy);
+  line-height: 1.35;
+}
+.popup:is(.type-describe-item, .type-describe-monster, .type-describe-spell):lang(zh) .header > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 600 var(--zh-heading)/1.35 system-ui, var(--cjk-sans);
+}
+.popup .localized-describe .reading-prose:lang(zh) {
+  font-size: var(--zh-copy);
+  line-height: 1.48;
+  font-weight: 400;
+  color: #ddd;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.45em;
+}
+.popup .localized-describe .reading-note:lang(zh) {
+  font-size: var(--zh-note);
+  color: #bcb9b1;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.popup.type-describe-item:lang(zh) .describe-fields > span,
+.popup.type-describe-item:lang(zh) .actions span[data-hotkey] {
+  font-size: var(--zh-note);
+  font-family: system-ui, var(--cjk-sans);
+}
+
+/* Flowing game copy shares the menu scale; measured HUD and CRT cells use
+   their own row metrics. Keep actions and secondary hints one tier below. */
+.popup:lang(zh) .body.message-history,
+.popup:lang(zh) .god-powers > .power,
+.popup.type-describe-god:lang(zh) .desc,
+.prompt-card:lang(zh) .text,
+.monster-tooltip:lang(zh) {
+  font-size: var(--zh-copy);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.popup:lang(zh) .body.message-history,
+.popup:lang(zh) .body.message-history pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.popup:lang(zh) .god-powers > .power {
+  gap: 0.5em;
+  padding-block: 0.12em;
+}
+.popup:lang(zh) .god-powers > .power > :first-child {
+  min-width: 0;
+  white-space: normal;
+}
+.popup:lang(zh) .god-powers > .power > :last-child {
+  flex: 0 0 auto;
+  max-width: 45%;
+  white-space: normal;
+  text-align: end;
+}
+.popup:lang(zh) .god-favour td,
+.popup:lang(zh) .menu-hint,
+.popup:lang(zh) .pane-switch,
+.popup:lang(zh) .actions span[data-hotkey],
+.popup:lang(zh) .keys-hint,
+.popup:lang(zh) .god-powers > .power > :last-child,
+.popup.settings.command-menu:lang(zh) li.row .value .val {
+  font-size: var(--zh-note);
+  overflow-wrap: anywhere;
+}
+.popup.settings.command-menu:lang(zh) li.row .label,
+.popup:lang(zh) .choice-section-title,
+.prompt-card:lang(zh) .chip:not(.letter) {
+  font-size: var(--zh-copy);
+  overflow-wrap: anywhere;
+}
+.popup.menu.game:lang(zh) > .title,
+.popup.type-describe-god:lang(zh) .header > span,
+.popup.type-describe-generic:lang(zh) .header > span {
+  font-size: var(--zh-heading);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Shared touch surfaces. Keep the measured grid, disabled states and spell tiles independent. */
+:is(.touchbar.split, .touchbar.context-controls, .shortcut-drawer, .layout-preview):not(.spellbar)
+  .tb:not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]),
+.prompt-card .chip:not(.focused, .letter, :disabled, :hover),
+.popup .actions span[data-hotkey]:not(.focused, :hover) {
+  background: linear-gradient(155deg, #222430, #12141c);
+  border-color: #414455;
+  box-shadow: inset 0 1px #ffffff0a;
+  border-radius: 8px;
+}
+:is(.touchbar, .layout-preview):not(.spellbar) .tb.primary-slot:not(.empty) {
+  border-radius: 12px;
+}
+:is(.touchbar, .layout-preview, .shortcut-drawer):not(.spellbar) .tb[data-command="CMD_EXPLORE"]:not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+  background: linear-gradient(155deg, #193d36, #101f21);
+  border-color: #458e7d;
+  --key-ink: #a2efcf;
+}
+:is(.touchbar, .layout-preview, .shortcut-drawer):not(.spellbar) .tb:is([data-command="CMD_AUTOFIGHT"], [data-command="CMD_AUTOFIRE"], [data-command="CMD_FIRE"], .target-confirm):not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+  background: linear-gradient(155deg, #512e28, #29191b);
+  border-color: #b66551;
+  --key-ink: #ffc0a5;
+}
+:is(.touchbar, .layout-preview, .shortcut-drawer):not(.spellbar) .tb:is([data-command="spells"], [data-command="abilities"], [data-command="CMD_EVOKE"]):not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+  background: linear-gradient(155deg, #352b48, #1c1928);
+  border-color: #806caa;
+  --key-ink: #e0cbff;
+}
+:is(.touchbar, .layout-preview, .shortcut-drawer):not(.spellbar) .tb:is(.at-wait, [data-command="CMD_WAIT"], [data-command="CMD_REST"], [data-command="interact"], .touch-interact):not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+  background: linear-gradient(155deg, #393226, #211d19);
+  border-color: #947948;
+  --key-ink: #ffe1a4;
+}
+:is(.touchbar, .layout-preview, .shortcut-drawer):not(.spellbar) .tb:not(.down, .empty, .idle, .lit, .refused, :disabled, [aria-disabled="true"], [aria-pressed="true"]) .label {
+  color: var(--key-ink, var(--ink));
+  font-weight: 600;
+}
+.touchbar:not(.spellbar) .tb.has-hold .hold-label, .layout-preview .tb.has-hold .hold-label {
+  color: #dcc69c;
+  font-size: clamp(8px, calc((100cqi - 4px) / var(--hold-chars) / 0.61), 10px);
+}
+:is(.touchbar:not(.spellbar), .shortcut-drawer) .tb.hold-pending::after {
+  height: 3px;
+  background: #ffdb8c;
+}
+.touchbar:not(.spellbar) .tb.down.hold-complete {
+  border-color: #91ebcf;
+  background: #173c36;
+  box-shadow: inset 0 0 0 1px #91ebcf66;
+}
+.touchbar:not(.spellbar) .tb.hold-complete::after { background: #91ebcf; }
+:is(.touchbar:not(.spellbar), .shortcut-drawer, .layout-preview) .tb:focus-visible {
+  outline: 2px solid #ffe09e;
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  :is(.touchbar:not(.spellbar), .shortcut-drawer, .layout-preview) button.tb:hover:not(.down, .idle, .lit, .refused, :disabled, [aria-disabled="true"]) {
+    filter: brightness(1.23);
+  }
+}
+.touchbar:not(.spellbar) .tb.down,
+.shortcut-drawer .tb.down,
+.prompt-card .chip:not(.letter):active {
+  background: linear-gradient(#594929, #372c1d);
+  border-color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px #ffe6a455;
+}
+@media (min-width: 375px) and (min-height: 650px) {
+  .touchbar.split:not(.spellbar) .tb.movement svg.arrow {
+    width: 25px;
+    height: 25px;
+    max-width: 80%;
+    max-height: 80%;
+  }
+}
+.touchbar.spellbar.battle-mage .spell-tile:not(.down, .short) {
+  background-color: #231e34;
+  box-shadow: inset 0 0 0 1px #796094;
+  border-radius: 7px;
+}

@@ -49,6 +49,33 @@ test.describe('Android web app installation', () => {
   })
 })
 
+test.describe('Android web app installation in Chinese', () => {
+  test.use({ appLanguage: 'zh', viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, userAgent: androidUserAgent })
+
+  test('localizes both the browser instructions and native install prompt', smoke, async ({ page }) => {
+    await page.routeWebSocket(/wss?:\/\//, socket => socket.send(JSON.stringify({ msg: 'lobby_complete' })))
+    await page.addInitScript(() => localStorage.setItem('orbrun.loginServer', JSON.stringify('cdi')))
+    await page.goto('/')
+
+    const promotion = page.getByRole('region', { name: '安装为应用' })
+    await expect(page.getByRole('navigation', { name: '主菜单' })).toBeVisible()
+    await expect(promotion).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect(promotion).toContainText('打开浏览器菜单，选择“安装应用”“安装并创建快捷方式”或“添加到主屏幕”。')
+    await expect(promotion.getByRole('button', { name: '安装', exact: true })).toBeHidden()
+    await expect(promotion.getByRole('button', { name: '关闭安装提示' })).toBeVisible()
+
+    expect(await page.evaluate(() => {
+      const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+        prompt: async () => ({ outcome: 'dismissed' }),
+      })
+      return !window.dispatchEvent(event)
+    })).toBe(true)
+    await expect(promotion).toContainText('请从主屏幕启动 Polished Crawl。')
+    await expect(promotion.getByRole('button', { name: '安装', exact: true })).toBeVisible()
+  })
+})
+
 test.describe('iPhone web app installation', () => {
   test.use({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
@@ -83,5 +110,25 @@ test.describe('iPhone web app installation', () => {
     await page.goto('/')
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Install as app' })).toBeHidden()
+  })
+})
+
+test.describe('iPhone web app installation in Chinese', () => {
+  test.use({
+    appLanguage: 'zh', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+  })
+
+  test('localizes Safari installation instructions and the dismiss action', smoke, async ({ page }) => {
+    await page.routeWebSocket(/wss?:\/\//, socket => socket.send(JSON.stringify({ msg: 'lobby_complete' })))
+    await page.addInitScript(() => localStorage.setItem('orbrun.loginServer', JSON.stringify('cdi')))
+    await page.goto('/')
+
+    const promotion = page.getByRole('region', { name: '安装为应用' })
+    await expect(page.getByRole('navigation', { name: '主菜单' })).toBeVisible()
+    await expect(promotion).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect(promotion).toContainText('在 Safari 中轻点“共享”，再选“添加到主屏幕”。如有“作为网页 App 打开”选项，请开启后轻点“添加”。')
+    await expect(promotion.getByRole('button', { name: '关闭安装提示' })).toBeVisible()
   })
 })

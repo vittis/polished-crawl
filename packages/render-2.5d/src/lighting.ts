@@ -1,7 +1,7 @@
 export { lightingFor, lightPulse, type Light, type Emitter, type LightPool } from '@orbrun/scene'
 import { cellKey, lightReaches, lightingFor, type Billboard, type Emitter, type Scene, type SceneCell, type TileSource } from '@orbrun/scene'
 import { groundDepth, planeRect, project, type Projection, type SurfaceRect } from './projection.js'
-import type { Context2d, SurfaceLighting } from './tiles.js'
+import { releaseRaster, type Context2d, type SurfaceLighting } from './tiles.js'
 import { wallHeight } from './wall-depth.js'
 import { nativeSpellArt } from './spell-presentation.js'
 export function lightField(scene: Scene) { return lightingFor(scene).field }
@@ -49,6 +49,7 @@ const LIGHT_TEXELS_PER_TILE = 6
 const EDGE_EPSILON = 1e-7
 const SOURCE_PIXELS = 2 * 1024 * 1024
 const SAMPLE_PIXELS = 2 * 1024 * 1024
+const SAMPLE_COUNT = 256
 
 interface LightStamp {
   canvas: Canvas
@@ -64,9 +65,11 @@ interface LightStamp {
  * Only reachability is cell-based; colour and falloff are sampled per pixel.
  * Texture samples never enter the tile cache, so flicker/afterglows stay fluid. */
 export class DungeonLighting implements SurfaceLighting {
+  compact = false
   private canvas: Canvas | null = null
   private samples = new Map<string, { canvases: Canvas[]; used: number }>()
   private samplePixels = 0
+  private sampleCount = 0
   private stamps = new Map<string, LightStamp>()
   private stampPixels = 0
   private geometry: number[] = []
@@ -125,8 +128,6 @@ export class DungeonLighting implements SurfaceLighting {
       this.anchors.clear()
       this.projection = local
     }
-    // Several lights often overlap the same receiver. Project it once for all
-    // of them, including the headroom at an actor's interpolated position.
     const headroom = (x: number, y: number): SurfaceRect => {
       const foot = project(local, x, y + 0.3)
       return { x: foot.x - p.scale / 2, y: foot.y - p.scale * 1.2, width: p.scale, height: p.scale * 1.2 }
@@ -271,11 +272,13 @@ export class DungeonLighting implements SurfaceLighting {
     if (stamp && stamp.canvas.width === size && stamp.radius === radius && stamp.blur === blur
       && previous?.length === geometry.length && geometry.every((v, i) => Math.abs(v - previous[i]) < 0.01)) return stamp
     if (!stamp || stamp.canvas.width !== size) {
-      if (stamp) { this.stampPixels -= stamp.canvas.width ** 2; this.stamps.delete(key) }
+      if (stamp) { this.stampPixels -= stamp.canvas.width ** 2; this.stamps.delete(key); releaseRaster(stamp.canvas) }
       while (this.stamps.size && (this.stamps.size >= 256 || this.stampPixels + size * size > SOURCE_PIXELS)) {
         const oldest = this.stamps.keys().next().value!
-        this.stampPixels -= this.stamps.get(oldest)!.canvas.width ** 2
+        const evicted = this.stamps.get(oldest)!.canvas
+        this.stampPixels -= evicted.width ** 2
         this.stamps.delete(oldest)
+        releaseRaster(evicted)
       }
       const canvas = surface(size, size)
       if (!canvas) return
@@ -309,28 +312,37 @@ export class DungeonLighting implements SurfaceLighting {
     const sw = sample.width * this.scale, sh = sample.height * this.scale
     let ink = this.canvas
     if (mask) {
-      const { width, height } = mask
+      // Downsample only the soft tint. The sprite itself was already drawn.
+      const width = this.compact ? Math.ceil(mask.width / 2) : mask.width
+      const height = this.compact ? Math.ceil(mask.height / 2) : mask.height
       const key = `${width}:${height}`
       let pool = this.samples.get(key)
-      if (!pool) this.samples.set(key, pool = { canvases: [], used: 0 })
-      let canvas = pool.canvases[pool.used]
+      let canvas = pool?.canvases[pool.used]
       if (!canvas) {
-        // Keep each submitted sample immutable for this frame. Rewriting a
-        // sprite-sized scratch canvas after every cloud forces GPU snapshots.
-        if (pool.canvases.length && (pool.canvases.length >= 256 || this.samplePixels + width * height > SAMPLE_PIXELS)) canvas = pool.canvases[pool.canvases.length - 1]
-        else {
-          const created = surface(width, height)
-          if (!created) return
-          canvas = created; pool.canvases.push(canvas); this.samplePixels += width * height
+        // Drop cold sizes before allocating. Never repaint a submitted sample
+        // in the same frame: that can force a separate GPU snapshot per actor.
+        for (const [size, idle] of this.samples) {
+          if (this.sampleCount < SAMPLE_COUNT && this.samplePixels + width * height <= SAMPLE_PIXELS) break
+          if (idle.used || idle === pool) continue
+          this.samples.delete(size)
+          this.sampleCount -= idle.canvases.length
+          this.samplePixels -= idle.canvases.length * idle.canvases[0].width * idle.canvases[0].height
+          for (const canvas of idle.canvases) releaseRaster(canvas)
         }
+        // The actor was already drawn; only its additive lighting is optional.
+        if (this.sampleCount >= SAMPLE_COUNT || this.samplePixels + width * height > SAMPLE_PIXELS) return
+        const created = surface(width, height)
+        if (!created) return
+        if (!pool) this.samples.set(key, pool = { canvases: [], used: 0 })
+        canvas = created; pool.canvases.push(canvas); this.samplePixels += width * height; this.sampleCount++
       }
-      pool.used++
+      pool!.used++
       const scratch = canvas.getContext('2d') as Context2d | null
       if (!scratch) return
       scratch.globalCompositeOperation = 'source-over'; scratch.clearRect(0, 0, width, height)
       scratch.drawImage(this.canvas, sx, sy, sw, sh, 0, 0, width, height)
       scratch.globalCompositeOperation = 'destination-in'
-      scratch.drawImage(mask, 0, 0)
+      scratch.drawImage(mask, 0, 0, width, height)
       ink = canvas
     }
     ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.imageSmoothingEnabled = true
@@ -340,7 +352,10 @@ export class DungeonLighting implements SurfaceLighting {
   }
 
   clear() {
-    this.canvas = null; this.stamps.clear(); this.stampPixels = 0; this.samples.clear(); this.samplePixels = 0
+    if (this.canvas) releaseRaster(this.canvas)
+    for (const stamp of this.stamps.values()) releaseRaster(stamp.canvas)
+    for (const pool of this.samples.values()) for (const canvas of pool.canvases) releaseRaster(canvas)
+    this.canvas = null; this.stamps.clear(); this.stampPixels = 0; this.samples.clear(); this.samplePixels = this.sampleCount = 0
     this.receivers.clear(); this.anchors.clear(); this.headroom.length = 0; this.projection = null
     this.geometry = []; this.billboardsAt.clear(); this.bounds.length = 0; this.scene = null; this.reachable.clear(); this.revision = -1; this.active = false
   }

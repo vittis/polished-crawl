@@ -16,6 +16,8 @@
  */
 import type { MessageLog } from '@orbrun/webtiles'
 import { fromFormatted, wrapRow, type Row } from './rows'
+import { getTranslationRevision, isZh, tMore } from '../i18n'
+import { gameMessageText } from '../i18n/messages'
 
 /** style.css `.prefix_glyph.turn_marker`: lightgray; `.command_marker`: darkgray */
 const TURN_MARKER = 7
@@ -35,26 +37,17 @@ export interface PaneRows {
 type LogLine = MessageLog['lines'][number]
 
 /** a message's wrapped rows, kept with what they were wrapped from: the pane is drawn again with every message, the log's old ones unchanged */
-const wrapped = new WeakMap<LogLine, { text: string; marker: LogLine['marker']; width: number; rows: Row[] }>()
+const wrapped = new WeakMap<LogLine, { text: string; revision: number; channel: LogLine['channel']; marker: LogLine['marker']; width: number; rows: Row[] }>()
 
 /** one message as wrapped rows, the marker on the first; `tail` runs on from it */
-function wrapLine(l: LogLine, width: number, tail: Row): Row[] {
+function wrapLine(l: LogLine, width: number, tail: Row, revision: number): Row[] {
   const kept = tail.length ? undefined : wrapped.get(l)
-  if (kept && kept.text === l.text && kept.marker === l.marker && kept.width === width) return kept.rows
+  if (kept && kept.revision === revision && kept.text === l.text && kept.channel === l.channel && kept.marker === l.marker && kept.width === width) return kept.rows
   const marker: Row = [{ text: l.marker ? '_' : ' ', fg: l.marker === 'turn' ? TURN_MARKER : COMMAND_MARKER }]
-  const row = fromFormatted(l.text)
+  const row = fromFormatted(gameMessageText(l.text, l.channel))
   const rows = wrapRow(tail.length ? [...row, ...tail] : row, Math.max(1, width - 1)).map((r, i) => (i === 0 ? [...marker, ...r] : [{ text: ' ' }, ...r]))
-  if (!tail.length) wrapped.set(l, { text: l.text, marker: l.marker, width, rows })
+  if (!tail.length) wrapped.set(l, { text: l.text, revision, channel: l.channel, marker: l.marker, width, rows })
   return rows
-}
-
-/** every message of the log as wrapped rows, the marker on the first row of each; `tail` runs on from the last message */
-function wrappedLog(log: MessageLog, width: number, tail: Row = []): Row[] {
-  const out: Row[] = []
-  log.lines.forEach((l, at) => {
-    for (const r of wrapLine(l, width, at === log.lines.length - 1 ? tail : [])) out.push(r)
-  })
-  return out
 }
 
 /**
@@ -65,13 +58,23 @@ function wrappedLog(log: MessageLog, width: number, tail: Row = []): Row[] {
  * wrapped with it, the cursor after it.
  */
 export function paneRows(log: MessageLog, rows: number, width: number, offset = 0, typed?: string): PaneRows {
-  const all = wrappedLog(log, width, typed === undefined ? [] : [{ text: typed }, CURSOR])
-  const maxOffset = Math.max(0, all.length - rows)
+  const newest: Row[] = []
+  const last = log.lines.length - 1
+  const tail = typed === undefined ? [] : [{ text: typed }, CURSOR]
+  const revision = getTranslationRevision()
+  // If the window fills, the skipped history cannot affect the offset clamp.
+  const limit = rows + Math.ceil(Math.max(0, offset))
+  for (let i = last; i >= 0 && newest.length < limit; i--) {
+    const wrapped = wrapLine(log.lines[i], width, i === last ? tail : [], revision)
+    for (let j = wrapped.length - 1; j >= 0 && newest.length < limit; j--) newest.push(wrapped[j])
+  }
+  const maxOffset = Math.max(0, newest.length - rows)
   offset = Math.max(0, Math.min(offset, maxOffset))
-  const end = all.length - offset
-  const shown = all.slice(Math.max(0, end - rows), end)
+  const start = Math.ceil(offset)
+  const shown = newest.slice(start, start + rows).reverse()
   if (log.textCursor && typed === undefined && offset === 0 && shown.length) shown[shown.length - 1] = [...shown[shown.length - 1], CURSOR]
   while (shown.length < rows) shown.unshift([])
-  const more: Row = log.more ? [{ text: log.moreText || '--more--' }] : []
+  const rawMore = log.moreText || '--more--'
+  const more: Row = log.more ? [{ text: isZh() ? tMore(rawMore) : rawMore }] : []
   return { lines: shown, more, offset }
 }

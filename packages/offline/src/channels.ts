@@ -81,7 +81,12 @@ export function profileSaveDir(slotDir: string, profile: string): string {
 
 /** The save databases on this device: one per slot and profile (profileSaveDir). */
 async function saveDatabases(idb: IDBFactory): Promise<string[]> {
-  return (await idb.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith(slotSaveDir('')))
+  if (typeof idb.databases !== 'function') return []
+  try {
+    return (await idb.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith(slotSaveDir('')))
+  } catch {
+    return []
+  }
 }
 
 /** Whether a save database (profileSaveDir) is `profile`'s, in whichever slot. */
@@ -148,28 +153,146 @@ export async function saveFiles(idb: IDBFactory, name: string): Promise<string[]
   return (await fileKeys(idb, name))?.filter((k) => /\/saves\/[^/]+\.cs$/.test(k)) ?? null
 }
 
-/** Every file and directory in one save directory's database, by its full path. Null when the database cannot be read. */
-export function fileKeys(idb: IDBFactory, name: string): Promise<string[] | null> {
-  return new Promise((resolve) => {
-    const req = idb.open(name)
-    req.onerror = () => resolve(null)
-    req.onsuccess = () => {
+const SAVE_DB_VERSION = 21 // Emscripten IDBFS
+const SAVE_DB_OPEN_TIMEOUT = 5000
+const SAVE_DB_IO_TIMEOUT = 30_000
+
+/** Opening a missing database for inspection must not leave an empty schema behind. */
+function openSaveDatabase(idb: IDBFactory, name: string, create: true): Promise<IDBDatabase>
+function openSaveDatabase(idb: IDBFactory, name: string, create?: false): Promise<IDBDatabase | null>
+function openSaveDatabase(idb: IDBFactory, name: string, create = false): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
+    const req = create ? idb.open(name, SAVE_DB_VERSION) : idb.open(name)
+    let abandoned = false
+    let missing = false
+    const fail = (message: string) => {
+      abandoned = true
+      clearTimeout(timeout)
+      reject(new Error(message))
+    }
+    const timeout = setTimeout(() => fail('Timed out opening save database.'), SAVE_DB_OPEN_TIMEOUT)
+    req.onblocked = () => fail('Save database is blocked by another tab.')
+    req.onupgradeneeded = () => {
+      const tx = req.transaction!
+      if (abandoned || !create) {
+        missing = !abandoned
+        tx.abort()
+        return
+      }
       const db = req.result
-      if (!db.objectStoreNames.contains('FILE_DATA')) {
-        db.close()
-        return resolve([])
-      }
-      const keys = db.transaction('FILE_DATA').objectStore('FILE_DATA').getAllKeys()
-      keys.onsuccess = () => {
-        db.close()
-        resolve(keys.result.filter((k): k is string => typeof k === 'string'))
-      }
-      keys.onerror = () => {
-        db.close()
-        resolve(null)
-      }
+      const store = db.objectStoreNames.contains('FILE_DATA') ? tx.objectStore('FILE_DATA') : db.createObjectStore('FILE_DATA')
+      if (!store.indexNames.contains('timestamp')) store.createIndex('timestamp', 'timestamp', { unique: false })
+    }
+    req.onerror = () => {
+      clearTimeout(timeout)
+      if (missing) resolve(null)
+      else reject(req.error)
+    }
+    req.onsuccess = () => {
+      clearTimeout(timeout)
+      const db = req.result
+      if (abandoned) db.close()
+      else resolve(db)
     }
   })
+}
+
+function saveTransaction(tx: IDBTransaction, mode: 'reading' | 'writing'): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      try { tx.abort() } catch { /* An already finished transaction will deliver its result. */ }
+    }, SAVE_DB_IO_TIMEOUT)
+    tx.oncomplete = () => { clearTimeout(timeout); resolve() }
+    tx.onabort = () => {
+      clearTimeout(timeout)
+      reject(timedOut ? new Error(`Timed out ${mode} save database.`) : tx.error ?? new Error('Could not access save database.'))
+    }
+  })
+}
+
+/** Every file and directory in one save directory's database, by its full path. Null when the database cannot be read. */
+export async function fileKeys(idb: IDBFactory, name: string): Promise<string[] | null> {
+  let db: IDBDatabase | null = null
+  try {
+    db = await openSaveDatabase(idb, name)
+    if (!db?.objectStoreNames.contains('FILE_DATA')) return []
+    const tx = db.transaction('FILE_DATA')
+    const keys = tx.objectStore('FILE_DATA').getAllKeys()
+    await saveTransaction(tx, 'reading')
+    return keys.result.filter((key): key is string => typeof key === 'string')
+  } catch {
+    return null
+  } finally {
+    db?.close()
+  }
+}
+
+/** Read all files from an existing IDBFS save database without creating one as a side effect. */
+export async function readSaveDatabase(idb: IDBFactory, name: string): Promise<Record<string, Uint8Array> | null> {
+  const db = await openSaveDatabase(idb, name)
+  if (!db) return null
+  try {
+    if (!db.objectStoreNames.contains('FILE_DATA')) return {}
+    const tx = db.transaction('FILE_DATA', 'readonly')
+    const store = tx.objectStore('FILE_DATA')
+    // Queue both reads at once; traversing a cursor needs one browser callback per file.
+    const keys = store.getAllKeys()
+    const values = store.getAll()
+    await saveTransaction(tx, 'reading')
+    const files: Record<string, Uint8Array> = {}
+    for (const [i, key] of keys.result.entries()) {
+      if (typeof key !== 'string') continue
+      const raw: unknown = values.result[i]
+      const contents = (raw as { contents?: unknown } | undefined)?.contents
+      if (contents instanceof ArrayBuffer) files[key] = new Uint8Array(contents).slice()
+      else if (ArrayBuffer.isView(contents)) files[key] = new Uint8Array(contents.buffer, contents.byteOffset, contents.byteLength).slice()
+    }
+    return files
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * Write a full IDBFS file tree into `name`. Creates the standard Emscripten
+ * IDBFS schema (version 21, `FILE_DATA` object store with `timestamp` index)
+ * when the target device has not started this game version yet, so importing
+ * works on a freshly installed device.
+ */
+export async function writeSaveDatabase(idb: IDBFactory, name: string, files: Record<string, Uint8Array>): Promise<void> {
+  const db = await openSaveDatabase(idb, name, true)
+  try {
+    const tx = db.transaction('FILE_DATA', 'readwrite')
+    const store = tx.objectStore('FILE_DATA')
+    const now = new Date()
+    const dirs = new Set<string>()
+    for (const path of Object.keys(files)) {
+      let idx = path.indexOf('/', 1)
+      while (idx > 0) {
+        const dir = path.slice(0, idx)
+        if (dir.startsWith(name)) dirs.add(dir)
+        idx = path.indexOf('/', idx + 1)
+      }
+    }
+    dirs.add(name)
+    const done = saveTransaction(tx, 'writing')
+    try {
+      store.clear()
+      for (const dir of dirs) store.put({ timestamp: now, mode: 16895 }, dir)
+      for (const [path, contents] of Object.entries(files)) {
+        store.put({ timestamp: now, mode: 33206, contents: new Int8Array(contents.slice().buffer) }, path)
+      }
+    } catch (error) {
+      tx.abort()
+      await done.catch(() => {})
+      throw error
+    }
+    await done
+  } finally {
+    db.close()
+  }
 }
 
 /** The channels engine/build.sh publishes, each an engine.json under the engine base. */

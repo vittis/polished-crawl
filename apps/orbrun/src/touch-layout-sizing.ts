@@ -1,7 +1,8 @@
 import { isPhone, viewportMetrics } from './grid/host'
 import { resolveLayout } from './grid/layout'
-import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchRowHeight, type TouchControlSpace } from './grid/mobile'
+import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchCellSize, type TouchControlSpace } from './grid/mobile'
 import { h } from './dom'
+import { shellText as tr } from './i18n/shell'
 import { updateSettingSlider } from './setting-slider'
 import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
@@ -32,13 +33,13 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
   const draft = { touchMovementWidth: initial.touchMovementWidth, touchActionsWidth: initial.touchActionsWidth, touchControlHeight: initial.touchControlHeight }
   const movement = h('div', { class: 'size-bank movement-bank' }, ...Array.from({ length: 9 }, () => h('i')))
   const actions = h('div', { class: 'size-bank' })
-  const movementLabel = h('span', {class: 'movement-caption'}, 'Movement')
-  const actionsLabel = h('span', {class: 'actions-caption'}, 'Actions')
+  const movementLabel = h('span', {class: 'movement-caption'}, tr('Movement'))
+  const actionsLabel = h('span', {class: 'actions-caption'}, tr('Actions'))
   const diagram = h('div', { class: 'size-diagram' }, movementLabel, actionsLabel, movement, actions)
   const panel = h('section', { class: 'layout-sizing', id: 'touch-layout-sizing', hidden: true }, diagram)
   const drawControls = TOUCH_SIZE_ROWS.map(row => {
-    const slider = layoutSlider(row.label, { min: 0, max: row.values.length - 1, step: 1 }, 0,
-      index => row.fmt(row.values[index]), index => {
+    const slider = layoutSlider(tr(row.label), { min: 0, max: row.values.length - 1, step: 1 }, 0,
+      index => tr(row.fmt(row.values[index])), index => {
         draft[row.key] = row.values[index]
         refresh()
       })
@@ -46,13 +47,13 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     return () => {
       const value = draft[row.key]
       const index = row.values.reduce((best, v, i) => Math.abs(v - value) < Math.abs(row.values[best] - value) ? i : best, 0)
-      slider.set(index, row.fmt(value))
+      slider.set(index, tr(row.fmt(value)))
     }
   })
   const swap = h('input', { type: 'checkbox' })
   swap.checked = initial.swapTouchControls
   swap.addEventListener('change', refresh)
-  panel.append(h('label', { class: 'size-swap' }, swap, 'Swap D-pad and actions'))
+  panel.append(h('label', { class: 'size-swap' }, swap, tr('Swap D-pad and actions')))
   function viewportSpace() {
     const { insets } = viewportMetrics()
     const width = window.innerWidth, height = window.innerHeight
@@ -64,15 +65,18 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     for (const draw of drawControls) draw()
     const space = controlSpace() ?? viewportSpace()
     const banks = touchBankWidths(space, draft.touchMovementWidth, draft.touchActionsWidth)
-    const gap = Math.max(0, space.availableWidth - banks.movement - banks.actions)
+    const cell = touchCellSize(space, banks, draft.touchControlHeight)
+    const movementWidth = 3 * cell + 2 * MOBILE_GAP
+    const actionsWidth = 4 * cell + 3 * MOBILE_GAP
+    const gap = Math.max(0, space.availableWidth - movementWidth - actionsWidth)
     const percentOfDeck = (pixels: number) => 100 * pixels / space.availableWidth
-    const widths = swap.checked ? [banks.actions, gap, banks.movement] : [banks.movement, gap, banks.actions]
+    const widths = swap.checked ? [actionsWidth, gap, movementWidth] : [movementWidth, gap, actionsWidth]
     diagram.classList.toggle('swapped', swap.checked)
     diagram.style.gridTemplateColumns = widths.map(width => percentOfDeck(width) + '%').join(' ')
     const movementPercent = Math.round(100 * banks.movement / (banks.movement + banks.actions))
-    movementLabel.textContent = space.portrait ? 'Movement · ' + movementPercent + '%' : 'Movement'
-    actionsLabel.textContent = space.portrait ? 'Actions · ' + (100 - movementPercent) + '%' : 'Actions'
-    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space, draft.touchControlHeight)) + 'cqw')
+    movementLabel.textContent = tr('Movement') + (space.portrait ? ` · ${movementPercent}%` : '')
+    actionsLabel.textContent = tr('Actions') + (space.portrait ? ` · ${100 - movementPercent}%` : '')
+    diagram.style.setProperty('--size-row', percentOfDeck(cell) + 'cqw')
     diagram.style.setProperty('--size-gap', percentOfDeck(MOBILE_GAP) + 'cqw')
     actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({row, col, size}) =>
       h('i', { style: { gridArea: row + ' / ' + col + ' / span ' + size + ' / span ' + size } })))

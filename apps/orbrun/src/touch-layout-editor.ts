@@ -5,6 +5,8 @@ import { touchLayoutSizing } from './touch-layout-sizing'
 import { touchLayoutPanels } from './touch-layout-panels'
 import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
+import { controlText } from './i18n/controls'
+import { shellText as tr } from './i18n/shell'
 import { getSettings, saveSettings } from './settings'
 import { touchDrawerEditor } from './touch-drawer-editor'
 import { spellLayoutPanel } from './spell-layout'
@@ -48,8 +50,8 @@ export function editTouchLayout(
   let selected = 0
   let editingHold = false
   const selectedHold = () => shortcutHold({ slots: draft, arrangement, holds }, selected)
-  const dialog = h('dialog', { class: 'touch-layout-editor', 'aria-label': 'Edit touch layout' })
-  const preview = h('div', { class: 'layout-preview', role: 'group', 'aria-label': 'Button positions' })
+  const dialog = h('dialog', { class: 'touch-layout-editor', 'aria-label': tr('Edit touch layout') })
+  const preview = h('div', { class: 'layout-preview', role: 'group', 'aria-label': tr('Button positions') })
   const quiverSample = h('span')
   const picker = touchActionPicker(() => {
     const pinned = TILE_POSITIONS[arrangement].map(p => draft[p.index])
@@ -72,7 +74,7 @@ export function editTouchLayout(
   function actionToggle(hold: boolean) {
     const value = h('span', { class: 'assignment-value' })
     const icon = h('span', { class: 'assignment-icon' })
-    const label = hold ? 'Hold action' : 'Tap action'
+    const label = tr(hold ? 'Hold action' : 'Tap action')
     const button = h('button', { type: 'button', 'aria-label': label, onclick: () => {
       if (editingHold === hold) return
       editingHold = hold
@@ -83,41 +85,41 @@ export function editTouchLayout(
   }
   const tapToggle = actionToggle(false)
   const holdToggle = actionToggle(true)
-  const assignments = h('div', { class: 'layout-assignments', role: 'group', 'aria-label': 'Selected tile actions' }, tapToggle.button, holdToggle.button)
+  const assignments = h('div', { class: 'layout-assignments', role: 'group', 'aria-label': tr('Selected tile actions') }, tapToggle.button, holdToggle.button)
   const status = h('p', { class: 'preset-status', role: 'status' })
   let savedPresets = loadTouchPresets()
   const choices = () => [
     ...BUILTIN_PRESETS.map(preset => ({ value: preset.name, preset })),
     ...savedPresets.map(preset => ({ value: 'personal:' + preset.name, preset })),
   ]
-  const presetSelect = h('select', { 'aria-label': 'Layout preset' })
-  const nameInput = h('input', { type: 'text', placeholder: 'Preset name', 'aria-label': 'Preset name', autocomplete: 'off', maxlength: 48 })
+  const presetSelect = h('select', { 'aria-label': tr('Layout preset') })
+  const nameInput = h('input', { type: 'text', placeholder: tr('Preset name'), 'aria-label': tr('Preset name'), autocomplete: 'off', maxlength: 48 })
   const presetError = h('p', { class: 'preset-error', role: 'alert', hidden: true })
   const nameForm = h('form', { class: 'preset-row', hidden: true }, nameInput,
-    h('button', { type: 'submit' }, 'Save preset'),
-    h('button', { type: 'button', 'aria-label': 'Cancel naming preset', onclick: () => finishNaming() }, '×'))
+    h('button', { type: 'submit' }, tr('Save preset')),
+    h('button', { type: 'button', 'aria-label': tr('Cancel naming preset'), onclick: () => finishNaming() }, '×'))
   const saveAs = h('button', { type: 'button', onclick: () => {
     showNaming(true)
     nameInput.value = ''
     nameInput.focus()
-  } }, 'Save as preset…')
-  const remove = h('button', { type: 'button', class: 'preset-delete', title: 'Delete saved preset', 'aria-label': 'Delete saved preset', onclick: () => {
+  } }, tr('Save as preset…'))
+  const remove = h('button', { type: 'button', class: 'preset-delete', title: tr('Delete saved preset'), 'aria-label': tr('Delete saved preset'), onclick: () => {
     const name = savedPresets.find(p => 'personal:' + p.name === presetSelect.value)?.name
     if (!name) return
-    if (!window.confirm('Delete the saved preset “' + name + '”?')) return
+    if (!window.confirm(tr(`Delete the saved preset “${name}”?`))) return
     try {
       deleteTouchPreset(name)
       savedPresets = loadTouchPresets()
       populatePresets()
       refresh()
-      status.textContent = 'Deleted preset “' + name + '”.'
+      status.textContent = tr(`Deleted preset “${name}”.`)
       presetSelect.focus()
     } catch (error) {
-      presetError.textContent = (error as Error).message
+      presetError.textContent = tr((error as Error).message)
       presetError.hidden = false
     }
   } }, h('span', { 'aria-hidden': 'true', class: 'layout-trash-icon' }))
-  const presetRow = h('div', { class: 'preset-row' }, h('label', null, 'Preset', presetSelect), saveAs, remove)
+  const presetRow = h('div', { class: 'preset-row' }, h('label', null, tr('Preset'), presetSelect), saveAs, remove)
 
   function showNaming(naming: boolean) {
     nameForm.hidden = !naming
@@ -130,9 +132,9 @@ export function editTouchLayout(
     nextFocus.focus({ preventScroll: true })
   }
   function populatePresets() {
-    const group = (label: string, items: typeof savedPresets, prefix = '') => h('optgroup', { label },
-      items.map(p => h('option', { value: prefix + p.name }, p.name)))
-    presetSelect.replaceChildren(h('option', { value: '', disabled: true }, 'Custom layout'),
+    const group = (label: string, items: typeof savedPresets, prefix = '') => h('optgroup', { label: tr(label) },
+      items.map(p => h('option', { value: prefix + p.name }, prefix ? p.name : tr(p.name))))
+    presetSelect.replaceChildren(h('option', { value: '', disabled: true }, tr('Custom layout')),
       group('Built-in', [...BUILTIN_PRESETS]))
     if (savedPresets.length) presetSelect.append(group('My presets', savedPresets, 'personal:'))
   }
@@ -156,9 +158,9 @@ export function editTouchLayout(
       populatePresets()
       presetSelect.value = 'personal:' + saved.name
       refresh()
-      status.textContent = 'Saved preset “' + saved.name + '”.'
+      status.textContent = tr(`Saved preset “${saved.name}”.`)
     } catch (error) {
-      presetError.textContent = (error as Error).message
+      presetError.textContent = tr((error as Error).message)
       presetError.hidden = false
       nameInput.focus()
     }
@@ -174,11 +176,11 @@ export function editTouchLayout(
     picker.clearSearch()
     refresh()
   }}))
-  const patterns = h('div', { class: 'tile-patterns', role: 'group', 'aria-label': 'Tile arrangement' })
+  const patterns = h('div', { class: 'tile-patterns', role: 'group', 'aria-label': tr('Tile arrangement') })
   for (const shape of Object.keys(ARRANGEMENTS) as Arrangement[]) {
     const diagram = h('span', { class: 'pattern-diagram', 'aria-hidden': 'true' })
     for (const p of TILE_POSITIONS[shape]) diagram.append(h('i', { style: { gridArea: area(p) } }))
-    patterns.append(h('button', { type: 'button', 'data-shape': shape, 'aria-label': ARRANGEMENTS[shape], title: ARRANGEMENTS[shape], onclick: () => {
+    patterns.append(h('button', { type: 'button', 'data-shape': shape, 'aria-label': tr(ARRANGEMENTS[shape]), title: tr(ARRANGEMENTS[shape]), onclick: () => {
       arrangement = shape
       showPositions()
       refresh()
@@ -264,7 +266,7 @@ export function editTouchLayout(
       renderTile(button, s.id, SLOT_CELLS[i], holds[i])
       button.classList.toggle('primary-slot', size > 1)
       button.setAttribute('aria-pressed', String(i === selected))
-      button.setAttribute('aria-label', label + ', ' + s.label)
+      button.setAttribute('aria-label', tr(label) + ', ' + controlText(s.label))
     })
   }
   function refresh() {
@@ -277,8 +279,8 @@ export function editTouchLayout(
     const hold = selectedHold()
     tapToggle.icon.replaceChildren(picker.actionIcon(draft[selected]))
     holdToggle.icon.replaceChildren(picker.actionIcon(hold ?? 'no-hold'))
-    tapToggle.value.textContent = SHORTCUTS.get(draft[selected])!.label
-    holdToggle.value.textContent = hold ? SHORTCUTS.get(hold)!.label : 'None'
+    tapToggle.value.textContent = controlText(SHORTCUTS.get(draft[selected])!.label)
+    holdToggle.value.textContent = hold ? controlText(SHORTCUTS.get(hold)!.label) : tr('None')
     for (const { button, value } of [tapToggle, holdToggle]) button.setAttribute('aria-description', value.textContent)
     tapToggle.button.setAttribute('aria-pressed', String(!editingHold))
     holdToggle.button.setAttribute('aria-pressed', String(editingHold))
@@ -292,15 +294,15 @@ export function editTouchLayout(
   const panels = touchLayoutPanels(initial, spells, panelState, panelLayout, panelPortrait)
   const drawer = touchDrawerEditor(host, initial, drawerShortcuts, renderTile)
   dialog.addEventListener('close', drawer.disconnect, { once: true })
-  sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, 'Reset to defaults'))
+  sizing.panel.append(h('button', { type: 'button', class: 'layout-reset', onclick: sizing.reset }, tr('Reset to defaults')))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
-    'Tap to assign. Drag to swap. ',
+    tr('Tap to assign. Drag to swap.') + ' ',
     h('button', { type: 'button', onclick: () => {
       try { localStorage.setItem(TIP_DISMISSED_KEY, '1') }
       catch { tipDismissedForPage = true }
       tip.hidden = true
       slotButtons[selected].focus({ preventScroll: true })
-    } }, 'Dismiss tip'))
+    } }, tr('Dismiss tip')))
   const workspace = h('div', { class: 'layout-workspace', id: 'touch-layout-tiles' },
     h('div', { class: 'layout-slots' }, presetRow, nameForm, presetError, patterns, tip, preview, status),
     h('div', { class: 'layout-picker' }, assignments, picker.row, picker.list))
@@ -351,14 +353,14 @@ export function editTouchLayout(
         tab.focus({ preventScroll: true })
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       },
-    }, label)
+    }, tr(label))
     return { label, tab, panel }
   }
   const tiles = layoutTab('Tiles', workspace)
   const size = layoutTab('Size', sizing.panel)
   spells.panel.id = 'touch-layout-spells'
   const tabs = [tiles, size, layoutTab('Drawer', drawer.panel), layoutTab('Spells', spells.panel), layoutTab('Panels', panels.panel)]
-  const tabList = h('div', { id: 'touch-layout-tabs', class: 'layout-tabs', role: 'tablist', 'aria-label': 'Touch layout editor' }, ...tabs.map(({ tab }) => tab))
+  const tabList = h('div', { id: 'touch-layout-tabs', class: 'layout-tabs', role: 'tablist', 'aria-label': tr('Touch layout editor') }, ...tabs.map(({ tab }) => tab))
   const scrollButton = (direction: -1 | 1, label: string, glyph: string) => h('button', {
     class: 'layout-tab-scroll', type: 'button', 'aria-label': label, 'aria-controls': tabList.id,
     onclick: () => tabList.scrollBy({ left: direction * tabList.clientWidth }),
@@ -391,7 +393,7 @@ export function editTouchLayout(
     tabs[next].tab.click()
   })
   dialog.append(
-    h('header', null, tabStrip, h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Close layout editor', onclick: close }, '×')),
+    h('header', null, tabStrip, h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Close layout editor'), onclick: close }, '×')),
     ...tabs.map(({ panel }) => panel),
   )
   refresh()

@@ -8,8 +8,10 @@ test('audio settings load OSP, persist cache and volume, import ZIPs and remove 
   await observeAudio(page)
   await page.routeWebSocket(/wss?:\/\//, socket => socket.close())
   let downloads = 0
+  let failUpdate = false
   await page.route('https://osp.nemelex.cards/build/latest.zip', route => {
     downloads++
+    if (failUpdate) return route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })
     return route.fulfill({ body: audioArchive(), contentType: 'application/zip', headers: { 'access-control-allow-origin': '*' } })
   })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -18,13 +20,20 @@ test('audio settings load OSP, persist cache and volume, import ZIPs and remove 
   expect(downloads).toBe(0)
   await page.getByRole('button', { name: 'Sound effects next', exact: true }).click()
   await page.getByRole('button', { name: 'Master volume previous', exact: true }).click()
-  await page.getByText('Download / refresh OSP', { exact: true }).click()
+  await page.getByRole('button', { name: 'Download / refresh OSP', exact: true }).click()
   await expect(page.locator('.audio-status')).toContainText('3 sound rules ready')
   await page.getByText('Test sound', { exact: true }).click()
   await expect.poll(() => audioStarts(page)).toBe(1)
+  const requestsBeforeFailedUpdate = downloads
+  failUpdate = true
+  await page.getByRole('button', { name: 'Download / refresh OSP', exact: true }).click()
+  await expect(page.locator('.audio-status')).toHaveText('OSP download failed (503)')
+  await page.getByText('Test sound', { exact: true }).click()
+  await expect.poll(() => audioStarts(page)).toBe(2)
+  expect(downloads).toBe(requestsBeforeFailedUpdate + 1)
   await page.reload()
   await expect(page.locator('.audio-status')).toContainText('3 sound rules ready')
-  expect(downloads).toBe(1)
+  expect(downloads).toBe(requestsBeforeFailedUpdate + 1)
   await expect(page.locator('[data-focus="setting:Master volume"] .val')).toHaveText('65%')
   await page.getByText('Test sound', { exact: true }).click()
   await expect.poll(() => audioStarts(page)).toBe(1)
@@ -36,7 +45,36 @@ test('audio settings load OSP, persist cache and volume, import ZIPs and remove 
   await expect(page.locator('.audio-status')).toContainText('removed')
   await page.reload()
   await expect(page.locator('.audio-status')).toContainText('Download CNC')
-  expect(downloads).toBe(1)
+  expect(downloads).toBe(requestsBeforeFailedUpdate + 1)
+})
+
+test('the game settings start OSP on a single click and cancel it on a double click', smoke, async ({ page }) => {
+  let reply!: () => void
+  const wait = new Promise<void>(resolve => { reply = resolve })
+  let downloads = 0
+  await page.route('**/build/latest.zip', async route => {
+    downloads++
+    await wait
+    await route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })
+  })
+  try {
+    await page.goto('/testbed/map-lifecycle.html?spectating')
+    await page.addStyleTag({ content: '#controls { display: none }' })
+    await page.getByRole('button', { name: 'Open system menu', exact: true }).click()
+    await page.locator('.sysmenu').getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.locator('.settings-groups').getByText('Audio', { exact: true }).click()
+    const row = page.getByRole('button', { name: 'Download / refresh OSP', exact: true })
+    await row.getByText('Download / refresh OSP', { exact: true }).click()
+    await expect(row.locator('.audio-status')).toHaveText('Connecting to CNC for the OSP download…')
+    await expect.poll(() => downloads).toBe(1)
+    await row.getByText('Download / refresh OSP', { exact: true }).dblclick()
+    await expect(row.locator('.audio-status')).toHaveText('Sound loading cancelled. Download or import a pack to try again.')
+    expect(downloads).toBe(1)
+    await row.getByText('Download / refresh OSP', { exact: true }).click()
+    await expect.poll(() => downloads).toBe(2)
+    reply()
+    await expect(row.locator('.audio-status')).toHaveText('OSP download failed (503)')
+  } finally { reply() }
 })
 
 test('live sounds follow confirmed message occurrences and stop on screen teardown', smoke, async ({ page }) => {

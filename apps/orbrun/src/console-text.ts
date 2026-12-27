@@ -33,6 +33,34 @@
  */
 import { formattedStringToSpans, type FormattedSpan, type PlayerState } from '@orbrun/webtiles'
 import { escapeHtml } from './dom'
+import { rowLength } from './grid/rows'
+
+const dispWidth = (s: string) => rowLength([{ text: s }])
+
+/** Map a display-column offset `col` in `row` to its UTF-16 code-unit index. */
+function indexAtCol(row: string, col: number): number {
+  let w = 0
+  let i = 0
+  for (const ch of row) {
+    if (w >= col) return i
+    w += dispWidth(ch)
+    i += ch.length
+  }
+  return row.length
+}
+
+/** Whether display column `col` lands cleanly on a character boundary (not mid-wide-char). */
+function colAt(row: string, col: number): { idx: number; exact: boolean } {
+  let w = 0
+  let i = 0
+  for (const ch of row) {
+    if (w === col) return { idx: i, exact: true }
+    if (w > col) return { idx: i, exact: false }
+    w += dispWidth(ch)
+    i += ch.length
+  }
+  return { idx: row.length, exact: w === col }
+}
 
 /** a line of the text, in the colours crawl gave it */
 type Line = FormattedSpan[]
@@ -48,7 +76,7 @@ const CONSOLE_COLS = 80
 const LABEL_PAD = 3
 
 /** a label and the spaces after it, if it is one: see labelAt */
-const LABEL = /^\S[^:]{0,22}: *(?=\S)/
+const LABEL = /^\S[^:：]{0,22}[:：] *(?=\S)/
 /** a quote's first line, its mark hung in the margin: dat/descript/quotes.txt goes on a space in, under the words */
 const QUOTE = /^[“"‘'](?=\S)/
 /** a point of a list and the spaces before it: the version screen's changelog, `* ` and under it `  - ` */
@@ -121,23 +149,32 @@ function spansHtml(l: Line, whole = false): string {
 }
 
 /**
- * Whether a table column can start at `c` on `row` (its end trimmed): two
- * spaces before it, a single one being a gap between words, and the row's
- * next text at most LABEL_PAD after it; or nothing more on the row.
+ * Whether a table column can start at display column `c` on `row` (its end
+ * trimmed): two spaces before it, a single one being a gap between words, and
+ * the row's next text at most LABEL_PAD after it; or nothing more on the row.
  */
 function cutFits(row: string, c: number): boolean {
-  if (row.length <= c - 2) return true
-  if (row[c - 1] !== ' ' || row[c - 2] !== ' ') return false
-  let at = c
-  while (row[at] === ' ') at++
-  return at <= c + LABEL_PAD
+  const rowW = dispWidth(row)
+  if (rowW <= c - 2) return true
+  const pre2 = colAt(row, c - 2)
+  const pre1 = colAt(row, c - 1)
+  if (!pre2.exact || !pre1.exact || row[pre2.idx] !== ' ' || row[pre1.idx] !== ' ') return false
+  const start = colAt(row, c)
+  if (!start.exact) return false
+  let at = start.idx
+  let pad = 0
+  while (row[at] === ' ') {
+    at++
+    pad++
+  }
+  return pad <= LABEL_PAD
 }
 
 /** a row with text either side of a cut, as a table's rows have and a short line under one does not */
-const crosses = (row: string, c: number) => /\S/.test(row.slice(0, c - 2)) && /\S/.test(row.slice(c))
+const crosses = (row: string, c: number) => /\S/.test(row.slice(0, indexAtCol(row, c - 2))) && /\S/.test(row.slice(indexAtCol(row, c)))
 
 /** a row whose words run on over a cut rather than stopping two spaces short of it (a cell that is empty there runs over nothing) */
-const runsAcross = (row: string, c: number) => row.length > c && !cutFits(row, c) && /\S/.test(row.slice(c - 2, c))
+const runsAcross = (row: string, c: number) => dispWidth(row) > c && !cutFits(row, c) && /\S/.test(row.slice(indexAtCol(row, c - 2), indexAtCol(row, c)))
 
 export interface ConsoleTable {
   /** how many rows it takes, from the first */
@@ -163,7 +200,7 @@ export function consoleTable(rows: string[]): ConsoleTable | null {
 }
 
 function tableAt(rows: string[]): ConsoleTable | null {
-  const width = Math.max(...rows.map((r) => r.length))
+  const width = Math.max(...rows.map((r) => dispWidth(r)))
   let cuts: number[] = []
   for (let c = 2; c < width; c++) if (cutFits(rows[0], c)) cuts.push(c)
   let n = 1
@@ -180,7 +217,10 @@ function tableAt(rows: string[]): ConsoleTable | null {
   // of a run of starts, the last: where the text itself starts, not the spaces before it
   const starts = cuts.filter((c, i) => cuts[i + 1] !== c + 1 && block.filter((r) => crosses(r, c)).length >= 2)
   if (!starts.length) return null
-  const labels = starts.length === 1 && block.every((r) => !r.slice(0, starts[0]).trim() || r.slice(0, starts[0]).trim().endsWith(':'))
+  const labels = starts.length === 1 && block.every((r) => {
+    const head = r.slice(0, indexAtCol(r, starts[0])).trim()
+    return !head || head.endsWith(':') || head.endsWith('：')
+  })
   return labels ? null : { rows: n, starts }
 }
 
@@ -195,11 +235,14 @@ function tableHtml(lines: Line[], rows: string[], starts: number[]): string {
   const cells: string[] = []
   rows.forEach((row, r) =>
     bounds.forEach((from, k) => {
-      const len = row.slice(from, bounds[k + 1]).trimEnd().length
+      const fromIdx = indexAtCol(row, from)
+      const toIdx = bounds[k + 1] === undefined ? row.length : indexAtCol(row, bounds[k + 1])
+      const len = row.slice(fromIdx, toIdx).trimEnd().length
       if (!len) return
-      const cell = slice(lines[r], from, from + len)
+      const cell = slice(lines[r], fromIdx, fromIdx + len)
       // an item that wraps does so under its name, not its letter
-      const hang = (ITEM.exec(plain(cell)) ?? INDENT.exec(plain(cell)))?.[0].length
+      const hangText = (ITEM.exec(plain(cell)) ?? INDENT.exec(plain(cell)))?.[0]
+      const hang = hangText ? dispWidth(hangText) : undefined
       const style = `grid-area:${r + 1}/${k + 1}` + (hang ? `;--hang:${hang}ch` : '')
       cells.push(`<span class="ccell${hang ? ' hang' : ''}" style="${style}">${spansHtml(cell, true)}</span>`)
     }),
@@ -209,7 +252,11 @@ function tableHtml(lines: Line[], rows: string[], starts: number[]): string {
 }
 
 /** how many columns short of `width` `last` stopped with `next`'s first word still to come: below none, it broke there for want of room */
-const gap = (last: string, next: string, width = CONSOLE_COLS) => width - last.length - 1 - next.trimStart().split(' ')[0].length
+const gap = (last: string, next: string, width = CONSOLE_COLS) => {
+  const trimmed = next.trimStart()
+  const firstToken = /^[\u3000-\u9fff\uf900-\ufaff\uff01-\uff60]/.test(trimmed) ? trimmed[0] : trimmed.split(' ')[0]
+  return width - dispWidth(last) - 1 - dispWidth(firstToken)
+}
 
 /** how far short of its widest line a line of prose wrapped by hand may stop: a long word put down whole */
 const SLACK = 12
@@ -233,9 +280,9 @@ function wrappedBy(rows: string[], i: number, under: number): { by: number; end:
   for (let j = i + 1; rows[j]?.trim() && INDENT.exec(rows[j])?.[0].length === under && !STARTS.test(rows[j]); j++) run.push(rows[j])
   const end = i + run.length - 1
   if (run.length < 2) return { by: 0, end }
-  const lower = run.slice(1).filter((r) => /^\p{Ll}/u.test(r.trimStart())).length / (run.length - 1)
+  const lower = run.slice(1).filter((r) => /^(?:\p{Ll}|[\u3000-\u9fff\uf900-\ufaff\uff01-\uff60])/u.test(r.trimStart())).length / (run.length - 1)
   if (lower < 0.3) return { by: run.length >= 3 ? -1 : 0, end }
-  const width = Math.max(...run.map((r) => r.length))
+  const width = Math.max(...run.map((r) => dispWidth(r)))
   const gaps = run.slice(1).map((r, k) => gap(run[k], r, width)).sort((a, b) => a - b)
   return { by: width >= PROSE_WIDTH && gaps[(gaps.length - 1) >> 1] <= SLACK ? width : 0, end }
 }
@@ -250,7 +297,8 @@ function wrappedBy(rows: string[], i: number, under: number): { by: number; end:
 function labelAt(rows: string[], i: number): number | undefined {
   const label = LABEL.exec(rows[i])?.[0]
   if (!label) return undefined
-  return label.endsWith('  ') || INDENT.exec(rows[i + 1] ?? '')?.[0].length === label.length ? label.length : undefined
+  const width = dispWidth(label)
+  return label.endsWith('  ') || INDENT.exec(rows[i + 1] ?? '')?.[0].length === width ? width : undefined
 }
 
 /**
@@ -266,18 +314,79 @@ function gridAt(rows: string[], i: number): number {
 }
 
 /** a line crawl set against its right edge by spaces alone: a mutation's `Category: [Anatomy]` (mutation.cc get_mutation_desc) */
-const pushedRight = (row: string) => row.length === CONSOLE_COLS && (INDENT.exec(row)?.[0].length ?? 0) >= CONSOLE_COLS / 2
+const pushedRight = (row: string) => dispWidth(row) === CONSOLE_COLS && (INDENT.exec(row)?.[0].length ?? 0) >= CONSOLE_COLS / 2
 
 /** a formatted string's lines as HTML for a white-space: pre-wrap box: its tables, hanging lines and the rest */
-export function consoleHtml(text: string, inventory?: PlayerState['inv']): string {
+export function consoleHtml(text: string, localizedMonster = false, localizedDetails = false, inventory?: PlayerState['inv']): string {
   const source = linesOf(text)
   const lines = inventory ? source.map(line => fullEquipmentLine(line, inventory)) : source
   const rows = lines.map((l) => plain(l).trimEnd())
   const out: { html: string; block: boolean; empty: boolean }[] = []
   let run = { by: 0, end: -1 }
   for (let i = 0; i < lines.length; i++) {
+    if (localizedDetails) {
+      // Keep each value with its label (including any colour spans). Compact
+      // adjacent spell metrics only; long formulae can wrap on their own line.
+      const metric = /^\s*(?:威力|伤害|射程|噪音|防御|抗性)：\s*\S/
+      if (metric.test(rows[i]) && metric.test(rows[i + 1] ?? '')) {
+        let end = i + 2
+        while (end < rows.length && metric.test(rows[end])) end++
+        const cells = lines.slice(i, end).map((line, offset) => {
+          const row = rows[i + offset]
+          return `<span>${spansHtml(slice(line, row.length - row.trimStart().length, row.length))}</span>`
+        }).join('')
+        out.push({ html: `<span class="describe-metrics">${cells}</span>`, block: true, empty: false })
+        i = end - 1
+        continue
+      }
+      // These are independent labelled fields, not a sentence padded to fit
+      // the engine's English terminal. Wrap between fields where possible.
+      const field = /(?:^\s*| {2,})(等级|学派|失败率|基础命中|基础伤害|基础攻击延迟|基础护甲值|基础格挡值|负重等级|每回合最多格挡|闪避)：/g
+      const starts = Array.from(rows[i].matchAll(field), m => m.index! + m[0].length - m[1].length - 1)
+      if (starts.length > 1 && !rows[i].slice(0, starts[0]).trim()) {
+        const cells = starts.map((start, k) => {
+          const end = start + rows[i].slice(start, starts[k + 1]).trimEnd().length
+          return `<span>${spansHtml(slice(lines[i], start, end))}</span>`
+        }).join('')
+        out.push({ html: `<span class="describe-fields">${cells}</span>`, block: true, empty: false })
+        continue
+      }
+    }
+    if (localizedMonster) {
+      const fields = [...rows[i].matchAll(/(?:^| +)(最大生命|意志|护甲|闪避|格挡|火抗|寒抗|毒抗|负能抗性|电抗|威胁|类别|体型|智力|再生)：/g)]
+      if (fields[0]?.index === 0) {
+        const starts = fields.map(m => m.index! + m[0].length - m[0].trimStart().length)
+        const cells = starts.map((start, k) => {
+          const end = start + rows[i].slice(start, starts[k + 1]).trimEnd().length
+          return `<span>${spansHtml(slice(lines[i], start, end))}</span>`
+        }).join('')
+        out.push({ html: `<span class="monster-stats">${cells}</span>`, block: true, empty: false })
+        continue
+      }
+      if (/^攻击 {4}最大伤害(?: |$)/.test(rows[i])) {
+        const cells = (k: number, tag: 'td' | 'th') => [...rows[k].matchAll(/\S+(?: (?! )\S+)*/g)].map(m =>
+          `<${tag}>${spansHtml(slice(lines[k], m.index!, m.index! + m[0].length))}</${tag}>`).join('')
+        const header = cells(i, 'th')
+        const body: string[] = []
+        while (/^\S.* {4}\d/.test(rows[i + 1] ?? '')) body.push(`<tr>${cells(++i, 'td')}</tr>`)
+        out.push({ html: `<table class="monster-attacks"><thead><tr>${header}</tr></thead><tbody>${body.join('')}</tbody></table>`, block: true, empty: false })
+        continue
+      }
+    }
     const grid = gridAt(rows, i)
     if (grid) {
+      if (grid === 5 && /^\s+技能\s{2,}/.test(rows[i]) && /^(最小|最大|当前)\s{2,}/.test(rows[i + 2])) {
+        // Chinese glyphs have different pixel widths in each fallback font.
+        // Use actual cells for the localized form table, keeping their colours.
+        const cells = (k: number, tag: 'th' | 'td') => [...rows[k].matchAll(/\S+(?: \S+)*/g)].map(match => {
+          const start = match.index!
+          return `<${tag}>${spansHtml(slice(lines[k], start, start + match[0].length))}</${tag}>`
+        }).join('')
+        const body = [2, 3, 4].map(offset => `<tr>${cells(i + offset, 'td')}</tr>`).join('')
+        out.push({ html: `<span class="form-scroll"><table class="form-table"><thead><tr><td></td>${cells(i, 'th')}</tr></thead><tbody>${body}</tbody></table></span>`, block: true, empty: false })
+        i += grid - 1
+        continue
+      }
       const html = lines.slice(i, i + grid).map((l, k) => spansHtml(slice(l, 0, rows[i + k].length)))
       out.push({ html: `<span class="grid">${html.join('\n')}</span>`, block: true, empty: false })
       i += grid - 1
@@ -310,7 +419,7 @@ export function consoleHtml(text: string, inventory?: PlayerState['inv']): strin
     for (let last = rows[i]; under !== undefined && by >= 0 && i + 1 < lines.length; i++) {
       const next = rows[i + 1]
       const at = INDENT.exec(next)?.[0].length ?? 0
-      const broke = last.length <= CONSOLE_COLS && (gap(last, next) < 0 || (by > 0 && gap(last, next, by) <= SLACK))
+      const broke = dispWidth(last) <= CONSOLE_COLS && (gap(last, next) < 0 || (by > 0 && gap(last, next, by) <= SLACK))
       if (!next.trim() || at !== under || STARTS.test(next) || (key && KEY.test(next)) || !broke) break
       line = [...line, { ...line[line.length - 1], text: ' ' }, ...slice(lines[i + 1], at, next.length)]
       last = next

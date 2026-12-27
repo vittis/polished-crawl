@@ -11,6 +11,12 @@ Licensed under the GNU Affero General Public License, version 3 or (at your
 option) any later version (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the
 full text.
 
+## Simplified Chinese localization
+
+The display dictionaries and translators adapted from [PocketZot 中文版](https://github.com/ajsobsjw/pocketzot-zh/tree/bab4a6e028ed3eaf537ac1562856a81c12ea276b)
+are under the GNU Affero General Public License. They include material from
+DCSS's `dat/database/zh` as well as PocketZot's translation supplements.
+
 ## Living dungeon inspiration
 
 The environmental lighting and living-tile behavior are inspired by
