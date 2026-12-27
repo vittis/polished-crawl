@@ -30,6 +30,26 @@ function renderer() {
 }
 
 describe('the north-up projection', () => {
+  it('bounds the backing store even during orientation changes and keeps CSS picking centered', () => {
+    const { r, canvas } = renderer()
+    let w = canvas.width, h = canvas.height
+    const allocations: number[] = []
+    Object.defineProperties(canvas, {
+      width: { get: () => w, set: (n: number) => { w = n; allocations.push(w * h) } },
+      height: { get: () => h, set: (n: number) => { h = n; allocations.push(w * h) } },
+    })
+    r.resize(900, 700, 2)
+    expect(allocations).toEqual([])
+    r.resize(2160, 3840, 3)
+    r.resize(3840, 2160, 3)
+    expect(Math.max(...allocations)).toBeLessThanOrEqual(4096 * 2048)
+    expect(w).toBeGreaterThanOrEqual(3840)
+    expect(w / h).toBeCloseTo(16 / 9, 2)
+    r.setScene(sceneOf(cell(0, 0)))
+    r.render(0)
+    expect(r.pick(1920, 1080)).toBe(cellKey(0, 0))
+  })
+
   it('places native player and wounded creature bars on the exact flat cell edges', () => {
     const { r, ctx } = renderer()
     const dpr = 1.25

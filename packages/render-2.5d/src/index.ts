@@ -219,11 +219,17 @@ export class Render25d implements MapRenderer {
   resize(width: number, height: number, dpr: number) {
     this.width = Math.max(1, width)
     this.height = Math.max(1, height)
-    this.dpr = dpr
-    this.tiles.pixelRatio = dpr
+    // Keep CSS geometry intact while bounding each RGBA backing store to 32 MiB.
+    const limit = Math.min(8192 / Math.max(this.width, this.height), Math.sqrt(8388608 / (this.width * this.height)))
+    this.dpr = Math.min(dpr, limit)
+    this.tiles.pixelRatio = this.dpr
     if (this.canvas) {
-      this.canvas.width = Math.round(this.width * this.dpr)
-      this.canvas.height = Math.round(this.height * this.dpr)
+      const round = dpr >= limit ? Math.floor : Math.round
+      const w = Math.max(1, round(this.width * this.dpr)), h = Math.max(1, round(this.height * this.dpr))
+      // Each assignment reallocates. Shrink first to avoid a transient square on rotation.
+      if (this.canvas.height > h) this.canvas.height = h
+      if (this.canvas.width !== w) this.canvas.width = w
+      if (this.canvas.height < h) this.canvas.height = h
     }
   }
 
