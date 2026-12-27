@@ -20,6 +20,16 @@ for (const { name, viewport, swapped } of [
       await page.goto('/testbed/map-lifecycle.html?preview-touch')
     })
 
+    test('keeps travel depth controls reachable on short touch screens', smoke, async ({ page }) => {
+      await page.setViewportSize({ width: 740, height: 360 })
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'init_input', type: 'messages', tag: 'travel_depth', prompt: 'What level of Dungeon? (default D:3, ? - help) ', maxlen: 100 }))
+      const prompt = page.locator('.popup.text-input.number')
+      await expect(prompt).toBeInViewport({ ratio: 0.99 })
+      await prompt.locator('.keys .backspace').tap({ trial: true })
+      await prompt.locator('.extras .key').first().tap({ trial: true })
+    })
+
     test('lays out menu arrows as an inverted T and puts actions on the configured side', smoke, async ({ page }) => {
       const controls = page.locator('.hud .touchbar:not(.spellbar)')
       const button = (name: string) => controls.getByRole('button', { name, exact: true })

@@ -5614,6 +5614,19 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 /* a number prompt's keyboard (osk.ts numpad): a phone's number pad, in the prompt's box under its question and
    field rather than over them, its keys big enough for a thumb */
+.overlay-stack.device-touch .popup.text-input.number:has(.osk.numpad) {
+  top: 50%;
+  bottom: auto;
+  --popup-y: -50%;
+  min-width: 0;
+  width: min(24rem, 100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.overlay-stack.device-touch .popup.text-input.number:has(.osk.numpad) > * {
+  flex-shrink: 0;
+}
 .popup .osk.numpad {
   position: static;
   transform: none;
