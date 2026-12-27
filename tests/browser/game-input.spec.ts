@@ -240,6 +240,11 @@ test.describe('touch menu selections', () => {
     await receive(skills[1])
     await expect(page.locator('.menu_skills .crt-footer').first()).toBeHidden()
     const training = button('Auto|Manual')
+    await expect(training).toBeVisible()
+    const options = controls.locator('.has-choices .label')
+    expect(await options.evaluateAll(labels => labels.filter(label =>
+      label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1
+    ).map(label => label.textContent))).toEqual([])
     const selected = training.locator('.selected-choice')
     await expect(selected).toHaveText('Manual')
     await expect(selected).toHaveCSS('color', 'rgb(243, 217, 138)')

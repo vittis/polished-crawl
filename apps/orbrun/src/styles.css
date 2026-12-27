@@ -2757,6 +2757,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .touchbar.context-controls .tb.primary-slot .label {
   font-size: clamp(9px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 14px);
 }
+/* Leave all three lines available for the options in a single-cell switch. */
+.touchbar.context-controls .tb.has-choices:not(.primary-slot) > :is(canvas.tile, svg.glyph, .shortcut-icon) {
+  display: none;
+}
 .touchbar.context-controls .tb.has-choices .label {
   color: var(--ink-dim);
   font-size: clamp(8px, calc((100cqi - 2px) / var(--word-chars, 1) / 0.7), 11px);
