@@ -3684,6 +3684,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* the more line's switches (the shop's [!] buy|examine, [/] sort, [Enter] buy):
    targets of their own, so the cursor walks off the last row onto them */
 .popup .more .more-hot {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
   cursor: pointer;
   border-radius: 3px;
   outline: 1px solid transparent;
