@@ -3620,6 +3620,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 
 .popup .actions span[data-hotkey] {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   color: #fff;
   cursor: pointer;
 }
