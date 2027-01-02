@@ -90,7 +90,7 @@ if (mobileHud) {
     { text: 'You climb downwards.' },
     { text: '<lightred>You encounter a goblin.</lightred>', turn: 380 },
     { text: 'The goblin shouts!', turn: 381 },
-    { text: '<lightred>A bat comes into view.</lightred>', turn: 381 },
+    { text: '<lightred>A bat comes into view.</lightred>', channel: 0, turn: 381 },
   ] })
   if (withSpells) reduce(state, {
     msg: 'player', title: 'the Magician', species: 'Human', mp: 5, mp_max: 8, ac: 2, int: 18,
