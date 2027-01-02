@@ -61,6 +61,18 @@ describe('reducer replay', () => {
     expect(st.player.changed.has('hp')).toBe(false)
   })
 
+  it('does not invalidate a scrolling menu on page echoes, but follows forced hover changes', () => {
+    const st = initialState()
+    reduce(st, { msg: 'menu', tag: 'shop', flags: 0, total_items: 2, items: ['one', 'two'], last_hovered: 1 })
+    const before = st.rev.ui
+    reduce(st, { msg: 'menu_scroll', first: 0, last_hovered: 0, force: false })
+    expect(st.menus[0]).toMatchObject({ server_first_visible: 0, last_hovered: 1 })
+    expect(st.rev.ui).toBe(before)
+    reduce(st, { msg: 'menu_scroll', first: 0, last_hovered: 0, force: true })
+    expect(st.menus[0].last_hovered).toBe(0)
+    expect(st.rev.ui).toBe(before + 1)
+  })
+
   it('menus keep item chunks and hover', () => {
     const st = initialState()
     reduce(st, { msg: 'menu', tag: 'inventory', flags: 0, title: { text: 'Inventory' }, total_items: 3, chunk_start: 0, items: [{ text: 'a - sword', hotkeys: [97], level: 2 }, 'header'], last_hovered: -1 })

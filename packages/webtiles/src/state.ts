@@ -1596,7 +1596,10 @@ function reduceUnchecked(state: GameState, m: ServerMessage): void {
       const menu = state.menus[state.menus.length - 1]
       if (!menu) break
       menu.server_first_visible = m.first as number
-      if (m.force || state.watching) menu.last_hovered = m.last_hovered as number
+      // A scroll acknowledgement must not rebuild the scrolling element: a
+      // rebuild snaps to the old hover and reports the same page again.
+      if ((!m.force && !state.watching) || typeof m.last_hovered !== 'number' || menu.last_hovered === m.last_hovered) break
+      menu.last_hovered = m.last_hovered
       state.rev.ui++
       break
     }

@@ -718,7 +718,7 @@ export class Overlays {
    * DOM and never has to. Across too: the new-game grid scrolls sideways on
    * an upright phone, and the echo of a tap on its far column rebuilds it.
    */
-  private scrollMemo = new WeakMap<object, { top: number; left: number }>()
+  private scrollMemo = new WeakMap<object, { top: number; left: number; hover?: number }>()
   /** the last server scroll line applied per popup (`Popup.scrollSeq`) */
   private popupScrollApplied = new WeakMap<Popup, number>()
   private scrollerTimer: number | null = null
@@ -1043,7 +1043,7 @@ export class Overlays {
   private memoScroll() {
     if (this.menuTop) {
       const body = this.menuEl?.querySelector('.body') as HTMLElement | null
-      if (body) this.scrollMemo.set(this.menuTop, { top: body.scrollTop, left: body.scrollLeft })
+      if (body) this.scrollMemo.set(this.menuTop, { top: body.scrollTop, left: body.scrollLeft, hover: this.hovered })
     }
     if (this.popupTop) {
       const body = this.popupScrollBody()
@@ -1068,7 +1068,8 @@ export class Overlays {
         body.scrollTop = memo.top
         body.scrollLeft = memo.left
       }
-      this.scrollHoverIntoView()
+      if (memo?.hover !== this.menuTop.last_hovered) this.scrollHoverIntoView()
+      else this.scheduleScrollSync()
     }
     const p = this.popupTop
     const body = this.popupScrollBody()
