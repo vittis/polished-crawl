@@ -699,7 +699,7 @@ describe('prompt card', () => {
     reduce(st, { msg: 'input_mode', mode: MouseMode.NORMAL })
     reduce(st, {
       msg: 'msgs',
-      messages: [{ text: "This altar belongs to (a) Trog, (b) Okawaru or (c) Yredelemnul, but you can't tell which.\nPress the corresponding letter to learn more about a god, or press enter to convert or escape to cancel.", channel: 2, turn: 40 }],
+      messages: [{ text: "This altar belongs to (a) Trog, (b) Sif Muna or (c) the Shining One, but you can't tell which.\nPress the corresponding letter to learn more about a god, or press enter to convert or escape to cancel.", channel: 2, turn: 40 }],
     })
     let ctx = frame()
     expect(ctx.mode).toBe('prompt')
@@ -707,8 +707,8 @@ describe('prompt card', () => {
       cancel: true,
       options: [
         { hotkey: 'a', label: 'Trog' },
-        { hotkey: 'b', label: 'Okawaru' },
-        { hotkey: 'c', label: 'Yredelemnul' },
+        { hotkey: 'b', label: 'Sif Muna' },
+        { hotkey: 'c', label: 'The Shining One' },
         { hotkey: '\r', label: 'Convert' },
       ],
     })

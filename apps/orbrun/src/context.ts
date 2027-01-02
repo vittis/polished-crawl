@@ -517,7 +517,11 @@ function listedPrompt(lines: { text: string; channel?: number }[]): ParsedPrompt
     add(m[1], m[2])
   }
   // or on the prompt line itself: the faded altar's "(a) Trog, (b) Okawaru or (c) Yredelemnul"
-  listed(lines[at].text)
+  if (ECU_ALTAR_RE.test(text)) {
+    for (const choice of text.matchAll(/\(([a-z])\)\s+([^,]+?)(?=,|\s+or\s+\([a-z]\)|$)/g)) {
+      add(choice[1], choice[2].replace(/\s+/g, ' '))
+    }
+  } else listed(lines[at].text)
   PAREN_KEY_RE.lastIndex = 0
   for (let m: RegExpExecArray | null; (m = PAREN_KEY_RE.exec(formattedStringToText(lines[at].text))); ) add(m[1], m[2])
   // god-prayer.cc `_prompt_ecu_worship`: "press enter to convert or escape to cancel"; the letters describe
