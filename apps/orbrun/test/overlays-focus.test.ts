@@ -1238,6 +1238,11 @@ describe('scroller popups with unprinted keys', () => {
     ctx = frame()
     expect(ctx.popupActions?.map((a) => a.key)).toEqual(['?', '^', '~', '/', 'Q'])
   })
+  it('offers active shortcuts from the two-column WebTiles help menu', () => {
+    const { st, frame } = setup()
+    reduce(st, { msg: 'ui-push', type: 'formatted-scroller', tag: 'help', title: '', text: '<white>?<lightgrey>: List of commands     <white>C<lightgrey>.  Attributes and Stats\n<darkgrey>:: Browse character notes\n<white>/<lightgrey>: Lookup description' })
+    expect(frame().popupActions?.map(a => a.key)).toEqual(['?', '/'])
+  })
   it('any other scroller (the message history) gets no row', () => {
     const { st, frame } = setup()
     reduce(st, { msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: '', text: 'You hit the rat.' })

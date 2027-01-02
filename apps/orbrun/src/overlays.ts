@@ -382,7 +382,7 @@ function scrollerActions(tag: string, text: string, pushed = text): string {
   if (tag === 'help' || /Dungeon Crawl Help/.test(text)) {
     // the menu is the text the popup was pushed with; a section shown since replaced it
     const out: string[] = []
-    const re = /<w>(.)<\/w>: ([^\n<]+)/g
+    const re = /(?:<w>|<white>)(.)(?:<\/w>|<\/white>|<lightgrey>): ([^\n<]+)/g
     let m: RegExpExecArray | null
     while ((m = re.exec(pushed))) out.push('(' + m[1] + ') ' + m[2].trim())
     return out.join(', ')
